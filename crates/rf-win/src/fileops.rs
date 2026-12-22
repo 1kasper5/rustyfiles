@@ -163,33 +163,61 @@ pub fn transfer(kind: Transfer, sources: &[PathBuf], dest_dir: &Path) -> anyhow:
 
 /// The engine part of every transfer: `flags` as the caller wants them, `tracker` the one the sink reports to.
 fn transfer_through_engine(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, flags: u32, tracker: Arc<Tracker>) -> anyhow::Result<bool> {
+    transfer_named_through_engine(kind, sources, dest_dir, None, flags, tracker)
+}
+
+/// [`transfer_through_engine`] with an optional new name for the item in `dest_dir` (a
+/// conflict-renamed folder whose own folder could not be made, issue 3637).
+fn transfer_named_through_engine(
+    kind: Transfer,
+    sources: &[PathBuf],
+    dest_dir: &Path,
+    new_name: Option<&str>,
+    flags: u32,
+    tracker: Arc<Tracker>,
+) -> anyhow::Result<bool> {
+    if let Some(name) = new_name {
+        if sources.len() > 1 {
+            anyhow::bail!("a new name can only be given for one source");
+        }
+        if name.is_empty() || matches!(name, "." | "..") || name.chars().any(|c| matches!(c, '\\' | '/' | ':' | '\0')) {
+            anyhow::bail!("invalid new name {name:?}");
+        }
+    }
     let op_kind = if kind == Transfer::Copy { Op::Copy } else { Op::Move };
     needs_shell(op_kind)?;
+    let new_name = new_name.map(str::to_string);
     let run = move |sources: &[PathBuf], extra: u32, tracker: Arc<Tracker>| {
         let (sources, dest_dir) = (sources.to_vec(), dest_dir.to_path_buf());
+        let new_name = new_name.clone();
         engine(op_kind, move |life| {
             let op = new_op(flags | extra)?;
             let dest = item(&dest_dir)?;
+            let new_name_w = new_name.as_deref().map(wide);
             for s in &sources {
                 if stopped_while_preparing(&tracker, &life) {
                     return Ok(false);
                 }
                 let it = item(s)?;
                 life.beat();
+                let name = new_name_w.as_ref().map_or(PCWSTR::null(), |w| PCWSTR(w.as_ptr()));
                 unsafe {
                     match kind {
-                        Transfer::Copy => op.CopyItem(&it, &dest, PCWSTR::null(), None)?,
-                        Transfer::Move => op.MoveItem(&it, &dest, PCWSTR::null(), None)?,
+                        Transfer::Copy => op.CopyItem(&it, &dest, name, None)?,
+                        Transfer::Move => op.MoveItem(&it, &dest, name, None)?,
                     }
                 }
             }
             perform_tracked(&op, tracker, life)
         })
     };
+    // The pass that needs administrator rights asks for them (as delete_through_engine does):
+    // FOF_SILENT hides only the progress window, not the elevation prompt.
+    let retry = FOFX_SHOWELEVATIONPROMPT.0;
     // (a copy leaves its sources where they are, so what is left to do cannot be told from them: copies as before)
     match kind {
-        Transfer::Move if tracker.in_use.is_some() => quietly(sources.to_vec(), Held::Move, 0, tracker, run),
-        _ => run(sources, 0, tracker),
+        Transfer::Move if tracker.in_use.is_some() => quietly(sources.to_vec(), Held::Move, retry, tracker, run),
+        _ => run(sources, retry, tracker),
     }
 }
 
@@ -983,8 +1011,14 @@ pub fn refuse_into_own_folder(sources: &[PathBuf], dest_dir: &Path) -> anyhow::R
 
 /// `transfer` with in-app progress (no shell progress window).
 pub fn transfer_tracked(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, tracker: Arc<Tracker>) -> anyhow::Result<bool> {
+    transfer_named_tracked(kind, sources, dest_dir, None, tracker)
+}
+
+/// [`transfer_tracked`] for an item that goes into `dest_dir` under `new_name` when given (a
+/// folder the conflict answer renamed, whose own folder could not be made, issue 3637).
+pub(crate) fn transfer_named_tracked(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, new_name: Option<&str>, tracker: Arc<Tracker>) -> anyhow::Result<bool> {
     refuse_into_own_folder(sources, dest_dir)?;
-    let same_dir = sources.iter().all(|s| s.parent() == Some(dest_dir));
+    let same_dir = new_name.is_none() && sources.iter().all(|s| s.parent() == Some(dest_dir));
     if kind == Transfer::Move && same_dir {
         return Ok(true);
     }
@@ -992,7 +1026,7 @@ pub fn transfer_tracked(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, tr
     if same_dir {
         flags |= FOF_RENAMEONCOLLISION.0 as u32;
     }
-    transfer_through_engine(kind, sources, dest_dir, flags, tracker)
+    transfer_named_through_engine(kind, sources, dest_dir, new_name, flags, tracker)
 }
 
 /// `delete` with in-app progress. The app asks its own question before a permanent delete (Settings › "Confirm before deleting"),
@@ -1210,11 +1244,102 @@ mod tests {
         std::fs::remove_dir_all(&d).unwrap();
     }
 
+    /// Issue 3637: a folder handed to the shell under a conflict-chosen name is made under that
+    /// name, not the source's own.
+    #[test]
+    fn a_named_transfer_uses_the_given_name() {
+        if guard::not_run_without_shell("fileops::tests::a_named_transfer_uses_the_given_name") {
+            return;
+        }
+        let d = scratch("named");
+        let src = d.join("kaynak");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("a.txt"), b"a").unwrap();
+        let dst = d.join("dst");
+        std::fs::create_dir_all(&dst).unwrap();
+        let t = quiet_tracker();
+        assert!(transfer_named_tracked(Transfer::Copy, std::slice::from_ref(&src), &dst, Some("kaynak (2)"), t.clone()).unwrap());
+        assert_eq!(std::fs::read(dst.join("kaynak (2)/a.txt")).unwrap(), b"a");
+        assert!(!dst.join("kaynak").exists(), "the source name must not be used");
+        let res = t.results.lock().unwrap().clone();
+        assert!(!res.is_empty());
+        assert!(res.iter().all(|(_, made)| made.to_string_lossy().contains("kaynak (2)")), "{res:?}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Issue 3637: the Move branch of a named hand-off also makes the target name, removes the
+    /// source, and records the moved item's undo pair.
+    #[test]
+    fn a_named_move_uses_the_given_name_removes_the_source_and_records_undo() {
+        if guard::not_run_without_shell("fileops::tests::a_named_move_uses_the_given_name_removes_the_source_and_records_undo") {
+            return;
+        }
+        let d = scratch("named-move");
+        let src = d.join("kaynak");
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("a.txt"), b"a").unwrap();
+        let dst = d.join("dst");
+        std::fs::create_dir_all(&dst).unwrap();
+        let t = quiet_tracker();
+        assert!(transfer_named_tracked(Transfer::Move, std::slice::from_ref(&src), &dst, Some("kaynak (3)"), t.clone()).unwrap());
+        assert_eq!(std::fs::read(dst.join("kaynak (3)/a.txt")).unwrap(), b"a");
+        assert!(!dst.join("kaynak").exists(), "the source name must not be used");
+        assert!(!src.exists(), "a move removes its source after the shell reports it moved");
+        let res = t.results.lock().unwrap().clone();
+        assert!(!res.is_empty(), "the move records its undo pair");
+        assert!(res.iter().any(|(from, made)| from.ends_with("kaynak") && made.ends_with("kaynak (3)")), "{res:?}");
+        assert!(res.iter().all(|(_, made)| made.to_string_lossy().contains("kaynak (3)")), "{res:?}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     fn scratch(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("rf-noshell-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    /// Issue 3637: a new name is a single plain name, never a path; it cannot apply to more
+    /// than one source. Refused before the shell engine is even looked for.
+    #[test]
+    fn a_named_transfer_rejects_paths_and_multiple_sources() {
+        let d = scratch("named-invalid");
+        let a = d.join("a");
+        let b = d.join("b");
+        std::fs::create_dir_all(&a).unwrap();
+        std::fs::create_dir_all(&b).unwrap();
+        let t = quiet_tracker();
+        for bad in ["", ".", "..", "../escape", r"a\b", "a/b", "a:b", "a\0b"] {
+            let e = guard::with_no_shell(|| transfer_named_tracked(Transfer::Copy, std::slice::from_ref(&a), &d, Some(bad), t.clone()))
+                .expect_err("an invalid new name is refused");
+            assert!(e.to_string().contains("invalid new name"), "{bad:?}: {e}");
+        }
+        let e = guard::with_no_shell(|| transfer_named_tracked(Transfer::Copy, &[a.clone(), b.clone()], &d, Some("ok"), t.clone()))
+            .expect_err("one new name cannot name more than one source");
+        assert!(e.to_string().contains("one source"), "{e}");
+        assert!(a.exists() && b.exists() && !d.join("ok").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Issue 3637: a named hand-off of a Move is not the "moving onto itself" no-op: the name is
+    /// what the shell's `MoveItem` gives the item, so the Move branch has to be taken. Without a
+    /// shell the engine refuses, and that refusal is the proof (the no-op answers `Ok` and
+    /// changes nothing). This runs everywhere, with or without a shell window.
+    #[test]
+    fn a_named_move_goes_to_the_engine_instead_of_being_a_no_op() {
+        let d = scratch("named-move-branch");
+        let src = d.join("kaynak");
+        std::fs::create_dir_all(&src).unwrap();
+        let t = quiet_tracker();
+        // the same folder and no name: moving onto itself is a no-op
+        assert!(transfer_named_tracked(Transfer::Move, std::slice::from_ref(&src), &d, None, t.clone()).unwrap());
+        assert!(src.exists(), "the no-op changed nothing");
+        // with a name it has to go to the engine, which is what renames the item
+        let r = guard::with_no_shell(|| transfer_named_tracked(Transfer::Move, std::slice::from_ref(&src), &d, Some("yeni ad"), t.clone()));
+        let e = r.expect_err("the shell's engine is needed for the new name");
+        assert_eq!(e.downcast_ref::<NoShellEngine>().map(|n| n.op), Some(Op::Move), "{e}");
+        assert!(src.exists(), "nothing was moved");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     /// A file called `nul` (made by its `\\?\` name) was listed and could not be deleted: its plain path means the NUL device.
