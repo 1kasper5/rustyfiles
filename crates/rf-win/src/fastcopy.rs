@@ -1597,10 +1597,11 @@ pub fn discard(journal: &Path) {
 /// Did a hand-off without its completion record land: the folder it makes is there — a plain
 /// folder, not a link — and holds every file and folder the plan planned inside it (the
 /// journal's jobs and directories under the handed folder, at their places under it), with each
-/// planned file a regular file of the planned size and each planned folder a plain folder. A
-/// folder that appeared at the path from another source holds none of them, so the hand-over is
-/// owed again. An empty folder leaves no trace to verify: it is never "landed" on its own — the
-/// retry it gets is collision-free (the shell gets a folder of its own), so redoing it is safe.
+/// planned file a plain file of the planned size that holds the source's own bytes, and each
+/// planned folder a plain folder. A folder that appeared at the path from another source holds
+/// none of them, so the hand-over is owed again. An empty folder leaves no trace to verify: it
+/// is never "landed" on its own — the retry it gets is collision-free (the shell gets a folder
+/// of its own), so redoing it is safe.
 fn handoff_landed(f: &DirFallback, jobs: &[(PathBuf, PathBuf, u64)], dirs: &[PathBuf]) -> bool {
     let Some(made) = f.made() else { return false };
     let Ok(m) = std::fs::symlink_metadata(&made) else { return false };
@@ -1608,10 +1609,6 @@ fn handoff_landed(f: &DirFallback, jobs: &[(PathBuf, PathBuf, u64)], dirs: &[Pat
         return false;
     }
     let mut expected = false;
-    let there = |rel: &str, size: u64| {
-        let Ok(m) = std::fs::symlink_metadata(made.join(rel)) else { return false };
-        m.is_file() && !is_reparse(&m) && m.len() == size
-    };
     let dir_there = |rel: &str| {
         let Ok(m) = std::fs::symlink_metadata(made.join(rel)) else { return false };
         m.is_dir() && !is_reparse(&m)
@@ -1619,7 +1616,7 @@ fn handoff_landed(f: &DirFallback, jobs: &[(PathBuf, PathBuf, u64)], dirs: &[Pat
     for (s, d, size) in jobs {
         if inside(s, &f.src) {
             expected = true;
-            if !inside_rel(d, &f.planned).is_some_and(|rel| there(&rel, *size)) {
+            if !inside_rel(d, &f.planned).is_some_and(|rel| landed_file(s, &made.join(rel), *size)) {
                 return false;
             }
         }
@@ -1867,6 +1864,35 @@ fn check(pairs: &[(PathBuf, PathBuf)], mode: Verify, tracker: &Tracker) -> Vec<P
         }
     });
     bad.into_inner().unwrap()
+}
+
+/// The copy the plan made at `dst`: a plain file of the planned size, holding the source's own
+/// bytes. The size alone is not the copy — another file of the same length that was already
+/// there (or one a cut-off copy left behind) is not what the plan made, so the content is
+/// compared with the source while the source is still there to compare it with. A move's
+/// source is gone by the time the hand-off is looked at: there the planned size is all there is
+/// to go by.
+fn landed_file(src: &Path, dst: &Path, size: u64) -> bool {
+    let Ok(m) = std::fs::symlink_metadata(dst) else { return false };
+    if !m.is_file() || is_reparse(&m) || m.len() != size {
+        return false;
+    }
+    // the source is gone (a move carried it away) or cannot be read: then the planned size is
+    // all there is to go by
+    match std::fs::metadata(src) {
+        Ok(sm) if sm.is_file() => same_content(src, dst),
+        _ => true,
+    }
+}
+
+/// Same bytes, read through the cache: the copy the shell made for the hand-off is compared
+/// with the source's own content. The cache is fine here — the file was written by the shell,
+/// not by us, and a file whose length is not a whole sector cannot be read unbuffered.
+fn same_content(a: &Path, b: &Path) -> bool {
+    let (Ok(mut fa), Ok(mut fb)) = (std::fs::File::open(a), std::fs::File::open(b)) else { return false };
+    let mut ba = vec![0u8; 1 << 16];
+    let mut bb = vec![0u8; 1 << 16];
+    same_readers(&mut fa, &mut fb, &mut ba, &mut bb).unwrap_or(false)
 }
 
 /// Same size and modification time (CopyFile2 keeps it; 2 s of slack for FAT/exFAT sticks).
@@ -3529,6 +3555,85 @@ mod tests {
         assert_eq!(e.downcast_ref::<crate::engine_guard::PartlyDone>().map(|x| (x.op, x.left)), Some((crate::engine_guard::Op::Copy, Some(1))));
         assert_eq!(std::fs::read(dst.join("kaynak/a.txt")).unwrap(), b"ve", "the truncated file is left for the shell hand-off");
         assert!(t.results.lock().unwrap().is_empty(), "a refused hand-off records no undo pair");
+        let _ = std::fs::remove_dir_all(&b);
+    }
+
+    /// Issue 3637: the planned size is not the copy — a hand-off folder that holds another file
+    /// of the same length (one that was already there, or one a cut-off copy left behind) is
+    /// not what the plan made, so it is not called landed and the hand-over is owed again.
+    #[test]
+    fn a_handoff_folder_holding_another_file_of_the_same_size_is_not_called_done() {
+        let b = base("handoff-landed-content");
+        let (src, dst) = (b.join("kaynak"), b.join("hedef"));
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("a.txt"), b"veri").unwrap();
+        std::fs::create_dir_all(dst.join("kaynak")).unwrap();
+        let f = DirFallback { src: src.clone(), dst_parent: dst.clone(), new_name: None, planned: dst.join("kaynak") };
+        let jobs = vec![(src.join("a.txt"), dst.join("kaynak/a.txt"), 4)];
+        let dirs = vec![dst.join("kaynak")];
+        // another file of the same length, from another source
+        std::fs::write(dst.join("kaynak/a.txt"), b"yala").unwrap();
+        assert!(!handoff_landed(&f, &jobs, &dirs), "another file's bytes are not this transfer's copy");
+        // the source's own bytes: landed
+        std::fs::write(dst.join("kaynak/a.txt"), b"veri").unwrap();
+        assert!(handoff_landed(&f, &jobs, &dirs));
+        let _ = std::fs::remove_dir_all(&b);
+    }
+
+    /// Issue 3637: the same gap on the ground — a hand-off folder that holds a file of the
+    /// planned size with something else in it is not called done on resume: the hand-over is
+    /// owed again instead of being silently marked complete.
+    #[test]
+    fn a_handoff_folder_with_other_content_is_handed_over_again() {
+        let b = base("mkdir-gap-other-content");
+        let (src, dst) = (b.join("kaynak"), b.join("hedef"));
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("a.txt"), b"veri").unwrap();
+        std::fs::create_dir_all(&dst).unwrap();
+        set_journal_dir(std::env::temp_dir().join("rf-journals-test"));
+        let p = plan(std::slice::from_ref(&src), &dst, false);
+        let jr = journal_start(Transfer::Copy, false, Verify::Quick, std::slice::from_ref(&src), &dst, &p).expect("journal");
+        let journal = jr.path.clone();
+        let f = DirFallback { src: src.clone(), dst_parent: dst.clone(), new_name: None, planned: dst.join("kaynak") };
+        jr.folder_intent(&f);
+        // the folder is there, and the file in it is of the planned size but holds something else
+        std::fs::create_dir(dst.join("kaynak")).unwrap();
+        std::fs::write(dst.join("kaynak/a.txt"), b"yala").unwrap();
+        drop(jr);
+        let t = Arc::new(tracker());
+        let r = crate::engine_guard::with_no_shell(|| resume(&journal, t.clone()));
+        let e = r.expect_err("the hand-off is still owed");
+        assert_eq!(e.downcast_ref::<crate::engine_guard::PartlyDone>().map(|x| (x.op, x.left)), Some((crate::engine_guard::Op::Copy, Some(1))));
+        assert_eq!(std::fs::read(dst.join("kaynak/a.txt")).unwrap(), b"yala", "what is there is left for the shell hand-off");
+        assert!(t.results.lock().unwrap().is_empty(), "a refused hand-off records no undo pair");
+        let _ = std::fs::remove_dir_all(&b);
+    }
+
+    /// Issue 3637: the folders an earlier run of this transfer made are restored from the
+    /// journal on a resume: the journal proves them with their identity, so a folder this
+    /// transfer made is carried on with (the rest of the copy is written into it) instead of
+    /// being taken for a collision and handed to the shell whole.
+    #[test]
+    fn a_resume_carries_on_with_the_folder_it_made_before_the_cut() {
+        let b = base("resume-owned-folder");
+        let (src, dst) = (b.join("kaynak"), b.join("hedef"));
+        std::fs::create_dir_all(&src).unwrap();
+        std::fs::write(src.join("a.txt"), b"devam").unwrap();
+        std::fs::create_dir_all(&dst).unwrap();
+        set_journal_dir(std::env::temp_dir().join("rf-journals-test"));
+        let p = plan(std::slice::from_ref(&src), &dst, false);
+        let jr = journal_start(Transfer::Copy, false, Verify::Quick, std::slice::from_ref(&src), &dst, &p).expect("journal");
+        let journal = jr.path.clone();
+        // the folder this transfer made before the cut: the journal says so, with its identity
+        let top = dst.join("kaynak");
+        let lock = make_dir(&top).unwrap();
+        jr.created(&top, lock.id);
+        drop(lock);
+        drop(jr); // the process dies
+        let t = Arc::new(tracker());
+        let r = crate::engine_guard::with_no_shell(|| resume(&journal, t.clone()));
+        assert!(r.is_ok(), "the folder is this transfer's own: it is carried on with, not handed over: {r:?}");
+        assert_eq!(std::fs::read(top.join("a.txt")).unwrap(), b"devam", "the copy went into the folder it made");
         let _ = std::fs::remove_dir_all(&b);
     }
 
