@@ -3855,6 +3855,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Yalnızca gizli öğeler gösterilmezken işe yarar.", "Only matters while hidden items are not shown."),
     ("Yalnızca yeni sekmeler “{x}” açarken kullanılır.", "Used only while new tabs open ‘{x}’."),
     ("Yalnızca “{x}” açıkken işe yarar.", "Works only while ‘{x}’ is on."),
+    ("Bunu kullanmak için önce “{x}” ayarını açın.", "Turn on ‘{x}’ to use this."),
 ];
 
 

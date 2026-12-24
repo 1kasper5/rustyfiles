@@ -1233,6 +1233,17 @@ pub(crate) fn turn_on_line(p: &Palette, id: impl Into<ElementId>, indent: f32, t
         .into_any_element()
 }
 
+/// A row that waits for the switch `title` names: as it is while that one is on; else dimmed and closed to clicks, with the line
+/// "Turn on ‘title’ to use this." and a button that does it, under it (a page hero's rows, and the lists that were an expander's
+/// children: one level only; design 1.0, F9).
+pub(crate) fn needs_on(p: &Palette, id: impl Into<ElementId>, met: bool, title: &str, row: AnyElement, turn_on: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
+    if met {
+        return row;
+    }
+    let text = t!("Bunu kullanmak için önce “{x}” ayarını açın.").replace("{x}", title);
+    v_flex().child(inert_row(row)).child(turn_on_line(p, id, 50., text, t!("Şimdi aç"), turn_on)).into_any_element()
+}
+
 /// A row that does nothing for another reason than a switch to turn on, with the one line that says why under it (no button).
 /// `indent` as [`turn_on_line`]'s.
 pub(crate) fn inert_with_line(p: &Palette, indent: f32, text: impl Into<SharedString>, row: AnyElement) -> AnyElement {
@@ -5664,24 +5675,32 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             .detach();
         }
     }
-    v.push(card(
+    // The index's rows are there whatever its switch says (they were left out while it was off, and the search did not find them):
+    // the hard drives' under the switch, the two lists as cards of their own under it (a list is no expander's child, design 4.4),
+    // dimmed with a Turn on while the index is off.
+    let (pp, hard) = (*p, s.index_hard_drives);
+    v.push(toggle_expander(
+        "name-index",
         p,
         L::Zap,
         t!("Hızlı arama dizini"),
         Some(&name_index_status()),
-        sw("name-index", p, s.name_index, |s, v| s.name_index = v),
+        s.name_index,
+        |s, v| s.name_index = v,
+        move || {
+            vec![Kid::of(sub(
+                &pp,
+                t!("Sabit diskleri de dizinle"),
+                Some(t!("Dönen diskler (HDD) varsayılan olarak dizine alınmaz: taranmaları dakikalar sürer ve duyulur. Açılırsa tarama bilgisayar boştayken yapılır.")),
+                switch("index-hard-drives", &pp, hard, move |_, cx| settings::update(cx, |s| s.index_hard_drives = !hard)),
+            ))]
+        },
+        cx,
     ));
-    if s.name_index {
-        v.push(card(
-            p,
-            L::HardDrive,
-            t!("Sabit diskleri de dizinle"),
-            Some(t!("Dönen diskler (HDD) varsayılan olarak dizine alınmaz: taranmaları dakikalar sürer ve duyulur. Açılırsa tarama bilgisayar boştayken yapılır.")),
-            sw("index-hard-drives", p, s.index_hard_drives, |s, v| s.index_hard_drives = v),
-        ));
-        v.push(index_drives_card(p, s, cx));
-        v.push(index_exclusions(p, s));
-    }
+    let index_on = |_: &mut Window, cx: &mut App| settings::update(cx, |s| s.name_index = true);
+    let drives = index_drives_card(p, s, cx);
+    v.push(needs_on(p, "index-drives-on", s.name_index, t!("Hızlı arama dizini"), drives, index_on));
+    v.push(needs_on(p, "index-excluded-on", s.name_index, t!("Hızlı arama dizini"), index_exclusions(p, s), index_on));
     part_at(v.len(), Sub::GeneralLanguage);
     v.push(card(
         p,
@@ -8969,6 +8988,14 @@ mod no_value_hides_tests {
             }
         }
         assert!(!fn_body(VIEW, "advanced").contains("dfm_on.then("));
+    }
+
+    /// Search › Search in folders (M6).
+    #[test]
+    fn the_search_in_folders_page_leaves_no_row_out_by_a_value() {
+        for part in parts_of(fn_body(VIEW, "files"), "FileSearch") {
+            assert_eq!(value_hidden_rows(part), Vec::<String>::new());
+        }
     }
 
     /// Tabs and windows › Dual pane (M4).
