@@ -2592,7 +2592,26 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
 
     part_at(v.len(), Sub::TwinPane);
     v.push(section(p, t!("Çift bölme")));
-    v.push(card(p, L::Columns2, t!("Yeni sekmeleri çift bölmeyle aç"), None, sw("dual-new", p, s.dual_pane_new_tabs, |s, v| s.dual_pane_new_tabs = v)));
+    // ("Show in folder" in one pane is the switch's own row now: it was left out while new tabs opened in one pane anyway)
+    let (pp, single) = (*p, s.reveal_single_pane);
+    v.push(toggle_expander(
+        "dual-new",
+        p,
+        L::Columns2,
+        t!("Yeni sekmeleri çift bölmeyle aç"),
+        None,
+        s.dual_pane_new_tabs,
+        |s, v| s.dual_pane_new_tabs = v,
+        move || {
+            vec![Kid::of(sub(
+                &pp,
+                t!("\"Klasörde göster\" istekleri tek bölmede açılsın"),
+                Some(t!("Başka bir program (örneğin tarayıcının indirilenleri) bir dosyayı klasöründe göstermek istediğinde sekme tek bölmeyle açılır, seçili dosya kolayca görünür")),
+                switch("reveal-single", &pp, single, move |_, cx| settings::update(cx, |s| s.reveal_single_pane = !single)),
+            ))]
+        },
+        cx,
+    ));
     {
         use crate::settings::DualPaneClose as C;
         v.push(card(
@@ -2607,15 +2626,6 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 vec![(C::Right, t!("Sağdaki").to_string()), (C::Left, t!("Soldaki").to_string()), (C::Inactive, t!("Kullanılmayan").to_string())],
                 |s, v| s.dual_pane_close = v,
             ),
-        ));
-    }
-    if s.dual_pane_new_tabs {
-        v.push(card(
-            p,
-            L::Square,
-            t!("\"Klasörde göster\" istekleri tek bölmede açılsın"),
-            Some(t!("Başka bir program (örneğin tarayıcının indirilenleri) bir dosyayı klasöründe göstermek istediğinde sekme tek bölmeyle açılır, seçili dosya kolayca görünür")),
-            sw("reveal-single", p, s.reveal_single_pane, |s, v| s.reveal_single_pane = v),
         ));
     }
     v.push(card(
@@ -8915,16 +8925,36 @@ mod no_value_hides_tests {
         assert!(fn_body(VIEW, "appearance").contains("toggle_expander(\n                \"heatmap\""));
     }
 
+    /// Every part of a page function marked for `sub` (a sub-page may get several parts of one function).
+    fn parts_of<'a>(body: &'a str, sub: &str) -> Vec<&'a str> {
+        let mark = format!("Sub::{sub});");
+        let parts: Vec<&str> = body
+            .match_indices(&mark)
+            .map(|(at, _)| {
+                let to = body[at + 1..].find("part_at(").map_or(body.len(), |e| at + 1 + e);
+                &body[at..to]
+            })
+            .collect();
+        assert!(!parts.is_empty(), "no part of {sub}");
+        parts
+    }
+
     /// Tabs and windows › Tabs (M3): its rows in `general` and the appearance page's "Tabs" group.
     #[test]
     fn the_tabs_page_leaves_no_row_out_by_a_value() {
-        let general = fn_body(VIEW, "general");
-        for at in general.match_indices("Sub::Tabs);").map(|(i, _)| i) {
-            let to = general[at + 1..].find("part_at(").map_or(general.len(), |e| at + 1 + e);
-            assert_eq!(value_hidden_rows(&general[at..to]), Vec::<String>::new());
+        for part in parts_of(fn_body(VIEW, "general"), "Tabs") {
+            assert_eq!(value_hidden_rows(part), Vec::<String>::new());
         }
         for found in value_hidden_rows(fn_body(VIEW, "appearance")) {
             assert!(!found.contains("AppearanceGroup::Tabs"), "{found}");
+        }
+    }
+
+    /// Tabs and windows › Dual pane (M4).
+    #[test]
+    fn the_dual_pane_page_leaves_no_row_out_by_a_value() {
+        for part in parts_of(fn_body(VIEW, "general"), "TwinPane") {
+            assert_eq!(value_hidden_rows(part), Vec::<String>::new());
         }
     }
 }
