@@ -251,6 +251,7 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("icon_theme_pack", Some(AppearanceTheme), Top),
     p("app_icon", Some(AppearanceTheme), Top),
     p("theme_folder", Some(AppearanceTheme), Top),
+    p("file_type_colors", Some(AppearanceTheme), Top),
     p("before_bundle", Some(AppearanceTheme), State),
     // 1.2 appearance/glass
     p("backdrop", Some(AppearanceGlass), Top),
@@ -282,6 +283,7 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("compact_menus", Some(AppearanceWindow), Child),
     p("commandbar_over_list", Some(AppearanceWindow), Child),
     p("animations", Some(AppearanceWindow), Top),
+    p("selection_fade_ms", Some(AppearanceWindow), Top),
     p("folder_animations", Some(AppearanceWindow), Child),
     p("show_scrollbar", Some(AppearanceWindow), Top),
     p("scrollbar_always", Some(AppearanceWindow), Child),
@@ -305,6 +307,7 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("toolbar_commands", Some(AppearanceBars), Child),
     p("address_commands", Some(AppearanceBars), Top),
     p("address_real_names", Some(AppearanceBars), Top),
+    p("drive_menu_on_path_click", Some(AppearanceBars), Top),
     p("bookmarks_bar", Some(AppearanceBars), Top),
     p("bookmarks_live_drag", Some(AppearanceBars), Child),
     p("bookmarks_bar_tab_height", Some(AppearanceBars), State),
@@ -337,6 +340,7 @@ pub(crate) const PLACEMENT: &[Place] = {
     // 1.2 appearance/home
     p("home_hidden", Some(AppearanceHome), Top),
     p("home_split_drives", Some(AppearanceHome), Child),
+    p("home_as_this_pc", Some(AppearanceHome), Top),
     p("home_drives_list", Some(AppearanceHome), Child),
     p("recent_arrivals", Some(AppearanceHome), Child),
     p("recent_hidden", Some(AppearanceHome), State),
@@ -356,12 +360,20 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("dock_size", Some(Dock), Top),
     p("dock_side_same", Some(Dock), Child),
     p("dock_side_size", Some(Dock), Child),
+    p("dock_other_same", Some(Dock), Child),
+    p("dock_other_size", Some(Dock), Child),
     p("dock_side_tall", Some(Dock), Top),
     p("dock_position", Some(Dock), Top),
     p("dock_edge_gap", Some(Dock), Top),
     p("dock_all_monitors", Some(Dock), Top),
     p("dock_apps_where", Some(Dock), Child),
     p("dock_pins_main_only", Some(Dock), Child),
+    p("dock_places_main_only", Some(Dock), Top),
+    p("dock_autohide_search", Some(Dock), Child),
+    p("dock_thin_when_idle", Some(DockLook), Child),
+    p("dock_animation_speed", Some(DockLook), Top),
+    p("dock_start_logo_round", Some(DockStart), Top),
+    p("dock_leave_digits", Some(DockStart), Top),
     p("dock_start_main_only", Some(Dock), Child),
     p("dock_autohide", Some(Dock), Top),
     p("dock_autohide_windows", Some(Dock), Child),
@@ -415,6 +427,14 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("dock_preview_size", Some(DockApps), Child),
     p("dock_preview_middle_close", Some(DockApps), Child),
     p("dock_app_menu", Some(DockApps), Top),
+    p("dock_app_menu_hidden", Some(DockApps), Child),
+    p("dock_middle_click_close", Some(DockApps), Top),
+    p("dock_hyperisland_hide_music_fullscreen", Some(DockApps), Child),
+    p("dock_scroll_volume_step", Some(DockApps), Top),
+    p("dock_ignore_attention", Some(DockApps), Top),
+    p("dock_all_desktops", Some(DockApps), Top),
+    p("dock_cc_windows_button", Some(DockTray), Top),
+    p("dock_calendar_weeks", Some(DockTray), Child),
     p("dock_scroll_volume", Some(DockApps), Top),
     p("dock_scroll_volume_overall", Some(DockApps), Top),
     p("dock_attention_bounce", Some(DockApps), Top),
@@ -460,6 +480,7 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("desktop_show_icons", Some(DockDesktop), Top),
     p("desktop_corner_radius", Some(DockDesktop), Top),
     p("desktop_live_wallpaper", Some(DockDesktop), Top),
+    p("desktop_hide_arrows", Some(DockDesktop), Top),
     p("desktop_copy_windows", Some(DockDesktop), Top),
     p("desktop_icon_this_pc", Some(DockDesktop), Top),
     p("desktop_icon_user_files", Some(DockDesktop), Top),
@@ -486,6 +507,9 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("own_thumbnails", Some(FilesView), State),
     p("compact_items", Some(FilesView), Top),
     p("alternating_rows", Some(FilesView), Top),
+    p("selection_accent", Some(FilesView), Top),
+    p("scroll_past_end", Some(FilesView), Top),
+    p("hide_folder_thumbnails", Some(FilesView), Child),
     p("tile_name_lines", Some(FilesView), Top),
     p("tile_size_line", Some(FilesView), Top),
     p("heatmap", Some(FilesView), Top),
@@ -493,6 +517,9 @@ pub(crate) const PLACEMENT: &[Place] = {
     // 1.4 files/layout
     p("sync_layout", Some(FilesLayout), Top),
     p("default_view", Some(FilesLayout), Top),
+    p("column_view_start_at_folder", Some(FilesLayout), Top),
+    p("folders_follow_sort", Some(FilesLayout), Top),
+    p("remember_folded_groups", Some(FilesLayout), Top),
     p("default_row_size", Some(FilesLayout), Top),
     p("default_grid_size", Some(FilesLayout), Top),
     p("default_sort", Some(FilesLayout), Top),
@@ -507,6 +534,7 @@ pub(crate) const PLACEMENT: &[Place] = {
     // 1.4 files/behaviour
     p("single_click", Some(FilesBehaviour), Top),
     p("double_click_up", Some(FilesBehaviour), Top),
+    p("middle_click_up", Some(FilesBehaviour), Top),
     p("ctrl_double_new_tab", Some(FilesBehaviour), Top),
     p("this_pc_opens_home", Some(FilesBehaviour), Top),
     p("item_hover_details", Some(FilesBehaviour), Top),
@@ -525,6 +553,7 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("fix_name_characters", Some(FilesDelete), Top),
     p("rename_several_in_place", Some(FilesDelete), Top),
     p("rename_new_item", Some(FilesDelete), Top),
+    p("rename_arrows", Some(FilesDelete), Top),
     // 1.4 files/copy
     p("plain_drag", Some(FilesCopy), Top),
     p("spring_folders", Some(FilesCopy), Top),
@@ -533,6 +562,7 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("copy_disk_kinds", Some(FilesCopy), Child),
     p("wsl_drop_zone", Some(FilesCopy), Child),
     p("copy_verify", Some(FilesCopy), Child),
+    p("conflict_primary", Some(FilesCopy), Top),
     p("copy_speed_limit", Some(FilesCopy), Child),
     p("copy_queue_one", Some(FilesCopy), Top),
     p("transfer_progress", Some(FilesCopy), Top),
@@ -547,6 +577,8 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("quick_extract", Some(FilesArchives), Top),
     p("open_after_extract", Some(FilesArchives), Top),
     p("extract_taken", Some(FilesArchives), Top),
+    p("extract_on_open", Some(FilesArchives), Top),
+    p("recycle_after_extract", Some(FilesArchives), Top),
     p("archive_choices", Some(FilesArchives), State),
     p("convert_defaults", Some(FilesArchives), State),
     // 1.4 files/sizes
@@ -557,6 +589,8 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("preview_folder_size_on_request", Some(FilesSizes), Top),
     p("folder_sizes_everything", Some(FilesSizes), Top),
     p("duplicates_min_mb", Some(FilesSizes), Top),
+    p("folder_sizes_button", Some(FilesSizes), Top),
+    p("disk_list_width", None, Bookkeeping),
     // 1.4 files/aliases
     p("folder_aliases", Some(FilesAliases), Top),
     // 1.4 files/filetypes
@@ -567,6 +601,8 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("reuse_window_on_launch", Some(TabsOpening), Top),
     p("reuse_existing_tab", Some(TabsOpening), Top),
     p("open_folders_in_new_tab", Some(TabsOpening), Top),
+    p("sidebar_in_new_tab", Some(TabsOpening), Top),
+    p("bookmarks_in_new_tab", Some(TabsOpening), Top),
     p("pages_in_new_tab", Some(TabsOpening), Top),
     p("sessions_in_this_window", Some(TabsOpening), Top),
     p("startup", Some(TabsOpening), Top),
@@ -579,6 +615,7 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("saved_sessions", Some(TabsOpening), State),
     // 1.5 tabs/tabs
     p("new_tab_opens", Some(Tabs), Top),
+    p("reuse_new_tab", Some(Tabs), Top),
     p("new_tab_folder", Some(Tabs), Child),
     p("new_tab_address", Some(Tabs), Top),
     p("new_tabs_beside", Some(Tabs), Top),
@@ -617,6 +654,7 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("preview_autoplay_video", Some(PreviewPane), Child),
     p("preview_narrow_mode", Some(PreviewPane), Child),
     p("preview_compare", Some(PreviewPane), Child),
+    p("preview_pdf_own", Some(PreviewPane), Top),
     p("preview_width", Some(PreviewPane), State),
     p("preview_height", Some(PreviewPane), State),
     p("preview_picture_height", Some(PreviewPane), State),
@@ -628,6 +666,7 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("look_pictures_open", Some(DirectLook), Top),
     // 1.8 search/hypersearch
     p("quick_search", Some(HyperSearch), Hero),
+    p("quick_search_win_key", Some(HyperSearch), Child),
     p("quick_search_keys", Some(HyperSearch), Top),
     p("quick_search_file_limit", Some(HyperSearch), Top),
     p("web_search", Some(HyperSearch), Top),
@@ -642,6 +681,7 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("index_clouds", Some(SearchFiles), Child),
     p("index_excluded", Some(SearchFiles), Child),
     p("search_index", Some(SearchFiles), Top),
+    p("search_as_you_type", Some(SearchFiles), Top),
     p("search_max_results", Some(SearchFiles), State),
     p("search_history", Some(SearchFiles), State),
     // 1.9 input/shortcuts
@@ -655,8 +695,8 @@ pub(crate) const PLACEMENT: &[Place] = {
     // 1.9 input/global
     p("shell_clip_panel", Some(ShortcutsGlobal), Top),
     // (new in M33, design 6.11: group "As the Windows shell")
-    p("shell_leave_snip_key", Some(ShortcutsGlobal), Top),
-    p("shell_leave_win_v", Some(ShortcutsGlobal), Top),
+    p("dock_leave_win_shift_s", Some(ShortcutsGlobal), Top),
+    p("dock_leave_win_v", Some(ShortcutsGlobal), Top),
     p("emoji_panel", Some(ShortcutsGlobal), Top),
     p("usb_stop_hotkey", Some(ShortcutsGlobal), Top),
     p("usb_stop_hotkey_keys", Some(ShortcutsGlobal), Child),
@@ -664,6 +704,7 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("snip_sound", Some(ShortcutsGlobal), Top),
     // 1.9 input/mouse
     p("smooth_scroll", Some(Mouse), Top),
+    p("swipe_history", Some(Mouse), Top),
     p("ctrl_wheel_layouts", Some(Mouse), Top),
     p("ctrl_wheel_scrolls", Some(Mouse), Top),
     p("pinch_zoom", Some(Mouse), Top),
@@ -698,6 +739,7 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("ferry_auto_accept_trusted", Some(Ferry), Child),
     // 1.11 Language and region
     p("language", Some(Language), Top),
+    p("layout_direction", Some(Language), Top),
     p("date_format", Some(Language), Top),
     p("decimal_sizes", Some(Language), Top),
     p("binary_prefixes", Some(Language), Top),
@@ -720,6 +762,7 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("ide_button", Some(Tools), Child),
     p("git_integration", Some(Tools), Top),
     p("git_path", Some(Tools), Child),
+    p("docx_template", Some(Tools), Top),
     p("state_api", Some(Tools), Top),
     // 1.12 Help and tips
     p("quick_setup_closed", Some(Help), Top),
@@ -791,6 +834,22 @@ pub(crate) enum Needs {
     Switcher,
     /// The dock runs and takes the programs' tray icons (`shell_tray_host`, M28): with no tray host there are no icons to arrange.
     TrayHost,
+    /// rustyfiles is the Windows shell: the two keys left to another program (issue 4296) are Windows' own otherwise.
+    AsShell,
+    /// The same, and our clipboard history (which takes Win+V while it is on) off.
+    AsShellNoHistory,
+}
+
+/// Whether rustyfiles is the Windows shell (never on Linux, which has no Dock).
+fn as_shell() -> bool {
+    #[cfg(windows)]
+    {
+        crate::dock_page::shell_holds_dock_on()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
 }
 
 impl Needs {
@@ -807,6 +866,8 @@ impl Needs {
             Needs::WinKey => s.dock_enabled && s.dock_own_start && s.shell_win_key,
             Needs::Switcher => s.dock_enabled && s.shell_own_switcher,
             Needs::TrayHost => s.dock_enabled && s.shell_tray_host,
+            Needs::AsShell => as_shell(),
+            Needs::AsShellNoHistory => as_shell() && !s.shell_clip_panel,
         }
     }
 
@@ -822,7 +883,7 @@ impl Needs {
             }),
             Needs::Switcher => Some(|s| s.shell_own_switcher = true),
             Needs::TrayHost => Some(|s| s.shell_tray_host = true),
-            Needs::Nothing | Needs::DockOn | Needs::AutoHide | Needs::HyperIsland | Needs::Glass => None,
+            Needs::Nothing | Needs::DockOn | Needs::AutoHide | Needs::HyperIsland | Needs::Glass | Needs::AsShell | Needs::AsShellNoHistory => None,
         }
     }
 
@@ -835,6 +896,8 @@ impl Needs {
             Needs::HyperIsland => t!("HyperIsland kapalı: bu ayar yalnızca HyperIsland açıkken işe yarar."),
             Needs::Glass => t!("Dock düz ya da performans kipindeyken cam yoktur: bu ayar yalnızca Dock'un adaları camken işe yarar."),
             Needs::Taskbar => t!("Windows görev çubuğu gizlenmiyor: bu ayar yalnızca “Dock çalışırken Windows görev çubuğunu gizle” açıkken işe yarar."),
+            Needs::AsShell => t!("Yalnızca rustyfiles Windows kabuğuyken işe yarar."),
+            Needs::AsShellNoHistory => t!("rustyfiles pano geçmişi açıkken Win+V onundur."),
             Needs::OwnStart => t!("Windows'un Başlat menüsü seçili: bu ayar yalnızca “rustyfiles Başlat menüsünü kullan” açıkken işe yarar."),
             Needs::WinKey => t!("Windows tuşu rustyfiles Başlat'ını açmıyor: bu ayar yalnızca “rustyfiles Başlat menüsünü kullan” ve “Windows tuşu rustyfiles Başlat'ını açsın” açıkken işe yarar."),
             Needs::Switcher => t!("Alt+Tab Windows'unkini açıyor: bu ayar yalnızca “Alt+Tab rustyfiles'ın pencere değiştiricisini açsın” açıkken işe yarar."),
@@ -1271,8 +1334,6 @@ pub(crate) const LABELS: &[(&str, &str, Shown)] = &[
     ("menu_windows_icons", "Windows'un simgeleri: menülerde", Shown::Switch),
     ("show_flatten", "Düzleştirme seçeneğini göster", Shown::Switch),
     ("shell_clip_panel", "Win+V ile rustyfiles pano geçmişini aç", Shown::Switch),
-    ("shell_leave_snip_key", "Win+Shift+S başka programlara kalsın", Shown::Switch),
-    ("shell_leave_win_v", "Win+V başka programlara kalsın", Shown::Switch),
     ("emoji_panel", "Win+. ile rustyfiles emoji panelini aç", Shown::Switch),
     ("palette_folder_history", "Komut paletinde geçmiş klasörleri göster", Shown::Switch),
     ("tab_focus_cycle", "Tab ile sekmeler, kenar çubuğu ve paneller arasında dolaş", Shown::Switch),
@@ -1309,6 +1370,30 @@ pub(crate) const LABELS: &[(&str, &str, Shown)] = &[
     ("text_editor_path", "Metin düzenleyici (F4)", Shown::Name),
     ("auto_update", "Güncellemeleri kendiliğinden denetle ve indir", Shown::Switch),
     ("show_whats_new", "Güncellemeden sonra yenilikleri göster", Shown::Switch),
+    ("layout_direction", "Yerleşim yönü", Shown::Name),
+    ("reuse_new_tab", "Yeni sekme zaten açıksa ona geç", Shown::Switch),
+    ("drive_menu_on_path_click", "Yol çubuğunda sürücüye tıklayınca sürücü listesini aç", Shown::Switch),
+    ("selection_accent", "Seçili dosyalar", Shown::Name),
+    ("scroll_past_end", "Son öğenin ötesine kaydır", Shown::Switch),
+    ("hide_folder_thumbnails", "Klasörlerin küçük resimlerini gizle", Shown::Switch),
+    ("column_view_start_at_folder", "Sütun görünümünü açılan klasörden başlat", Shown::Switch),
+    ("folders_follow_sort", "Klasörler sıralamayla birlikte döner", Shown::Switch),
+    ("remember_folded_groups", "Daraltılan grupları hatırla", Shown::Switch),
+    ("file_type_colors", "Dosya adlarını türüne göre renklendir", Shown::Switch),
+    ("home_as_this_pc", "Ana sayfanın adı \"Bu bilgisayar\" olsun", Shown::Switch),
+    ("conflict_primary", "Ad çakışmasında öne çıkan yanıt", Shown::Name),
+    ("extract_on_open", "Arşivleri çift tıklayınca çıkar", Shown::Switch),
+    ("recycle_after_extract", "Çıkardıktan sonra arşivi Geri Dönüşüm Kutusu'na taşı", Shown::Switch),
+    ("folder_sizes_button", "Tüm klasör boyutları için düğme", Shown::Switch),
+    ("preview_pdf_own", "PDF dosyalarını rustyfiles gösterir", Shown::Switch),
+    ("swipe_history", "İki parmakla kaydırarak geri veya ileri git", Shown::Switch),
+    ("docx_template", "DOCX şablonu", Shown::Name),
+    ("middle_click_up", "Orta tuşa tıklayınca üst klasöre çık", Shown::Switch),
+    ("rename_arrows", "Ad düzenlenirken ↑ ve ↓ komşu öğenin adına geçer", Shown::Switch),
+    ("bookmarks_in_new_tab", "Yer imlerini yeni sekmede aç", Shown::Switch),
+    ("sidebar_in_new_tab", "Kenar çubuğundakileri yeni sekmede aç", Shown::Switch),
+    ("search_as_you_type", "Yazarken alt klasörlerde de ara", Shown::Switch),
+    ("quick_search_win_key", "Windows tuşu HyperSearch'ü açsın", Shown::Switch),
 ];
 
 /// The most lines the page reset's dialog names; the rest are counted.
@@ -1694,7 +1779,7 @@ pub(crate) mod tests {
     #[test]
     fn every_settings_text_has_a_turkish_source_and_its_english() {
         const SAME_IN_BOTH: &[&str] = &[
-            "Dock", "Alt+Tab", "HyperTask", "HyperSearch", "HyperMouse", "hyperdownload", "Ferry", "inalterm", "hypersnip", "hyperdrive",
+            "Dock", "Alt+Tab", "HyperTask", "HyperSearch", "HyperIsland", "HyperMouse", "hyperdownload", "Ferry", "inalterm", "hypersnip", "hyperdrive",
             "Terminal", "Normal", "SATA SSD", "NVMe SSD",
         ];
         let en: HashMap<&str, &str> = crate::i18n_en::EN.iter().copied().collect();

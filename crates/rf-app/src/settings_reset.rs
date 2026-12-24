@@ -19,6 +19,9 @@
 //! a page that no longer drew it). A field kept with its page without a control of its own (the sidebar's width, the bookmarks
 //! bar's height, a migrated switch) is reset by that page too; the reset-all reaches every field a page resets.
 //!
+//! DirectLook's pages draw most of their settings from a file of its own (`directlook.toml`, [`LookSettings`]): [`look_changed_on`]
+//! and [`reset_look_fields`] do for it what the rest does for [`Settings`].
+//!
 //! This module is pure: it names fields and copies values. The page applies the result through `settings::update`, so the saved
 //! file, the dock process, DirectLook's reload and the icon caches all follow the usual path.
 
@@ -41,9 +44,11 @@ use crate::settings_nav::Sub;
 /// - `seasonal_notice`, `seasonal_strip_seen`: the seasons whose notice was already answered or sent.
 /// - `tip_answered_ms`, `tips_done`, `tips_waiting`: the tips already shown or answered.
 /// - `whats_new_seen`: the version whose "What's new" page was already decided on; resetting it would show the page again.
+/// - `disk_list_width`: the disk usage page's divider, as it was last dragged.
 /// - `dock_one_switch`: set once a build with the one switch has read the file; the parts it held off are `migrate`'s business.
 /// - `parts_unnamed_in_old_file`: serde-skipped, the migration's working set; never in the file to begin with.
 pub(crate) const KEEP_ALWAYS: &[&str] = &[
+    "disk_list_width",
 
     "strip_answered_ms", "discord_shown_ms", "discord_answered_ms", "discord_next_ms",
     "review_shown_ms", "review_answered_ms", "review_next_ms",
@@ -79,14 +84,14 @@ pub(crate) const KEEP_PRIVATE: &[&str] = &[
 /// with no control of its own). WHY: the DirectLook pages' "Reset to defaults" reset nothing of this file (design 1.7, inventory-d
 /// §6); only the three switches kept in `settings.toml` went back.
 pub(crate) const LOOK_FIELDS_ON: &[(Sub, &[&str])] = &[
-    (Sub::LookWindow, &["look_auto_reload", "look_backdrop", "look_backdrop_color", "look_close_on_lost_focus", "look_focus_on_open", "look_hold_to_close", "look_ignore_quicklook", "look_show_in_taskbar", "look_show_reload", "look_software_render", "look_svg_web", "look_system_wide", "look_text_detect_format", "look_topmost", "look_transition", "look_tray_icon", "look_volume"]),
-    (Sub::LookContent, &["look_ext_allow_mode", "look_ext_allowlist", "look_ext_blocklist", "look_image_theme", "look_loop", "look_text_font", "look_text_font_size", "look_text_line_numbers", "look_text_wrap"]),
+    (Sub::LookWindow, &["look_auto_reload", "look_backdrop", "look_backdrop_color", "look_close_on_lost_focus", "look_fit_each_file", "look_focus_on_open", "look_hold_to_close", "look_ignore_quicklook", "look_show_in_taskbar", "look_show_reload", "look_software_render", "look_svg_web", "look_system_wide", "look_text_detect_format", "look_topmost", "look_transition", "look_tray_icon"]),
+    (Sub::LookContent, &["look_ext_allow_mode", "look_ext_allowlist", "look_ext_blocklist", "look_image_theme", "look_loop", "look_muted", "look_pdf_borderless", "look_text_font", "look_text_font_size", "look_text_line_numbers", "look_text_wrap"]),
 ];
 
 /// DirectLook's bookkeeping, which no reset touches: `look_topmost_settled`, the one-time turn of "Always on top" off was made
-/// (`LookSettings::load`); a reset would make it again. (Named for the coverage test, which holds the lists against the struct.)
+/// (`LookSettings::load`); a reset would make it again. And `look_volume`, the volume its player was left at. (Named for the coverage test, which holds the lists against the struct.)
 #[cfg_attr(not(test), allow(dead_code))]
-pub(crate) const LOOK_KEEP: &[&str] = &["look_topmost_settled"];
+pub(crate) const LOOK_KEEP: &[&str] = &["look_topmost_settled", "look_volume"];
 
 /// The DirectLook fields a reset of `sub` puts back (none for a page that is not DirectLook's).
 pub fn look_fields_on(sub: Sub) -> Vec<&'static str> {

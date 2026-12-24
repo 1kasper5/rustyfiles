@@ -124,8 +124,7 @@ pub struct Shared {
     /// Alt+` (the key above Tab) is left to the program in front: it does not open the switcher (a setting, off unless asked for;
     /// issue 4712). An open switcher still steps with it.
     grave_left: AtomicBool,
-    /// As the shell, Win+Shift+S and Win+V are left to other programs (two settings, off unless asked for; design 6.11): the chords
-    /// that `combos_on` takes otherwise.
+    /// Win+Shift+S / Win+V are left to other programs (see [`Shared::snip_left`], [`Shared::win_v_left`]).
     snip_left: AtomicBool,
     win_v_left: AtomicBool,
     log_only: AtomicBool,
@@ -349,18 +348,19 @@ impl Shared {
         self.grave_left.store(on, Ordering::Relaxed);
     }
 
-    /// Whether Win+Shift+S and Win+V are left to other programs while the shell's chords are ours ([`Shared::set_left`]).
+    /// With the chords ours (no Explorer): Win+Shift+S passes to a screenshot program all the same (issue 4296).
     pub fn snip_left(&self) -> bool {
         self.snip_left.load(Ordering::Relaxed)
     }
 
+    /// The same for Win+V and a clipboard manager (issue 4296). Our own clipboard history has a switch of its own, and takes Win+V
+    /// while that is on.
     pub fn win_v_left(&self) -> bool {
         self.win_v_left.load(Ordering::Relaxed)
     }
 
-    /// Win+Shift+S (`snip`) and Win+V (`win_v`) are to be left to other programs although the shell's chords are ours; our own
-    /// clipboard history still takes Win+V while it is on.
-    pub fn set_left(&self, snip: bool, win_v: bool) {
+    /// Which of the two chords are left to other programs ([`Shared::snip_left`], [`Shared::win_v_left`]).
+    pub fn set_chords_left(&self, snip: bool, win_v: bool) {
         self.snip_left.store(snip, Ordering::Relaxed);
         self.win_v_left.store(win_v, Ordering::Relaxed);
     }
