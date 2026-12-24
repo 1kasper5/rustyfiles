@@ -4086,7 +4086,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Win+V başka programlara kalsın", "Leave Win+V to other programs"),
     ("rustyfiles Windows kabuğuyken Win+V Windows'un pano panelini açar. Açıkken tuş Ditto gibi başka bir pano programına kalır.", "As the Windows shell, Win+V opens Windows' clipboard panel. On, the key is left to another clipboard program, such as Ditto."),
     ("Yalnızca rustyfiles Windows kabuğuyken işe yarar.", "Only when rustyfiles is the Windows shell."),
-    ("“{x}” açıkken Win+V onundur.", "While “{x}” is on, Win+V is its."),
+    ("“{x}” açıkken Win+V onundur.", "While “{x}” is on, it takes Win+V."),
     ("Windows tuşu rustyfiles Başlat'ını açmıyor: bu ayar yalnızca “rustyfiles Başlat menüsünü kullan” ve “Windows tuşu rustyfiles Başlat'ını açsın” açıkken işe yarar.", "The Windows key does not open rustyfiles' Start: this setting works only while “Use the rustyfiles Start menu” and “Windows key opens rustyfiles' Start” are on."),
     ("Win+Shift+S yalnızca rustyfiles Windows kabuğuyken onundur; bu anahtar onu başka programlara bırakır.", "Win+Shift+S is rustyfiles' only as the Windows shell; this leaves it to other programs."),
 ];
