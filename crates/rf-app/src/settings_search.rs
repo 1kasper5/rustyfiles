@@ -434,7 +434,7 @@ pub(crate) const WORDS: &[(&str, &str)] = &[
     ("DirectLook'u kullan", "space spacebar quick look quicklook preview peek seer boşluk tuşu önizleme"),
     ("Ayarları dışa aktar", "export import backup back up sync settings new pc laptop transfer settings settings.toml copy my setup yedekle dışa aktar içe aktar"),
     ("Ayarları içe aktar", "import backup restore new pc laptop transfer settings settings.toml copy my setup yedekle içe aktar"),
-    ("Tüm ayarları sıfırla", "reset factory defaults start over restore sıfırla"),
+    ("Tüm ayarları varsayılanlara döndür", "reset factory defaults start over restore sıfırla"),
     ("Sürücülerin doluluğunu sayıyla göster", "free space disk space storage left remaining space total space how full boş alan disk alanı"),
     ("Boş alanı göster", "free space disk space remaining space boş alan"),
     ("Klasör ağacı", "drives missing drives section this pc tree view collapsible folders chevrons storage sürücüler yok"),
@@ -883,14 +883,52 @@ mod tests {
         assert_eq!(distance("transparancy", "transparency"), 1);
     }
 
-    /// Every text the search reads its keys from: the table titles exist as settings' Turkish sources, and every sentence shown
-    /// under a result has its English (design 5.2 #7).
+    /// The settings whose rows are drawn only by a builder that needs the window (`cx`), so that neither `LABELS` nor the Dock's
+    /// or the desktop's entries hold them: their Turkish titles and pages, written out. Each title must still stand in the pages'
+    /// source as a text of its own, so that renaming the row breaks this list and not, silently, the search.
+    const DRAWN_WITH_CX: &[(&str, Sub)] = &[
+        ("Arka plan malzemesi", Sub::AppearanceTheme),
+        ("Her zaman klasik Windows menüsü", Sub::ContextMenu),
+        ("Masaüstüne kar yağsın", Sub::GeneralSeasonal),
+        ("Kar tanesi sayısı", Sub::GeneralSeasonal),
+        ("Kar tanesi boyutu", Sub::GeneralSeasonal),
+        ("Düşme hızı", Sub::GeneralSeasonal),
+        ("Yana salınım", Sub::GeneralSeasonal),
+        ("rustyfiles nasıl çalışsın", Sub::GeneralStartup),
+        ("Windows başladığında rustyfiles'ı aç", Sub::GeneralStartup),
+        ("Oturum açıldığında rustyfiles'ı aç", Sub::GeneralStartup),
+        ("Ayarları dışa aktar", Sub::GeneralBackup),
+        ("Ayarları içe aktar", Sub::GeneralBackup),
+        ("Tüm ayarları varsayılanlara döndür", Sub::GeneralBackup),
+        ("Varsayılan dosya yöneticisi olarak ayarla", Sub::Integration),
+        ("Windows kabuğu olarak rustyfiles (deneysel)", Sub::Integration),
+        ("Boşluk QuickLook'u açsın", Sub::LookWindow),
+        ("Güncelleme kanalı", Sub::About),
+    ];
+
+    /// The source of the pages that draw the rows of [`DRAWN_WITH_CX`].
+    const PAGES_SOURCE: &[&str] = &[include_str!("settings_view.rs")];
+
+    /// Every key the search's tables use names a setting the pages draw today (design 5.2 #7: "every key is an existing setting"):
+    /// a `LABELS` title, a Dock or desktop entry's title, or one of [`DRAWN_WITH_CX`]; and every sentence shown under a result has
+    /// its English.
     #[test]
     fn the_words_point_at_real_settings() {
         let has = |s: &str| crate::i18n_en::EN.iter().any(|(tr, _)| *tr == s);
-        for k in WORDS.iter().map(|w| w.0).chain(OLD_NAMES.iter().map(|o| o.0)).chain(PHRASES.iter().map(|p| p.0)).chain(POPULAR.iter().copied()) {
-            assert!(has(k), "no setting is called {k:?} any more");
+        crate::i18n::set(Lang::Tr);
+        let mut real: HashSet<&str> = LABELS.iter().map(|l| l.1).collect();
+        real.extend(crate::dock_page::entries().iter().map(|e| e.title));
+        real.extend(crate::desktop_page::entries().iter().map(|e| e.title));
+        for (title, _) in DRAWN_WITH_CX {
+            assert!(PAGES_SOURCE.iter().any(|src| src.contains(&format!("\"{title}\""))), "no page draws {title:?} any more");
+            assert!(!real.contains(title), "{title:?} is in LABELS or the entries: it needs no place in DRAWN_WITH_CX");
+            real.insert(*title);
         }
+        let keys = WORDS.iter().map(|w| w.0).chain(OLD_NAMES.iter().map(|o| o.0)).chain(PHRASES.iter().map(|p| p.0)).chain(POPULAR.iter().copied());
+        let mut missing: Vec<&str> = keys.filter(|k| !real.contains(k)).collect();
+        missing.sort();
+        missing.dedup();
+        assert!(missing.is_empty(), "no setting is called so any more: {missing:?}");
         for (_, list, sentence) in PHRASES {
             assert!(sentence.is_empty() || has(sentence), "{sentence:?} has no English");
             for ph in *list {
@@ -907,7 +945,8 @@ mod tests {
     }
 
     /// The settings as the window finds them, as far as they can be made without a window: every Dock and desktop entry, every
-    /// labelled field (`settings_spec::LABELS`) and the titles of these tables, in the active language.
+    /// labelled field (`settings_spec::LABELS`) and the rows drawn with a window ([`DRAWN_WITH_CX`]), in the active language. The
+    /// tables' keys are not added: a key whose row is gone must fail the golden queries, not find a setting made up for it.
     fn corpus() -> Vec<Doc> {
         let mut out = Vec::new();
         let mut seen = HashSet::new();
@@ -925,8 +964,8 @@ mod tests {
         for &(field, title, _) in LABELS {
             add(t(title), "", sub_of(field));
         }
-        for k in WORDS.iter().map(|w| w.0).chain(PHRASES.iter().map(|p| p.0)).chain(POPULAR.iter().copied()) {
-            add(t(k), "", Sub::GeneralLanguage);
+        for &(title, sub) in DRAWN_WITH_CX {
+            add(t(title), "", sub);
         }
         out
     }
