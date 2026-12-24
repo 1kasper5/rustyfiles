@@ -1110,7 +1110,7 @@ impl CcView {
         }
         self.closing = true;
         // The card that chooses what this panel shows stands on the right island page (issue 3067). The general Dock page does not hold it.
-        super::actions::run_rustyfiles(vec!["--settings=shell/dockright".to_string()]);
+        super::actions::run_rustyfiles(vec!["--settings=dock/tray".to_string()]);
         cx.defer(|cx| super::panel::close(CloseCause::Chosen, cx));
     }
 

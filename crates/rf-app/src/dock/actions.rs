@@ -46,9 +46,10 @@ pub fn start_main_in_background() {
     run_rustyfiles(background_main_args());
 }
 
-/// The command line that opens rustyfiles' settings (the same one the main app's own tray menu leads to).
+/// The command line that opens rustyfiles' settings (the same one the main app's own tray menu leads to). `overview` is the new
+/// layout's name for what `general` opened (design 4.13); the old name still works.
 pub fn settings_args() -> Vec<String> {
-    vec!["--settings=general".to_string()]
+    vec!["--settings=overview".to_string()]
 }
 
 /// The command line that opens a folder with `path` selected in it: Explorer's own `/select,` form, which rustyfiles takes.
@@ -197,7 +198,7 @@ mod tests {
     #[test]
     fn the_start_panels_actions_use_the_command_lines_rustyfiles_understands() {
         assert_eq!(background_main_args(), vec!["--no-window".to_string()]);
-        assert_eq!(settings_args(), vec!["--settings=general".to_string()]);
+        assert_eq!(settings_args(), vec!["--settings=overview".to_string()]);
         assert_eq!(show_in_folder_args(std::path::Path::new(r"C:\Users\x\a b\c.txt")), vec![r"/select,C:\Users\x\a b\c.txt".to_string()]);
     }
 
