@@ -304,6 +304,11 @@ pub(crate) fn note_line(p: &Palette, id: &'static str) -> Option<AnyElement> {
 }
 
 /// Puts back the settings the last pick changed besides its own row (its own row is the user's to pick again).
+///
+/// Only settings: the Glass preset "Everywhere" also clears the flag that says the graphics card could not draw HyperGlass
+/// (`set_glass_no_device(false)`, so the glass is tried once more), and this leaves it cleared. That flag is no setting but what
+/// the last try found; it is set again by the next try that fails (`glass.rs`), and an Undo that takes HyperGlass away again does
+/// not need it.
 fn undo_note(cx: &mut App) {
     let Some(note) = NOTE.with(|n| n.borrow_mut().take()) else { return };
     let before = toml::Table::try_from(&note.before).unwrap_or_default();
