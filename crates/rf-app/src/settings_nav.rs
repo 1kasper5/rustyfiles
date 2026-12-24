@@ -212,7 +212,7 @@ pub static SUBS: [SubInfo; 60] = [
     s(Sub::Addons, Cat::Addons, L::Package, "Eklenti mağazası", "Eklentileri ve temaları kurma, kaldırma", true),
     // one page per installed add-on that has settings (design 1.10, M23; FAQ #21, "where are setting": they were inside the add-on's
     // row of the store, under all the other cards); not installed, no page (`on_this_system`)
-    s(Sub::AddonHyperDownload, Cat::Addons, L::CloudDownload, "HyperDownload", "İndirme klasörü, kendi penceresi, tarayıcı eklentisi", true),
+    s(Sub::AddonHyperDownload, Cat::Addons, L::CloudDownload, "hyperdownload", "İndirme klasörü, kendi penceresi, tarayıcı eklentisi", true),
     s(Sub::AddonHyperTask, Cat::Addons, L::Activity, "HyperTask", "Görev Yöneticisi yerine HyperTask, Ctrl+Shift+Esc", true),
     s(Sub::AddonInalterm, Cat::Addons, L::SquareTerminal, "inalterm", "rustyfiles'ın terminali olarak inalterm", true),
     s(Sub::AddonHypersnip, Cat::Addons, L::Scissors, "hypersnip", "Ekran alıntıları, çizim araçları, kendi ayarları", true),

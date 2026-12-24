@@ -679,6 +679,8 @@ pub(crate) const PLACEMENT: &[Place] = {
     // 1.10 HyperDownload
     p("hd_downloads", Some(AddonHyperDownload), Top),
     p("hd_own_window", Some(AddonHyperDownload), Top),
+    p("hd_downloads_in_tab", Some(AddonHyperDownload), Top),
+    p("hd_torrent_notices", Some(AddonHyperDownload), Top),
     p("hd_pinned_top", Some(AddonHyperDownload), Top),
     // 1.10 HyperTask
     p("dock_hypertask", Some(AddonHyperTask), Top),
@@ -1293,6 +1295,8 @@ pub(crate) const LABELS: &[(&str, &str, Shown)] = &[
     ("addons_auto_update", "Eklentileri kendiliğinden güncelle", Shown::Switch),
     ("hd_downloads", "İndirme klasörü", Shown::Name),
     ("hd_own_window", "İndirilenler ayrı pencerede açılsın", Shown::Switch),
+    ("hd_downloads_in_tab", "İndirilenler rustyfiles sekmesinde açılsın", Shown::Switch),
+    ("hd_torrent_notices", "Torrent başlayınca ve bitince bildir", Shown::Switch),
     ("hypertask_key", "Ctrl+Shift+Esc HyperTask'i açsın", Shown::Switch),
     ("hypersnip_snip", "Ekran alıntısını hypersnip alsın", Shown::Switch),
     ("hyperdrive_enabled", "hyperdrive hesaplarını göster", Shown::Switch),
@@ -1690,7 +1694,7 @@ pub(crate) mod tests {
     #[test]
     fn every_settings_text_has_a_turkish_source_and_its_english() {
         const SAME_IN_BOTH: &[&str] = &[
-            "Dock", "Alt+Tab", "HyperTask", "HyperSearch", "HyperMouse", "HyperDownload", "Ferry", "inalterm", "hypersnip", "hyperdrive",
+            "Dock", "Alt+Tab", "HyperTask", "HyperSearch", "HyperMouse", "hyperdownload", "Ferry", "inalterm", "hypersnip", "hyperdrive",
             "Terminal", "Normal", "SATA SSD", "NVMe SSD",
         ];
         let en: HashMap<&str, &str> = crate::i18n_en::EN.iter().copied().collect();
