@@ -4073,6 +4073,10 @@ pub const EN: &[(&str, &str)] = &[
     ("Bu sayfada {n} değişiklik daha", "{n} more changes on this page"),
     ("Burada gösterilecek ayar yok.", "No setting to show here."),
     ("Her biri şimdiki değeri, varsayılanı ve kendi sıfırlamasıyla", "Each with its value now, its default and its own reset"),
+    // keep or undo a risky change (settings redesign, M30)
+    ("Bu değişiklik kalsın mı?", "Keep this change?"),
+    ("{n} saniye içinde Tut'a basılmazsa değişiklik geri alınır.", "Unless Keep is pressed within {n} seconds, the change is undone."),
+    ("Tut", "Keep"),
 ];
 
 

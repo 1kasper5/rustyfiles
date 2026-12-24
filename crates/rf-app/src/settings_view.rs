@@ -8055,7 +8055,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             L::AppWindow,
             t!("Klasörler, Win+E ve Dosya Gezgini rustyfiles'ta açılsın"),
             Some(t!("Klasörler, Win+E ve Dosya Gezgini'nin kendisi rustyfiles'ta açılır, yalnızca bu Windows kullanıcısı için. Dosya Gezgini'ni geri almak için kapatın.")),
-            switch("dfm", p, dfm_on, move |window, _| {
+            switch("dfm", p, dfm_on, move |window, cx| {
                 let exe = std::env::current_exe().map(|e| rf_win::package::launch_path(&e).display().to_string()).unwrap_or_default();
                 std::thread::spawn(move || {
                     let classes = rf_win::default_fm::CLASSES;
@@ -8065,6 +8065,20 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                     }
                     crate::DEFAULT_FM.store(rf_win::default_fm::is_enabled(classes), std::sync::atomic::Ordering::Relaxed);
                 });
+                // (turned on, folders and Win+E open here only: if rustyfiles then fails, nothing opens them, so the change is
+                // undone by itself unless kept, design 4.9, M30. Turning it off gives Explorer back and asks nothing)
+                if !dfm_on {
+                    let undo = |_: &mut App| {
+                        std::thread::spawn(|| {
+                            let classes = rf_win::default_fm::CLASSES;
+                            if let Err(e) = rf_win::default_fm::disable(classes) {
+                                log::warn!("default file manager, undo: {e:#}");
+                            }
+                            crate::DEFAULT_FM.store(rf_win::default_fm::is_enabled(classes), std::sync::atomic::Ordering::Relaxed);
+                        });
+                    };
+                    crate::settings_risky::ask(t!("Klasörler, Win+E ve Dosya Gezgini rustyfiles'ta açılsın"), undo, window, cx);
+                }
                 window.refresh();
             }),
         ),

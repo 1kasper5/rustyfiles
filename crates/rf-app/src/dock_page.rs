@@ -1758,6 +1758,18 @@ fn maximized_backdrop_choices() -> Vec<(DockMaximizedBackdrop, String)> {
 /// The working control of an entry.
 fn live_control(p: &Palette, s: &Settings, e: &Entry) -> AnyElement {
     match e.control {
+        // (turned on, the Windows key opens our Start only: if it then does not come, the key opens nothing, so the change is undone
+        // by itself unless kept, design 4.9, M30; the mirrors under the Dock switch draw this same control)
+        Control::Switch(get, set) if e.field == "shell_win_key" => {
+            let on = get(s);
+            let title = e.title;
+            crate::settings_view::switch(e.id, p, on, move |window, cx| {
+                settings::update(cx, |s| set(s, !on));
+                if !on {
+                    crate::settings_risky::ask(title, move |cx| settings::update(cx, |s| set(s, false)), window, cx);
+                }
+            })
+        }
         Control::Switch(get, set) => {
             sw(e.id, p, get(s), set)
         }

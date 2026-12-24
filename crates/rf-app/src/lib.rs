@@ -145,6 +145,7 @@ mod settings_changed;
 mod settings_overview;
 mod settings_related;
 mod settings_reset;
+mod settings_risky;
 mod settings_search;
 mod settings_spec;
 mod spring_load;
