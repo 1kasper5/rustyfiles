@@ -260,7 +260,8 @@ impl KeyLayer {
                 VK_V => self.shared.history_on() && (shell_combos || self.shared.panel_available(View::Clipboard)),
                 _ => false,
             };
-            let panel_key = if own_panel { !stand_down } else { shell_combos };
+            // (Win+V left to other programs as the shell, design 6.11: not ours unless our own history takes it)
+            let panel_key = if own_panel { !stand_down } else { shell_combos && !(k.vk == VK_V && self.shared.win_v_left()) };
             // About to decide on a chord with a Windows key believed down: ask the keyboard once.
             // If neither Windows key is down, the belief is stale, so let the typing pass.
             if k.down && !k.injected() && combo_slot(k.vk).is_some() && (panel_key || !matches!(k.vk, VK_OEM_PERIOD | VK_V | VK_SPACE | super::machine::VK_TAB)) &&
@@ -281,7 +282,12 @@ impl KeyLayer {
                     self.shared.post(Posted::StartTap);
                 }
                 WinOutcome::Combo(c)
-                    if own_panel || (shell_combos && !matches!(c, super::machine::Combo::Search | super::machine::Combo::ControlCentre | super::machine::Combo::Notifications))
+                    if own_panel
+                        || (shell_combos
+                            && !matches!(c, super::machine::Combo::Search | super::machine::Combo::ControlCentre | super::machine::Combo::Notifications)
+                            // (the two a setting leaves to other programs, design 6.11)
+                            && !(c == super::machine::Combo::Snip && self.shared.snip_left())
+                            && !(c == super::machine::Combo::InputPanel(View::Clipboard) && self.shared.win_v_left()))
                         || (c == super::machine::Combo::Explorer && self.shared.win_e_on())
                         || (matches!(c, super::machine::Combo::App(_)) && win_key && self.shared.digits_on())
                         || (c == super::machine::Combo::Search && win_key && self.shared.search_on())
@@ -1841,6 +1847,47 @@ mod tests {
         r.win_down(VK_LWIN);
         r.win_up(VK_LWIN);
         assert_eq!(r.posted(), vec![Posted::StartTap]);
+    }
+
+    /// Design 6.11 (M33): as the shell, "Leave Win+Shift+S to other programs" lets the chord through whole (the S reaches the program
+    /// that listens for it, and nothing is posted); Win+E and the other chords stay ours.
+    #[test]
+    fn win_shift_s_left_to_other_programs_passes() {
+        use crate::winkey::machine::Combo;
+        let mut r = combo_rig(false);
+        r.shared.set_left(true, false);
+        r.win_down(VK_LWIN);
+        r.feed.push_raw(VK_LSHIFT, SCAN_SHIFT, 0, true);
+        assert!(!r.feed.push_raw(KEY_S, SCAN_S, 0, true), "the S passes");
+        assert!(!r.feed.push_raw(KEY_S, SCAN_S, 0, false));
+        r.feed.push_raw(VK_LSHIFT, SCAN_SHIFT, 0, false);
+        r.win_up(VK_LWIN);
+        assert!(!r.posted().contains(&Posted::WinCombo(Combo::Snip)), "{:?}", r.posted());
+        r.win_down(VK_LWIN);
+        assert!(r.feed.push_raw(KEY_E, SCAN_E, 0, true), "Win+E is still ours");
+        r.feed.push_raw(KEY_E, SCAN_E, 0, false);
+        r.win_up(VK_LWIN);
+        assert!(r.posted().contains(&Posted::WinCombo(Combo::Explorer)));
+    }
+
+    /// Design 6.11 (M33): as the shell, "Leave Win+V to other programs" lets Win+V through instead of asking for Windows' input
+    /// panel; Win+. still asks for it.
+    #[test]
+    fn win_v_left_to_other_programs_passes() {
+        use crate::shellhost::input_panel::View;
+        use crate::winkey::Combo;
+        let mut r = combo_rig(false);
+        r.shared.set_left(false, true);
+        r.win_down(VK_LWIN);
+        assert!(!r.feed.push_raw(VK_V, 0x2F, 0, true), "the V passes");
+        assert!(!r.feed.push_raw(VK_V, 0x2F, 0, false));
+        r.win_up(VK_LWIN);
+        assert!(r.posted().is_empty(), "{:?}", r.posted());
+        r.win_down(VK_LWIN);
+        assert!(r.feed.push_raw(VK_OEM_PERIOD, 0x34, 0, true), "Win+. is still taken");
+        r.feed.push_raw(VK_OEM_PERIOD, 0x34, 0, false);
+        r.win_up(VK_LWIN);
+        assert_eq!(r.posted(), vec![Posted::WinCombo(Combo::InputPanel(View::Emoji))]);
     }
 
     #[test]

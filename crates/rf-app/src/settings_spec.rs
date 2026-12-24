@@ -654,6 +654,9 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("tc_arrows_unmark", Some(Shortcuts), Child),
     // 1.9 input/global
     p("shell_clip_panel", Some(ShortcutsGlobal), Top),
+    // (new in M33, design 6.11: group "As the Windows shell")
+    p("shell_leave_snip_key", Some(ShortcutsGlobal), Top),
+    p("shell_leave_win_v", Some(ShortcutsGlobal), Top),
     p("emoji_panel", Some(ShortcutsGlobal), Top),
     p("usb_stop_hotkey", Some(ShortcutsGlobal), Top),
     p("usb_stop_hotkey_keys", Some(ShortcutsGlobal), Child),
@@ -1253,6 +1256,8 @@ pub(crate) const LABELS: &[(&str, &str, Shown)] = &[
     ("menu_windows_icons", "Windows'un simgeleri: menülerde", Shown::Switch),
     ("show_flatten", "Düzleştirme seçeneğini göster", Shown::Switch),
     ("shell_clip_panel", "Win+V ile rustyfiles pano geçmişini aç", Shown::Switch),
+    ("shell_leave_snip_key", "Win+Shift+S başka programlara kalsın", Shown::Switch),
+    ("shell_leave_win_v", "Win+V başka programlara kalsın", Shown::Switch),
     ("emoji_panel", "Win+. ile rustyfiles emoji panelini aç", Shown::Switch),
     ("palette_folder_history", "Komut paletinde geçmiş klasörleri göster", Shown::Switch),
     ("tab_focus_cycle", "Tab ile sekmeler, kenar çubuğu ve paneller arasında dolaş", Shown::Switch),

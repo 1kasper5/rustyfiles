@@ -6833,7 +6833,48 @@ fn actions(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     v.push(while_running(p, "emoji-panel-background", s, emoji));
     v.push(usb_hotkey_card(p, s, cx));
     v.extend(crate::snip::settings_cards(p, s));
+    v.extend(shell_keys_left(p, s));
     v
+}
+
+/// "As the Windows shell": the two keys the shell takes that other programs want (design 1.9.2, 6.11, M33). Both off by default;
+/// dimmed outside shell mode, where the keys are Windows' anyway, and Win+V also while our clipboard history takes it.
+fn shell_keys_left(p: &Palette, s: &Settings) -> Vec<AnyElement> {
+    use crate::settings_spec::{RowState, dimmed, inert_switch, note_line};
+    let shell_now = crate::dock_page::shell_holds_dock_on();
+    let not_shell = (!shell_now).then(|| t!("Yalnızca rustyfiles Windows kabuğuyken işe yarar.").to_string());
+    let row = |id: &'static str, icon: L, title: &str, desc: &str, on: bool, set: fn(&mut Settings, bool), why: Option<String>| -> AnyElement {
+        let live = why.is_none();
+        let control = if live { sw(id, p, on, set) } else { inert_switch(id, p, on) };
+        let body = card_body(p, icon, title.to_string().into(), Some(desc.to_string().into()), Some(control));
+        shell(p)
+            .child(dimmed(body, if live { RowState::Live } else { RowState::Inert }))
+            .children(why.map(|w| note_line(p, w, false)))
+            .into_any_element()
+    };
+    let history = (s.shell_clip_panel && shell_now)
+        .then(|| t!("“{x}” açıkken Win+V onundur.").replace("{x}", t!("Win+V ile rustyfiles pano geçmişini aç")));
+    vec![
+        section(p, t!("Windows kabuğuyken")),
+        row(
+            "leave-snip-key",
+            L::Scissors,
+            t!("Win+Shift+S başka programlara kalsın"),
+            t!("rustyfiles Windows kabuğuyken Win+Shift+S kendi ekran alıntısını başlatır. Açıkken tuş ShareX ya da Lightshot gibi başka bir programa kalır."),
+            s.shell_leave_snip_key,
+            |s, v| s.shell_leave_snip_key = v,
+            not_shell.clone(),
+        ),
+        row(
+            "leave-win-v",
+            L::ClipboardPaste,
+            t!("Win+V başka programlara kalsın"),
+            t!("rustyfiles Windows kabuğuyken Win+V Windows'un pano panelini açar. Açıkken tuş Ditto gibi başka bir pano programına kalır."),
+            s.shell_leave_win_v,
+            |s, v| s.shell_leave_win_v = v,
+            not_shell.or(history),
+        ),
+    ]
 }
 
 fn tags(p: &Palette, cx: &mut App) -> Vec<AnyElement> {

@@ -4079,6 +4079,15 @@ pub const EN: &[(&str, &str)] = &[
     ("Tut", "Keep"),
     // Copy link and the trail of moves (settings redesign, M31)
     ("Buraya ‘{x}’ sayfasından taşındı", "Moved here from ‘{x}’"),
+    // the keys left to other programs as the Windows shell (settings redesign 6.11, M33)
+    ("Windows kabuğuyken", "As the Windows shell"),
+    ("Win+Shift+S başka programlara kalsın", "Leave Win+Shift+S to other programs"),
+    ("rustyfiles Windows kabuğuyken Win+Shift+S kendi ekran alıntısını başlatır. Açıkken tuş ShareX ya da Lightshot gibi başka bir programa kalır.", "As the Windows shell, Win+Shift+S starts rustyfiles' own screen snip. On, the key is left to another program, such as ShareX or Lightshot."),
+    ("Win+V başka programlara kalsın", "Leave Win+V to other programs"),
+    ("rustyfiles Windows kabuğuyken Win+V Windows'un pano panelini açar. Açıkken tuş Ditto gibi başka bir pano programına kalır.", "As the Windows shell, Win+V opens Windows' clipboard panel. On, the key is left to another clipboard program, such as Ditto."),
+    ("Yalnızca rustyfiles Windows kabuğuyken işe yarar.", "Only when rustyfiles is the Windows shell."),
+    ("“{x}” açıkken Win+V onundur.", "While “{x}” is on, Win+V is its."),
+    ("Win+Shift+S yalnızca rustyfiles Windows kabuğuyken onundur; bu anahtar onu başka programlara bırakır.", "Win+Shift+S is rustyfiles' only as the Windows shell; this leaves it to other programs."),
 ];
 
 

@@ -124,6 +124,10 @@ pub struct Shared {
     /// Alt+` (the key above Tab) is left to the program in front: it does not open the switcher (a setting, off unless asked for;
     /// issue 4712). An open switcher still steps with it.
     grave_left: AtomicBool,
+    /// As the shell, Win+Shift+S and Win+V are left to other programs (two settings, off unless asked for; design 6.11): the chords
+    /// that `combos_on` takes otherwise.
+    snip_left: AtomicBool,
+    win_v_left: AtomicBool,
     log_only: AtomicBool,
     fullscreen: AtomicBool,
     /// A remote-desktop client is in front (issue 4182): Alt+Tab and the Windows key are the remote computer's.
@@ -168,6 +172,8 @@ impl Shared {
             panels_on: AtomicU8::new(0),
             task_manager_on: AtomicBool::new(false),
             grave_left: AtomicBool::new(false),
+            snip_left: AtomicBool::new(false),
+            win_v_left: AtomicBool::new(false),
             clip_until: AtomicU64::new(0),
             log_only: AtomicBool::new(log_only),
             fullscreen: AtomicBool::new(false),
@@ -341,6 +347,22 @@ impl Shared {
     /// Alt+` is to be left to the program in front ([`Shared::grave_left`]).
     pub fn set_grave_left(&self, on: bool) {
         self.grave_left.store(on, Ordering::Relaxed);
+    }
+
+    /// Whether Win+Shift+S and Win+V are left to other programs while the shell's chords are ours ([`Shared::set_left`]).
+    pub fn snip_left(&self) -> bool {
+        self.snip_left.load(Ordering::Relaxed)
+    }
+
+    pub fn win_v_left(&self) -> bool {
+        self.win_v_left.load(Ordering::Relaxed)
+    }
+
+    /// Win+Shift+S (`snip`) and Win+V (`win_v`) are to be left to other programs although the shell's chords are ours; our own
+    /// clipboard history still takes Win+V while it is on.
+    pub fn set_left(&self, snip: bool, win_v: bool) {
+        self.snip_left.store(snip, Ordering::Relaxed);
+        self.win_v_left.store(win_v, Ordering::Relaxed);
     }
 
     /// Win+A and Win+N are to be taken ([`Shared::panel_on`]).

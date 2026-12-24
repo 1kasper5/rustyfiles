@@ -564,6 +564,18 @@ mod tests {
         assert!(back.emoji_panel && !back.shell_clip_panel);
     }
 
+    /// Design 6.11 (M33): the two keys left to other programs are new settings, off by default, and a file from before reads them off.
+    #[test]
+    fn the_keys_left_to_other_programs_are_off_by_default() {
+        let d = Settings::default();
+        assert!(!d.shell_leave_snip_key && !d.shell_leave_win_v);
+        let old = Settings::parse_lenient("dock_enabled = true\n").unwrap();
+        assert!(!old.shell_leave_snip_key && !old.shell_leave_win_v);
+        let s = Settings { shell_leave_snip_key: true, shell_leave_win_v: true, ..Default::default() };
+        let back = Settings::parse_lenient(&toml::to_string_pretty(&s).unwrap()).unwrap();
+        assert!(back.shell_leave_snip_key && back.shell_leave_win_v);
+    }
+
     #[test]
     fn shell_clip_panel_is_off_by_default() {
         assert!(!Settings::default().shell_clip_panel);

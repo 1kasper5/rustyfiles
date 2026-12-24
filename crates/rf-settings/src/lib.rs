@@ -2229,6 +2229,13 @@ pub struct Settings {
     pub dock_win_search: bool,
     /// Win+V and in-memory clipboard history, also beside Explorer. Off independently of Win+.
     pub shell_clip_panel: bool,
+    /// As the Windows shell, Win+Shift+S is left to other programs (ShareX, Lightshot) instead of starting our screen snip (settings
+    /// redesign 6.11, M33; I4296, D3801, D4190). Off by default: as the shell the key is ours, as it was. Beside Explorer the key is
+    /// Windows' anyway (`keylayer::ready_line`).
+    pub shell_leave_snip_key: bool,
+    /// As the Windows shell, Win+V is left to other programs (Ditto) instead of asking for Windows' input panel; our own clipboard
+    /// history (`shell_clip_panel`) still takes it while it is on. Off by default.
+    pub shell_leave_win_v: bool,
     /// The tray icons of the right island stand closer together (18 px a cell instead of 24; off). Issue 34.
     pub dock_tray_compact: bool,
     /// The tray icons in two rows at their usual size (off). Issue 34: compact was too small on a wide screen.
@@ -2874,6 +2881,8 @@ impl Default for Settings {
             dock_search_hypersearch: false,
             dock_win_search: false,
             shell_clip_panel: false,
+            shell_leave_snip_key: false,
+            shell_leave_win_v: false,
             dock_tray_compact: false,
             dock_tray_two_rows: false,
             dock_tray_all_icons: false,

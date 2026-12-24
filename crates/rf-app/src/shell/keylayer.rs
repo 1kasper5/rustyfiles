@@ -73,6 +73,13 @@ pub fn clip_panel_takes(view: View, switch_on: bool, win_key: bool, mode: Option
     view == View::Clipboard && switch_on && (mode == Some(ShellMode::Beside) || combos_wanted(win_key, mode))
 }
 
+/// The two chords of the shell that a setting leaves to other programs (design 6.11, M33): (Win+Shift+S, Win+V). Only while the
+/// shell's chords are ours (`combos`: beside Explorer both keys are Windows' anyway); Win+V stays ours while our own clipboard history
+/// takes it (`history`, the switch that the leave switch is dimmed under).
+pub fn keys_left(s: &Settings, combos: bool, history: bool) -> (bool, bool) {
+    (combos && s.shell_leave_snip_key, combos && s.shell_leave_win_v && !history)
+}
+
 /// The one line the host writes when the layer is ready (or its state changed): what each key now does. Never names a key code.
 pub fn ready_line(win_key: bool, own_switcher: bool, combos: bool, log_only: bool) -> String {
     let mut parts: Vec<&str> = Vec::new();
@@ -701,8 +708,10 @@ fn apply(cx: &mut App, role: Role) {
     }
     let (emoji, history) = (owner && emoji, owner && history);
     let win_search = cx.try_global::<Settings>().is_some_and(|s| s.dock_win_search);
-    // (the same chord as a registered hotkey: the hook does not see keys pressed over a program running as administrator)
-    crate::snip::set_backup_hotkey(combos, cx);
+    let (snip_left, win_v_left) = cx.try_global::<Settings>().map_or((false, false), |s| keys_left(s, combos, history));
+    // (the same chord as a registered hotkey: the hook does not see keys pressed over a program running as administrator; not while
+    // the key is left to other programs, design 6.11)
+    crate::snip::set_backup_hotkey(combos && !snip_left, cx);
     // (Alt+` left to the program in front: issue 4712)
     let grave_left = cx.try_global::<Settings>().is_some_and(|s| s.dock_switcher_leave_grave);
     let (own_cc, own_notes) = cx.try_global::<Settings>().map_or((false, false), |s| (s.dock_own_control_centre, s.dock_own_notifications));
@@ -714,6 +723,7 @@ fn apply(cx: &mut App, role: Role) {
     if !history || !host.installed { shared.set_history(false); }
     shared.set_task_manager(task_manager && host.installed);
     shared.set_grave_left(grave_left);
+    shared.set_left(snip_left, win_v_left);
     let dock_keys = role == Role::Dock && win && dock_enabled;
     shared.set_digits(dock_keys);
     shared.set_search(dock_keys && win_search);
@@ -744,6 +754,14 @@ fn apply(cx: &mut App, role: Role) {
                 if win || alt || win_e || task_manager { line.push_str("; "); }
                 line.push_str(routes);
             }
+        }
+        if snip_left || win_v_left {
+            let left = match (snip_left, win_v_left) {
+                (true, true) => "Win+Shift+S and Win+V are left to other programs",
+                (true, false) => "Win+Shift+S is left to other programs",
+                _ => "Win+V is left to other programs",
+            };
+            line = format!("{line}; {left}");
         }
         if line != host.last_ready {
             log::info!("{line}");
@@ -886,7 +904,7 @@ mod win_e_tests {
 #[cfg(test)]
 mod tests {
     // (explicit names: `super::*` would bring in the toolkit's own `test` attribute, which replaces the standard one)
-    use super::{Actions, Settings, clip_panel_takes, combos_wanted, handle, is_windows_start, log_only_from, ready_line, wanted, windows_switcher_takes_full_screen};
+    use super::{Actions, Settings, clip_panel_takes, combos_wanted, handle, is_windows_start, keys_left, log_only_from, ready_line, wanted, windows_switcher_takes_full_screen};
     use rf_win::shellhost::input_panel::View;
     use rf_win::switcher::chord::{Effect, Scope};
     use rf_win::winkey::fakes::FakeCanary;
@@ -1082,6 +1100,29 @@ mod tests {
             handle(Posted::WinCombo(Combo::InputPanel(view)), false, &shared, &mut actions);
         }
         assert_eq!(actions.input_panels, [View::Emoji, View::Clipboard]);
+    }
+
+    /// Design 6.11 (M33): the two keys are left only as the shell, where the chords are ours, and only when asked; our own clipboard
+    /// history keeps Win+V whatever its leave switch says.
+    #[test]
+    fn the_keys_left_to_other_programs_follow_the_shell_and_the_switches() {
+        use rf_win::shellhost::ShellMode;
+        let on = Settings { dock_enabled: true, shell_leave_snip_key: true, shell_leave_win_v: true, ..Default::default() };
+        let win = wanted(&on).0;
+        for (mode, shell) in [(None, false), (Some(ShellMode::Beside), false), (Some(ShellMode::Shell), true)] {
+            let combos = combos_wanted(win, mode);
+            assert_eq!(combos, shell);
+            let history = clip_panel_takes(View::Clipboard, on.shell_clip_panel, win, mode);
+            assert_eq!(keys_left(&on, combos, history), (shell, shell), "{mode:?}");
+        }
+        // off by default: nothing is left
+        let d = Settings { dock_enabled: true, ..Default::default() };
+        assert_eq!(keys_left(&d, true, false), (false, false));
+        // our history takes Win+V as the shell, the leave switch does not stop it; Win+Shift+S is still left
+        let mine = Settings { shell_clip_panel: true, ..on.clone() };
+        let history = clip_panel_takes(View::Clipboard, mine.shell_clip_panel, true, Some(ShellMode::Shell));
+        assert!(history);
+        assert_eq!(keys_left(&mine, true, history), (true, false));
     }
 
     #[test]

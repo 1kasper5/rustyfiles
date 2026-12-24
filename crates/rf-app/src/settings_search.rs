@@ -591,6 +591,11 @@ const PHRASES: &[(&str, &[&str], &str)] = &[
     ("Çizim", &["high cpu"], ""),
     ("Windows'un adlarda izin vermediği karakterleri düzelt", &["dot disappears at the end"], ""),
     ("Dock'u otomatik gizle", &["auto hide"], ""),
+    // (design 3.5, M33)
+    ("Win+Shift+S başka programlara kalsın", &["win shift s taken", "ctrl shift s taken"], "Win+Shift+S yalnızca rustyfiles Windows kabuğuyken onundur; bu anahtar onu başka programlara bırakır."),
+    ("Win+V başka programlara kalsın", &["win v taken"], ""),
+    // (the key alone asks for what Win+V does, not for leaving it: "Leave Win+V…" has the shorter title and came first, M33)
+    ("Win+V ile rustyfiles pano geçmişini aç", &["win+v"], ""),
     ("Sürücü alanı sayıyla", &["free space"], ""),
     ("Dock boyutu", &["dock bigger", "dock smaller"], ""),
 ];
@@ -1073,6 +1078,8 @@ mod tests {
             ("christmas", "Yılbaşı süsleri"),
             ("free space", "Sürücü alanı sayıyla"),
             ("win+v", "Win+V ile rustyfiles pano geçmişini aç"),
+            ("win v taken", "Win+V başka programlara kalsın"),
+            ("win shift s taken", "Win+Shift+S başka programlara kalsın"),
             ("export", "Ayarları dışa aktar"),
             ("high cpu", "Çizim"),
             ("dock_autohide", "Dock'u otomatik gizle"),

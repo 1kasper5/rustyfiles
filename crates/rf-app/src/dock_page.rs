@@ -1290,7 +1290,8 @@ pub(crate) fn draws_glass(s: &Settings) -> bool {
 }
 
 /// The shell session does not change before sign-out. Cache the answer so drawing Settings does not scan processes each time.
-fn shell_holds_dock_on() -> bool {
+/// (Shortcuts everywhere asks it too: its two shell-only keys are dimmed outside shell mode, M33.)
+pub(crate) fn shell_holds_dock_on() -> bool {
     static HELD: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *HELD.get_or_init(crate::dock::control::shell_session_owns_the_dock)
 }
@@ -2041,8 +2042,9 @@ mod tests {
                 // (`dock_cc_hidden` is on this page too: what our control centre shows, a card of its own: `dock/cc_card.rs`)
                 // (`dock_side_same`, `dock_side_size` live in the side-islands size card right under `dock_size`: `dock/side_card.rs`)
                 let own_cards = ["dock_weather_location", "dock_status_order", "dock_status_hidden", "dock_cc_hidden", "dock_side_same", "dock_side_size"];
-                // Clipboard history lives with Win+. in Shortcuts, including when the Dock is off.
-                if name == "shell_clip_panel" {
+                // Clipboard history lives with Win+. in Shortcuts, including when the Dock is off; the two keys left to other
+                // programs as the shell too (design 6.11, M33)
+                if ["shell_clip_panel", "shell_leave_snip_key", "shell_leave_win_v"].contains(&name) {
                     assert!(uses_field(include_str!("settings_view.rs"), name));
                     return None;
                 }
