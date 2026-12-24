@@ -666,7 +666,7 @@ const SOURCES: &[(Page, &[Sub])] = &[
     (Page::General, &[Sub::GeneralLanguage, Sub::GeneralStartup, Sub::Tabs, Sub::ContextMenu, Sub::TwinPane, Sub::Scrolling, Sub::HyperMouse, Sub::Shortcuts, Sub::GeneralSeasonal]),
     (Page::Files, &[Sub::FilesView, Sub::FilesBehaviour, Sub::FilesDelete, Sub::FilesArchives, Sub::FilesCopy, Sub::FileSearch, Sub::GeneralLanguage, Sub::FilesSizes, Sub::AppearanceSidebar, Sub::Aliases]),
     (Page::Appearance, &[Sub::AppearanceTheme, Sub::AppearanceGlass, Sub::AppearanceWindow, Sub::Tabs, Sub::AppearanceBars, Sub::AppearanceSidebar, Sub::FilesView, Sub::FilesPreview, Sub::AppearanceHome]),
-    (Page::Advanced, &[Sub::FilesArchives, Sub::GeneralBackup, Sub::GeneralStartup, Sub::WindowsStartup, Sub::GeneralOps, Sub::FilesCopy, Sub::FilesDelete, Sub::Performance, Sub::WindowsExplorer, Sub::Admin, Sub::WindowsDialogs, Sub::ContextMenu, Sub::Diagnostics, Sub::Developer]),
+    (Page::Advanced, &[Sub::FilesArchives, Sub::GeneralBackup, Sub::GeneralStartup, Sub::WindowsStartup, Sub::FilesCopy, Sub::FilesDelete, Sub::Performance, Sub::WindowsExplorer, Sub::Admin, Sub::WindowsDialogs, Sub::ContextMenu, Sub::Diagnostics, Sub::Developer]),
     (Page::Look, &[Sub::LookWindow, Sub::LookContent, Sub::LookTypes]),
     (Page::Dock, &[Sub::DockGeneral, Sub::DockLook, Sub::AppearanceGlass, Sub::DockLeft, Sub::DockMiddle, Sub::DockAltTab, Sub::DockRight]),
 ];
@@ -4827,13 +4827,6 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     )));
     v.push((ag(AppearanceGroup::Preview), card(
         p,
-        L::FolderSearch,
-        t!("Klasör boyutu yalnızca istenince"),
-        Some(t!("Önizleme seçilen klasörün boyutunu kendiliğinden hesaplamaz; altındaki Boyutu hesapla düğmesine basılınca hesaplar")),
-        sw("preview-folder-size", p, s.preview_folder_size_on_request, |s, v| s.preview_folder_size_on_request = v),
-    )));
-    v.push((ag(AppearanceGroup::Preview), card(
-        p,
         L::FileDiff,
         t!("Önizlemede iki dosyayı karşılaştır"),
         Some(t!("İki dosya seçiliyken (ya da bölünmüş sekmenin her panelinde birer dosya) önizleme farklarını göstermeyi önerir")),
@@ -5417,9 +5410,50 @@ fn sort_font_names(names: Vec<String>) -> Vec<String> {
     out
 }
 
+/// Layout and sorting's first row (design 1.4.2, M17): the defaults below reach only the folders whose layout was never changed, and
+/// nothing said so (R2: issues 4053, 2949, 3302, 893, discussion 2421); its button lets the folders' own layouts go.
+fn apply_layout_card(p: &Palette) -> AnyElement {
+    card(
+        p,
+        L::CopyCheck,
+        t!("Düzenini değiştirdiğiniz klasörler kendi düzenini korur"),
+        Some(t!("Sütunlar, bir klasörde sütun seçene kadar buradaki anahtarları izler; genişlikleri ve sıraları her klasörde kalır.")),
+        button("apply-layout-all", p, t!("Bunları şimdi her klasöre uygula"), confirm_apply_layout),
+    )
+}
+
+/// Asks before the folders forget their layouts (it cannot be undone: each layout was the folder's own choice).
+fn confirm_apply_layout(window: &mut Window, cx: &mut App) {
+    use crate::prompt::{Button, Kind};
+    let n = crate::layouts::folder_layout_count(cx);
+    let message = if n == 0 {
+        t!("Kendi düzenini hatırlayan bir klasör yok: her klasör buradaki varsayılanlarla açılıyor.").to_string()
+    } else {
+        t!("Kendi düzenini hatırlayan {n} klasör onu unutur ve yeniden açılınca buradaki düzeni, boyutları, sıralamayı ve gruplamayı alır. Sütunları kalır.").replace("{n}", &n.to_string())
+    };
+    crate::prompt::show(
+        t!("Her klasöre uygula"),
+        Some(message),
+        None,
+        vec![
+            Button::new(t!("Uygula"), if n == 0 { Kind::Normal } else { Kind::Danger }, move |_, window, cx| {
+                if n > 0 {
+                    crate::layouts::forget_folder_layouts(cx);
+                }
+                window.refresh();
+                Ok(())
+            }),
+            Button::cancel(),
+        ],
+        window,
+        cx,
+    );
+}
+
 fn layout(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     use rf_core::SortKey;
     let mut v = vec![
+        apply_layout_card(p),
         card(
             p,
             L::FolderSync,
@@ -5720,8 +5754,11 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         sw("parent-row", p, s.parent_row, |s, v| s.parent_row = v),
     ));
 
+    // Files and folders › Clicking and selecting (design 1.4.3, M17): its rows in three groups; the folder size on hover went to
+    // Folder sizes and the pasted picture's format to Copy and move. The keys of Total Commander and the address bar's rows stay
+    // here until their pages take them (Keyboard and mouse, Toolbar and address bar).
     part_at(v.len(), Sub::FilesBehaviour);
-    v.push(section(p, t!("Davranışlar")));
+    v.push(section(p, t!("Açma")));
     v.push(card(
         p,
         L::MousePointerClick,
@@ -5735,19 +5772,124 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             |s, v| s.single_click = v,
         ),
     ));
-    v.push(card(p, L::SquarePlus, t!("Klasörleri yeni sekmede aç"), None, sw("dir-newtab", p, s.open_folders_in_new_tab, |s, v| s.open_folders_in_new_tab = v)));
+    v.push(card(p, L::ArrowUp, t!("Boş alana çift tıklayınca üst klasöre çık"), None, sw("dbl-up", p, s.double_click_up, |s, v| s.double_click_up = v)));
     v.push(card(
         p,
-        L::ClipboardPaste,
-        t!("Yapıştırılan resmin biçimi"),
-        Some(t!("Panodaki resim dosya olarak yapıştırıldığında kaydedileceği biçim. PNG kayıpsız; JPG ve WebP daha küçük dosya verir.")),
-        dropdown(
-            "paste-image-format",
-            p,
-            s.paste_image_format,
-            vec![(crate::settings::PasteImageFormat::Png, "PNG".into()), (crate::settings::PasteImageFormat::Jpeg, "JPG".into()), (crate::settings::PasteImageFormat::Webp, "WebP".into())],
-            |s, v| s.paste_image_format = v,
-        ),
+        L::MousePointerClick,
+        t!("Ctrl+çift tıklamayla klasörü yeni sekmede aç"),
+        Some(t!("Bir klasöre Ctrl ile çift tıklamak onu yeni sekmede açar; dosyalar normal şekilde açılır. Kapalıyken Ctrl+çift tıklama Explorer’daki gibi davranır.")),
+        sw("ctrl-dbl-tab", p, s.ctrl_double_new_tab, |s, v| s.ctrl_double_new_tab = v),
+    ));
+    // (This PC opens Home, which lists the drives too; on by default since 1.3.1, the switch brings This PC back)
+    v.push(card(
+        p,
+        L::House,
+        t!("Bu bilgisayar yerine Ana Sayfayı aç"),
+        Some(t!("Kenar çubuğundan, adres çubuğundan ya da bir sürücünün kökünden üst klasöre çıkınca Bu bilgisayar yerine sürücüleri de gösteren Ana Sayfa açılır. Geri düğmesi Bu bilgisayara dönmez.")),
+        sw("this-pc-home", p, s.this_pc_opens_home, |s, v| s.this_pc_opens_home = v),
+    ));
+    v.push(card(
+        p,
+        L::Info,
+        t!("Üzerine gelince ayrıntıları göster"),
+        Some(t!("İşaretçi bir öğenin üzerinde durunca boyutu, tarihleri ve resmin boyutlarını gösteren kutu")),
+        sw("hover-details", p, s.item_hover_details, |s, v| s.item_hover_details = v),
+    ));
+    v.push(card(p, L::SquarePlus, t!("Klasörleri yeni sekmede aç"), None, sw("dir-newtab", p, s.open_folders_in_new_tab, |s, v| s.open_folders_in_new_tab = v)));
+    v.push(section(p, t!("Klasörde yazmak")));
+    // what typing in a folder's list does: select (Explorer), filter (issue 106), or the search box (Discord, 2026-11-30)
+    let typing = |s: &Settings| if s.type_to_search { 2 } else if s.type_to_filter && s.filter_arrow_navigation { 3 } else if s.type_to_filter { 1 } else { 0 };
+    let typing_label = |n: u8| match n {
+        1 => t!("Bu klasörü süzer"),
+        2 => t!("Arama kutusuna yazar"),
+        3 => t!("Bu klasörü süzer ve ok tuşlarıyla gezinir"),
+        _ => t!("Adı o harflerle başlayan öğeyi seçer"),
+    };
+    let now = typing(s);
+    v.push(card(
+        p,
+        L::ListFilter,
+        t!("Klasörde yazmaya başlamak"),
+        Some(t!("Arama kutusunda yazılanlar bu klasörü süzer, Enter alt klasörlerde de arar.")),
+        crate::select_box::select_box("type-action", p, typing_label(now), move |cx| {
+            let now = typing(cx.global::<Settings>());
+            [0u8, 1, 3, 2]
+                .into_iter()
+                .map(|n| {
+                    Choice::new(typing_label(n), n == now, move |_, cx| {
+                        settings::update(cx, move |s| {
+                            s.type_to_filter = n == 1 || n == 3;
+                            s.type_to_search = n == 2;
+                            s.filter_arrow_navigation = n == 3;
+                        })
+                    })
+                })
+                .collect()
+        }),
+    ));
+    v.push(section(p, t!("Seçim")));
+    v.push(card(p, L::MousePointer, t!("Üzerine gelince seç"), None, sw("hover-sel", p, s.select_on_hover, |s, v| s.select_on_hover = v)));
+    v.push(card(
+        p,
+        L::ListChecks,
+        t!("Satırın boş yerinden seçim kutusu başlat"),
+        Some(t!("Ayrıntılar ve Sütunlar görünümünde. Kapalıyken öğe, satırının neresinden tutulursa tutulsun sürüklenir.")),
+        sw("row-box", p, s.row_selection_box, |s, v| s.row_selection_box = v),
+    ));
+    v.push(card(
+        p,
+        L::ListChecks,
+        t!("Ayrıntılar görünümünde yalnızca ad ve simgeyle seç"),
+        Some(t!("Satırın geri kalanı boş alan gibi davranır. Seçim kutusu yalnızca ada veya simgeye değdiğinde öğeyi seçer.")),
+        sw("details-name-only", p, s.details_name_only, |s, v| s.details_name_only = v),
+    ));
+    v.push(card(p, L::FolderUp, t!("Yukarı çıkınca önceki klasörü seç"), None, sw("prev-sel", p, s.select_previous_on_up, |s, v| s.select_previous_on_up = v)));
+    v.push(section(p, t!("Klavye ve fare")));
+    v.push(card(
+        p,
+        L::Keyboard,
+        t!("Backspace ile üst klasöre git"),
+        Some(t!("Kapalıyken Backspace dosya listesinde geçmişte geri gider. Açıkken filtre boşsa üst klasöre gider.")),
+        sw("backspace-to-parent", p, s.backspace_to_parent, |s, v| s.backspace_to_parent = v),
+    ));
+    // (Total Commander's function keys in the file list, off by default)
+    v.push(card(
+        p,
+        L::Keyboard,
+        t!("Total Commander tuşları (F5 kopyala, F6 taşı, F7 yeni klasör, Insert işaretle)"),
+        Some(t!("Dosya listesinde F5 ve F6 seçimi diğer panele kopyalar ve taşır (tek panelde bir klasör sorarlar), F7 yeni klasör açar, Insert imleçteki öğeyi işaretleyip bir alta geçer. Yenileme Ctrl+R ile yapılır; paneller arasında Tab ya da komut paletiyle geçilir.")),
+        sw("tc-keys", p, s.tc_keys, |s, v| s.tc_keys = v),
+    ));
+    // (F5, F6 and F8 ask first, as Total Commander does; off by default)
+    v.push(card(
+        p,
+        L::ListChecks,
+        t!("Total Commander tuşları önce sorsun (F5, F6, F8)"),
+        Some(t!("F5 kopyalamadan, F6 taşımadan ve F8 silmeden önce öğelerin listesini gösteren bir soru açılır; kopyalama ve taşımada hedef klasör düzenlenebilir. Tamam (Enter) yapar, İptal (Esc) yapmaz. Total Commander tuşları açıkken çalışır.")),
+        sw("tc-confirm-ops", p, s.tc_confirm_ops, |s, v| s.tc_confirm_ops = v),
+    ));
+    // (the arrows take the marks off as they move, as without the keys; off by default: the marks stay, as in Total Commander)
+    v.push(card(
+        p,
+        L::ListChecks,
+        t!("Total Commander tuşlarında oklar işaretleri kaldırsın"),
+        Some(t!("Ctrl basılı değilken oklar, Home/End ve Page Up/Down imleci taşırken tüm işaretleri ve seçimi kaldırır. Ctrl ile imleç işaretlere dokunmadan gider, Shift seçimi genişletir; Insert, Boşluk ve * işaretlemeye devam eder. Total Commander tuşları açıkken çalışır.")),
+        sw("tc-arrows-unmark", p, s.tc_arrows_unmark, |s, v| s.tc_arrows_unmark = v),
+    ));
+    v.push(section(p, t!("Adres çubuğu")));
+    v.push(card(
+        p,
+        L::SquareTerminal,
+        t!("Adres çubuğundan komut çalıştır"),
+        Some(t!("Adres çubuğuna yazılan metin var olan bir yer değilse program olarak aranır (cmd, powershell, wt…) ve açık klasörde başlatılır; Enter ile onaylanır")),
+        sw("addr-cmd", p, s.address_commands, |s, v| s.address_commands = v),
+    ));
+    v.push(card(
+        p,
+        L::FolderTree,
+        t!("Adres çubuğunda klasörlerin gerçek adları"),
+        Some(t!("Yol, Windows'un çevirdiği adlar yerine diskteki adlarla gösterilir (Users, Documents…), programların ve komutların kullandığı gibi")),
+        sw("addr-real", p, s.address_real_names, |s, v| s.address_real_names = v),
     ));
     part_at(v.len(), Sub::FilesDelete);
     v.push(card(
@@ -5795,131 +5937,6 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         t!("Yeni öğeyi hemen yeniden adlandır"),
         Some(t!("Yeni bir dosya ya da klasör oluşturulunca adı seçili olarak hemen düzenlemeye açılır. Kapalıyken yeni öğe yalnızca seçilir.")),
         sw("rename-new-item", p, s.rename_new_item, |s, v| s.rename_new_item = v),
-    ));
-    part_at(v.len(), Sub::FilesBehaviour);
-    v.push(card(p, L::MousePointer, t!("Üzerine gelince seç"), None, sw("hover-sel", p, s.select_on_hover, |s, v| s.select_on_hover = v)));
-    v.push(card(
-        p,
-        L::Info,
-        t!("Üzerine gelince ayrıntıları göster"),
-        Some(t!("İşaretçi bir öğenin üzerinde durunca boyutu, tarihleri ve resmin boyutlarını gösteren kutu")),
-        sw("hover-details", p, s.item_hover_details, |s, v| s.item_hover_details = v),
-    ));
-    // (only with the box it measures for)
-    if s.item_hover_details {
-        v.push(card(
-            p,
-            L::MousePointer,
-            t!("Üzerine gelince klasör boyutlarını hesapla"),
-            Some(t!("Boyutu henüz bilinmiyorsa klasörün boyutunu üzerine gelince ayrıntı kutusunda otomatik olarak hesaplar")),
-            sw("calc-size-hover", p, s.folder_size_on_hover, |s, v| s.folder_size_on_hover = v),
-        ));
-    }
-    // what typing in a folder's list does: select (Explorer), filter (issue 106), or the search box (Discord, 2026-11-30)
-    let typing = |s: &Settings| if s.type_to_search { 2 } else if s.type_to_filter && s.filter_arrow_navigation { 3 } else if s.type_to_filter { 1 } else { 0 };
-    let typing_label = |n: u8| match n {
-        1 => t!("Bu klasörü süzer"),
-        2 => t!("Arama kutusuna yazar"),
-        3 => t!("Bu klasörü süzer ve ok tuşlarıyla gezinir"),
-        _ => t!("Adı o harflerle başlayan öğeyi seçer"),
-    };
-    let now = typing(s);
-    v.push(card(
-        p,
-        L::ListFilter,
-        t!("Klasörde yazmaya başlamak"),
-        Some(t!("Arama kutusunda yazılanlar bu klasörü süzer, Enter alt klasörlerde de arar.")),
-        crate::select_box::select_box("type-action", p, typing_label(now), move |cx| {
-            let now = typing(cx.global::<Settings>());
-            [0u8, 1, 3, 2]
-                .into_iter()
-                .map(|n| {
-                    Choice::new(typing_label(n), n == now, move |_, cx| {
-                        settings::update(cx, move |s| {
-                            s.type_to_filter = n == 1 || n == 3;
-                            s.type_to_search = n == 2;
-                            s.filter_arrow_navigation = n == 3;
-                        })
-                    })
-                })
-                .collect()
-        }),
-    ));
-    v.push(card(
-        p,
-        L::Keyboard,
-        t!("Backspace ile üst klasöre git"),
-        Some(t!("Kapalıyken Backspace dosya listesinde geçmişte geri gider. Açıkken filtre boşsa üst klasöre gider.")),
-        sw("backspace-to-parent", p, s.backspace_to_parent, |s, v| s.backspace_to_parent = v),
-    ));
-    // (This PC opens Home, which lists the drives too; on by default since 1.3.1, the switch brings This PC back)
-    v.push(card(
-        p,
-        L::House,
-        t!("Bu bilgisayar yerine Ana Sayfayı aç"),
-        Some(t!("Kenar çubuğundan, adres çubuğundan ya da bir sürücünün kökünden üst klasöre çıkınca Bu bilgisayar yerine sürücüleri de gösteren Ana Sayfa açılır. Geri düğmesi Bu bilgisayara dönmez.")),
-        sw("this-pc-home", p, s.this_pc_opens_home, |s, v| s.this_pc_opens_home = v),
-    ));
-    // (Total Commander's function keys in the file list, off by default)
-    v.push(card(
-        p,
-        L::Keyboard,
-        t!("Total Commander tuşları (F5 kopyala, F6 taşı, F7 yeni klasör, Insert işaretle)"),
-        Some(t!("Dosya listesinde F5 ve F6 seçimi diğer panele kopyalar ve taşır (tek panelde bir klasör sorarlar), F7 yeni klasör açar, Insert imleçteki öğeyi işaretleyip bir alta geçer. Yenileme Ctrl+R ile yapılır; paneller arasında Tab ya da komut paletiyle geçilir.")),
-        sw("tc-keys", p, s.tc_keys, |s, v| s.tc_keys = v),
-    ));
-    // (F5, F6 and F8 ask first, as Total Commander does; off by default)
-    v.push(card(
-        p,
-        L::ListChecks,
-        t!("Total Commander tuşları önce sorsun (F5, F6, F8)"),
-        Some(t!("F5 kopyalamadan, F6 taşımadan ve F8 silmeden önce öğelerin listesini gösteren bir soru açılır; kopyalama ve taşımada hedef klasör düzenlenebilir. Tamam (Enter) yapar, İptal (Esc) yapmaz. Total Commander tuşları açıkken çalışır.")),
-        sw("tc-confirm-ops", p, s.tc_confirm_ops, |s, v| s.tc_confirm_ops = v),
-    ));
-    // (the arrows take the marks off as they move, as without the keys; off by default: the marks stay, as in Total Commander)
-    v.push(card(
-        p,
-        L::ListChecks,
-        t!("Total Commander tuşlarında oklar işaretleri kaldırsın"),
-        Some(t!("Ctrl basılı değilken oklar, Home/End ve Page Up/Down imleci taşırken tüm işaretleri ve seçimi kaldırır. Ctrl ile imleç işaretlere dokunmadan gider, Shift seçimi genişletir; Insert, Boşluk ve * işaretlemeye devam eder. Total Commander tuşları açıkken çalışır.")),
-        sw("tc-arrows-unmark", p, s.tc_arrows_unmark, |s, v| s.tc_arrows_unmark = v),
-    ));
-    v.push(card(p, L::ArrowUp, t!("Boş alana çift tıklayınca üst klasöre çık"), None, sw("dbl-up", p, s.double_click_up, |s, v| s.double_click_up = v)));
-    v.push(card(
-        p,
-        L::MousePointerClick,
-        t!("Ctrl+çift tıklamayla klasörü yeni sekmede aç"),
-        Some(t!("Bir klasöre Ctrl ile çift tıklamak onu yeni sekmede açar; dosyalar normal şekilde açılır. Kapalıyken Ctrl+çift tıklama Explorer’daki gibi davranır.")),
-        sw("ctrl-dbl-tab", p, s.ctrl_double_new_tab, |s, v| s.ctrl_double_new_tab = v),
-    ));
-    v.push(card(
-        p,
-        L::ListChecks,
-        t!("Satırın boş yerinden seçim kutusu başlat"),
-        Some(t!("Ayrıntılar ve Sütunlar görünümünde. Kapalıyken öğe, satırının neresinden tutulursa tutulsun sürüklenir.")),
-        sw("row-box", p, s.row_selection_box, |s, v| s.row_selection_box = v),
-    ));
-    v.push(card(
-        p,
-        L::ListChecks,
-        t!("Ayrıntılar görünümünde yalnızca ad ve simgeyle seç"),
-        Some(t!("Satırın geri kalanı boş alan gibi davranır. Seçim kutusu yalnızca ada veya simgeye değdiğinde öğeyi seçer.")),
-        sw("details-name-only", p, s.details_name_only, |s, v| s.details_name_only = v),
-    ));
-    v.push(card(p, L::FolderUp, t!("Yukarı çıkınca önceki klasörü seç"), None, sw("prev-sel", p, s.select_previous_on_up, |s, v| s.select_previous_on_up = v)));
-    v.push(card(
-        p,
-        L::SquareTerminal,
-        t!("Adres çubuğundan komut çalıştır"),
-        Some(t!("Adres çubuğuna yazılan metin var olan bir yer değilse program olarak aranır (cmd, powershell, wt…) ve açık klasörde başlatılır; Enter ile onaylanır")),
-        sw("addr-cmd", p, s.address_commands, |s, v| s.address_commands = v),
-    ));
-    v.push(card(
-        p,
-        L::FolderTree,
-        t!("Adres çubuğunda klasörlerin gerçek adları"),
-        Some(t!("Yol, Windows'un çevirdiği adlar yerine diskteki adlarla gösterilir (Users, Documents…), programların ve komutların kullandığı gibi")),
-        sw("addr-real", p, s.address_real_names, |s, v| s.address_real_names = v),
     ));
     part_at(v.len(), Sub::FilesArchives);
     // (where archives open is the switch's own row now: it was left out while archives opened in another program)
@@ -5972,6 +5989,7 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     {
         use crate::settings::PlainDrag as D;
         part_at(v.len(), Sub::FilesCopy);
+        v.push(section(p, t!("Sürükleme ve yapıştırma")));
         v.push(card(
             p,
             L::Move,
@@ -5995,6 +6013,19 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             t!("Sürüklerken üzerinde bekletilen klasör açılsın"),
             Some(t!("Dosyaları bir klasörün (listede, kenar çubuğunda, ağaçta ya da adres çubuğunda) üzerinde bir an tutunca o klasör açılır; bırakma daha derine yapılabilir")),
             sw("spring-folders", p, s.spring_folders, |s, v| s.spring_folders = v),
+        ));
+        v.push(card(
+            p,
+            L::ClipboardPaste,
+            t!("Yapıştırılan resmin biçimi"),
+            Some(t!("Panodaki resim dosya olarak yapıştırıldığında kaydedileceği biçim. PNG kayıpsız; JPG ve WebP daha küçük dosya verir.")),
+            dropdown(
+                "paste-image-format",
+                p,
+                s.paste_image_format,
+                vec![(crate::settings::PasteImageFormat::Png, "PNG".into()), (crate::settings::PasteImageFormat::Jpeg, "JPG".into()), (crate::settings::PasteImageFormat::Webp, "WebP".into())],
+                |s, v| s.paste_image_format = v,
+            ),
         ));
         use crate::settings::QuickExtract as X;
         let options = vec![
@@ -6117,18 +6148,22 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             },
         ),
     ));
-    let pp = *p;
+    // Files and folders › Folder sizes (design 1.4.7, M17): the three folder-size settings meet here (the hover's was under Behaviour,
+    // the preview's under its pane). The switch heads its card; the network and on-disk rows work with it off too (they also rule the
+    // sizes measured on hover and in the preview, folder_view.rs `sizes_allowed_on_this_place`), so they stay live.
+    let (pp, net, on_disk) = (*p, s.folder_sizes_on_network, s.folder_size_on_disk);
     part_at(v.len(), Sub::FilesSizes);
-    v.push(expander(
+    v.push(toggle_expander(
         "folder-sizes",
         p,
         L::FolderSearch,
         t!("Klasör boyutlarını hesapla"),
         Some(t!("Boyut sütununda klasörlerin toplam boyutu gösterilir")),
-        Some(sw("calc-sizes", p, s.calculate_folder_sizes, |s, v| s.calculate_folder_sizes = v)),
+        s.calculate_folder_sizes,
+        |s, v| s.calculate_folder_sizes = v,
         move || {
             vec![
-                h_flex()
+                Kid::free(h_flex()
                     .mx_4()
                     .my_2()
                     .px_3()
@@ -6140,25 +6175,38 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                     .child(Icon::new(L::CircleAlert).size(icon::SM).text_color(rgb(0xFCE100)))
                     // (wrapped: a longer language ran out of the box, issue 283)
                     .child(div().flex_1().min_w_0().whitespace_normal().text_xs().text_color(pp.text).child(t!("Büyük klasörlerde disk ve işlemci yükü artabilir; hesap arka planda yapılır, arayüz donmaz.")))
-                    .into_any_element(),
+                    .into_any_element()),
+                Kid::free(sub(
+                    &pp,
+                    t!("Ağ sürücülerinde de hesapla"),
+                    Some(t!("Kapalıyken klasör boyutları yalnızca bu bilgisayarın sürücülerinde hesaplanır; ağ paylaşımları yorulmaz")),
+                    switch("calc-sizes-net", &pp, net, move |_, cx| settings::update(cx, |s| s.folder_sizes_on_network = !net)),
+                )),
+                Kid::free(sub(
+                    &pp,
+                    t!("Klasörlerde disk üzerindeki boyutu göster"),
+                    Some(t!("Boyut sütunu klasörler için dosya boyutlarının toplamı yerine kümelere yuvarlanmış boyutu gösterir; sıralama da buna göre yapılır")),
+                    switch("folder-on-disk", &pp, on_disk, move |_, cx| settings::update(cx, |s| s.folder_size_on_disk = !on_disk)),
+                )),
             ]
         },
         cx,
     ));
-
+    // (it was left out while the hover box was off; it measures for that box only, so it waits for it)
+    let hover_size = card(
+        p,
+        L::MousePointer,
+        t!("Üzerine gelince klasör boyutlarını hesapla"),
+        Some(t!("Boyutu henüz bilinmiyorsa klasörün boyutunu üzerine gelince ayrıntı kutusunda otomatik olarak hesaplar")),
+        sw("calc-size-hover", p, s.folder_size_on_hover, |s, v| s.folder_size_on_hover = v),
+    );
+    v.push(needs_on(p, "calc-size-hover-on", s.item_hover_details, t!("Üzerine gelince ayrıntıları göster"), hover_size, |_, cx| settings::update(cx, |s| s.item_hover_details = true)));
     v.push(card(
         p,
-        L::Network,
-        t!("Ağ sürücülerinde de hesapla"),
-        Some(t!("Kapalıyken klasör boyutları yalnızca bu bilgisayarın sürücülerinde hesaplanır; ağ paylaşımları yorulmaz")),
-        sw("calc-sizes-net", p, s.folder_sizes_on_network, |s, v| s.folder_sizes_on_network = v),
-    ));
-    v.push(card(
-        p,
-        L::HardDrive,
-        t!("Klasörlerde disk üzerindeki boyutu göster"),
-        Some(t!("Boyut sütunu klasörler için dosya boyutlarının toplamı yerine kümelere yuvarlanmış boyutu gösterir; sıralama da buna göre yapılır")),
-        sw("folder-on-disk", p, s.folder_size_on_disk, |s, v| s.folder_size_on_disk = v),
+        L::FolderSearch,
+        t!("Klasör boyutu yalnızca istenince"),
+        Some(t!("Önizleme seçilen klasörün boyutunu kendiliğinden hesaplamaz; altındaki Boyutu hesapla düğmesine basılınca hesaplar")),
+        sw("preview-folder-size", p, s.preview_folder_size_on_request, |s, v| s.preview_folder_size_on_request = v),
     ));
     v.push(card(
         p,
@@ -6168,6 +6216,7 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         sw("sizes-everything", p, s.folder_sizes_everything, |s, v| s.folder_sizes_everything = v),
     ));
     // issue 1378
+    v.push(section(p, t!("Disk kullanımı")));
     v.push(card(
         p,
         L::Copy,
@@ -7345,55 +7394,8 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             cx,
         ),
     ]);
-    part_at(out.len(), Sub::GeneralOps);
-    out.extend(vec![
-        card(
-            p,
-            L::Bell,
-            t!("Uzun işlemler bitince bildirim göster"),
-            Some(t!("Kopyalama, taşıma, sıkıştırma 10 saniyeden uzun sürdüyse ve rustyfiles önde değilse")),
-            sw("notify-ops", p, s.notify_long_ops, |s, v| s.notify_long_ops = v),
-        ),
-        card(
-            p,
-            L::Volume2,
-            t!("Uzun işlemler bitince ses çal"),
-            Some(t!("10 saniyeden uzun süren bir kopyalama, taşıma ya da sıkıştırma bitince Windows'un sesi çalar; başarısız olduysa hata sesi")),
-            sw("sound-ops", p, s.sound_long_ops, |s, v| s.sound_long_ops = v),
-        ),
-        card(
-            p,
-            L::ListChecks,
-            t!("Aktarım ilerlemesi"),
-            Some(t!("Kopyalama, taşıma ve silme çalışırken ilerlemenin nerede görüneceği. Durum Merkezi düğmesindeki halka her durumda çalışır.")),
-            dropdown(
-                "transfer-progress",
-                p,
-                s.transfer_progress,
-                vec![
-                    (crate::settings::TransferProgress::StatusBar, t!("Durum çubuğu").into()),
-                    (crate::settings::TransferProgress::FloatingCard, t!("Yüzen kart").into()),
-                    (crate::settings::TransferProgress::StatusCenter, t!("Yalnız Durum Merkezi").into()),
-                ],
-                |s, v| s.transfer_progress = v,
-            ),
-        ),
-        // discussion 700
-        card(
-            p,
-            L::Eraser,
-            t!("Biten işlemleri temizle"),
-            Some(t!("Durum Merkezi'ndeki biten işlemler bu kadar süre sonra kendiliğinden kalkar")),
-            dropdown(
-                "status-clear",
-                p,
-                s.status_clear_hours,
-                vec![(0, t!("Hiçbir zaman").into()), (1, t!("1 saat sonra").into()), (24, t!("1 gün sonra").into()), (168, t!("1 hafta sonra").into())],
-                |s, v| s.status_clear_hours = v,
-            ),
-        ),
-    ]);
     part_at(out.len(), Sub::FilesCopy);
+    out.push(section(p, t!("Kopyalama motoru")));
     out.extend(vec![
         card(
             p,
@@ -7459,6 +7461,56 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             t!("Kopyalama ve taşıma işlerini sırayla çalıştır"),
             Some(t!("Yeni kopyalama ve taşıma işleri önceki bitene kadar sırada bekler.")),
             sw("copy-queue-one", p, s.copy_queue_one, |s, v| s.copy_queue_one = v),
+        ),
+    ]);
+    // Files and folders › Copy and move › Progress and notifications (design 1.4.5, M17): General's "İşlemler ve bildirimler" page;
+    // people were sent to Advanced for the transfer progress (faq-discord §1.22)
+    out.push(section(p, t!("İlerleme ve bildirimler")));
+    out.extend(vec![
+        card(
+            p,
+            L::ListChecks,
+            t!("Aktarım ilerlemesi"),
+            Some(t!("Kopyalama, taşıma ve silme çalışırken ilerlemenin nerede görüneceği. Durum Merkezi düğmesindeki halka her durumda çalışır.")),
+            dropdown(
+                "transfer-progress",
+                p,
+                s.transfer_progress,
+                vec![
+                    (crate::settings::TransferProgress::StatusBar, t!("Durum çubuğu").into()),
+                    (crate::settings::TransferProgress::FloatingCard, t!("Yüzen kart").into()),
+                    (crate::settings::TransferProgress::StatusCenter, t!("Yalnız Durum Merkezi").into()),
+                ],
+                |s, v| s.transfer_progress = v,
+            ),
+        ),
+        // discussion 700
+        card(
+            p,
+            L::Eraser,
+            t!("Biten işlemleri temizle"),
+            Some(t!("Durum Merkezi'ndeki biten işlemler bu kadar süre sonra kendiliğinden kalkar")),
+            dropdown(
+                "status-clear",
+                p,
+                s.status_clear_hours,
+                vec![(0, t!("Hiçbir zaman").into()), (1, t!("1 saat sonra").into()), (24, t!("1 gün sonra").into()), (168, t!("1 hafta sonra").into())],
+                |s, v| s.status_clear_hours = v,
+            ),
+        ),
+        card(
+            p,
+            L::Bell,
+            t!("Uzun işlemler bitince bildirim göster"),
+            Some(t!("Kopyalama, taşıma, sıkıştırma 10 saniyeden uzun sürdüyse ve rustyfiles önde değilse")),
+            sw("notify-ops", p, s.notify_long_ops, |s, v| s.notify_long_ops = v),
+        ),
+        card(
+            p,
+            L::Volume2,
+            t!("Uzun işlemler bitince ses çal"),
+            Some(t!("10 saniyeden uzun süren bir kopyalama, taşıma ya da sıkıştırma bitince Windows'un sesi çalar; başarısız olduysa hata sesi")),
+            sw("sound-ops", p, s.sound_long_ops, |s, v| s.sound_long_ops = v),
         ),
     ]);
     part_at(out.len(), Sub::Performance);
@@ -9588,6 +9640,30 @@ mod no_value_hides_tests {
             .map(|r| fn_body(VIEW, "appearance").find(r).unwrap_or_else(|| panic!("{r}")))
             .collect();
         assert!(order.windows(2).all(|w| w[0] < w[1]), "the Glass page's order: {order:?}");
+    }
+
+    /// Files and folders › Clicking and selecting, Copy and move, Folder sizes, Layout and sorting (M17): the folder size on hover is
+    /// made with the hover box off too (it was left out then), dimmed with a Turn on; the three folder-size settings are on one page.
+    #[test]
+    fn the_files_pages_leave_no_row_out_by_a_value() {
+        let files = fn_body(VIEW, "files");
+        for sub in ["FilesBehaviour", "FilesCopy", "FilesSizes"] {
+            for part in parts_of(files, sub) {
+                assert_eq!(value_hidden_rows(part), Vec::<String>::new(), "{sub}");
+            }
+        }
+        for part in parts_of(fn_body(VIEW, "advanced"), "FilesCopy") {
+            assert_eq!(value_hidden_rows(part), Vec::<String>::new());
+        }
+        assert_eq!(value_hidden_rows(fn_body(VIEW, "layout")), Vec::<String>::new());
+        let sizes = parts_of(files, "FilesSizes").concat();
+        for row in ["toggle_expander(\n        \"folder-sizes\"", "needs_on(p, \"calc-size-hover-on\"", "\"preview-folder-size\"", "\"dupes-min\""] {
+            assert!(sizes.contains(row), "Folder sizes has {row}");
+        }
+        assert!(!fn_body(VIEW, "appearance").contains("preview_folder_size_on_request"), "the preview's folder size has one home");
+        let copy = parts_of(files, "FilesCopy").concat();
+        assert!(copy.contains("\"paste-image-format\""), "the pasted picture's format is a Copy and move row");
+        assert!(fn_body(VIEW, "layout").contains("apply_layout_card(p)"), "Layout and sorting starts with the apply row");
     }
 
     /// Tabs and windows › Dual pane (M4).

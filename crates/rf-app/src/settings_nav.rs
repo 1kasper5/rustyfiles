@@ -37,7 +37,6 @@ pub enum Cat {
 pub enum Sub {
     GeneralLanguage,
     GeneralStartup,
-    GeneralOps,
     GeneralBackup,
     GeneralSeasonal,
     AppearanceTheme,
@@ -135,10 +134,9 @@ const fn s(sub: Sub, cat: Cat, icon: L, name: &'static str, blurb: &'static str,
 }
 
 /// Every sub-page, in the order its category lists them.
-pub static SUBS: [SubInfo; 52] = [
+pub static SUBS: [SubInfo; 51] = [
     s(Sub::GeneralLanguage, Cat::General, L::Languages, "Dil ve bölge", "Arayüzün dili, tarih ve boyut biçimi", true),
     s(Sub::GeneralStartup, Cat::General, L::Power, "Başlangıç", "Açılışta ne açılır, Hızlı kurulum ve öneriler", true),
-    s(Sub::GeneralOps, Cat::General, L::ListChecks, "İşlemler ve bildirimler", "Kopyalama ilerlemesi, bitince bildirim ve ses", true),
     s(Sub::GeneralBackup, Cat::General, L::Archive, "Ayarları yedekle", "Ayarları dışa ve içe aktarma, ayar dosyası", true),
     s(Sub::GeneralSeasonal, Cat::General, L::Snowflake, "Sezonsal", "Yılbaşı gibi dönemlerin süsleri", true),
     s(Sub::WindowsExplorer, Cat::Windows, L::FolderOpen, "Dosya Gezgini'nin yerine", "Klasörler, Win+E ve Dosya Gezgini rustyfiles'ta açılsın ya da Explorer kalsın", true),
@@ -154,13 +152,17 @@ pub static SUBS: [SubInfo; 52] = [
     s(Sub::AppearanceHome, Cat::Appearance, L::House, "Ana Sayfa", "Ana Sayfa'nın bölümleri", true),
     s(Sub::Tabs, Cat::Tabs, L::PanelTop, "Sekmeler", "Yeni sekme, son sekme kapanınca, sekme görünümü", true),
     s(Sub::TwinPane, Cat::Tabs, L::Columns2, "Çift bölme", "İki bölme, yönü ve kapanınca ne olacağı", true),
-    s(Sub::FilesView, Cat::Files, L::Folder, "Görüntüleme", "Gizli öğeler, uzantılar, küçük resimler", true),
+    // (design 2.2: "Display" was one word with its own "Appearance" heading and the Appearance category, and "Behaviour" said
+    // nothing of what is on the page)
+    s(Sub::FilesView, Cat::Files, L::Folder, "Listede görünenler", "Gizli öğeler, uzantılar, küçük resimler", true),
     s(Sub::FilesLayout, Cat::Files, L::LayoutGrid, "Düzen ve sıralama", "Varsayılan düzen, sıralama, gruplama, sütunlar", true),
-    s(Sub::FilesBehaviour, Cat::Files, L::MousePointerClick, "Davranış", "Tek tıklama, klasörde yazmak, seçim", true),
+    s(Sub::FilesBehaviour, Cat::Files, L::MousePointerClick, "Tıklama ve seçme", "Tek tıklama, klasörde yazmak, seçim", true),
     s(Sub::FilesDelete, Cat::Files, L::Trash, "Silme ve adlandırma", "Silme onayı, Geri Dönüşüm Kutusu, yeniden adlandırma", true),
-    s(Sub::FilesCopy, Cat::Files, L::Copy, "Kopyalama ve taşıma", "Sürükle-bırak, kopyalama hızı ve doğrulama", true),
+    // (it holds what was General › "İşlemler ve bildirimler" too, design 1.4.5: people were sent to the wrong page for the
+    // transfer progress, faq-discord §1.22)
+    s(Sub::FilesCopy, Cat::Files, L::Copy, "Kopyalama ve taşıma", "Sürükle-bırak, kopyalama motoru, ilerleme ve bildirimler", true),
     s(Sub::FilesArchives, Cat::Files, L::FileArchive, "Arşivler", "Arşivleri açma, sıkıştırma ve çıkarma", true),
-    s(Sub::FilesSizes, Cat::Files, L::HardDrive, "Klasör boyutları", "Klasörlerin toplam boyutu, ağ sürücüleri, Everything", true),
+    s(Sub::FilesSizes, Cat::Files, L::HardDrive, "Klasör boyutları", "Klasörlerin toplam boyutu, üzerine gelince, önizlemede, Everything", true),
     s(Sub::FilesPreview, Cat::Files, L::PanelRight, "Önizleme paneli", "Yeri ve gösterdiği bilgiler", true),
     s(Sub::Tags, Cat::Files, L::Tag, "Etiketler", "Etiketlerin adları ve renkleri", true),
     s(Sub::Aliases, Cat::Files, L::Bookmark, "Takma adlar", "Klasörlere kısa adlar", true),
@@ -334,8 +336,13 @@ fn place_of_name(name: &str) -> Place {
 
 /// Old `category/sub` pairs that open another sub-page now (design 4.13): `shell/integration` was split into the Windows category's
 /// pages, and `general/startup`'s start and background switches went to "Açılış ve arka plan" (M14); what is left on General's
-/// startup page (what opens at the start, the tips) has its own address, `tabs/opening`, until it moves too (M18).
-pub(crate) const MOVED: &[(&str, Sub)] = &[("shell/integration", Sub::WindowsExplorer), ("general/startup", Sub::WindowsStartup)];
+/// startup page (what opens at the start, the tips) has its own address, `tabs/opening`, until it moves too (M18). General's
+/// "İşlemler ve bildirimler" is a group of Copy and move now (M17).
+pub(crate) const MOVED: &[(&str, Sub)] = &[
+    ("shell/integration", Sub::WindowsExplorer),
+    ("general/startup", Sub::WindowsStartup),
+    ("general/operations", Sub::FilesCopy),
+];
 
 /// The sub-page that draws a page of the new layout today, so that its address opens it before the page itself is built (design
 /// 5.1: the old sub-pages keep drawing the window until each page moves over; the test holds this against the placement table).
@@ -420,7 +427,6 @@ pub fn arg_of(sub: Sub) -> &'static str {
     match sub {
         Sub::GeneralLanguage => "language",
         Sub::GeneralStartup => "startup",
-        Sub::GeneralOps => "operations",
         Sub::GeneralBackup => "backup",
         Sub::GeneralSeasonal => "seasonal",
         Sub::AppearanceTheme => "theme",
@@ -591,7 +597,7 @@ mod tests {
         ("general", "overview", Sub::GeneralLanguage, true),
         ("general/language", "system/language", Sub::GeneralLanguage, false),
         ("general/startup", "windows/startup", Sub::WindowsStartup, false),
-        ("general/operations", "files/copy", Sub::GeneralOps, false),
+        ("general/operations", "files/copy", Sub::FilesCopy, false),
         ("general/backup", "system/backup", Sub::GeneralBackup, false),
         ("general/seasonal", "appearance/decorations", Sub::GeneralSeasonal, false),
         ("appearance", "appearance/theme", Sub::AppearanceTheme, true),

@@ -78,7 +78,7 @@ pub(crate) const ONLY_RESET_ALL: &[&str] = &[
 
     "dock_hide_places", "drive_place_icons", "drive_places", "explorer_sidebar_width", 
     "hd_pinned_top", "own_thumbnails", "restore_session", "sidebar_bin_in_list", 
-    "accent_active_tab", "accent_address_bar", "accent_commandbar", "archive_choices", "details_name_only", "dialog_placement", "dock_backdrop_hide_maximized", "dock_bar_app_theme", "dock_hyperisland", "dock_hyperisland_lock_keys", "dock_icon_shadow", "dock_keep_thin_on_hover", "dock_middle_low", "dock_language_hint", "dock_left_centre", "dock_left_centre_space", "dock_reveal_delay", "dock_show_task_manager", "dock_start_app_overview", "dock_start_icon", "dock_tray_all_icons", "dock_volume_mixer", "dock_win_search", "dock_window_titles", "double_click_closes_tab", "folder_animations", "folder_size_on_hover", "heatmap_style", "hg_flat_maximized", "home_drives_list", "new_tabs_beside", "paste_image_format", "preview_autoplay_video", "preview_compare", "preview_narrow_mode", "quicklook_path", "shell_volume_keys", "sidebar_groups_on", "sidebar_recent", "snip_sound", "space_seer", "usb_stop_hotkey", "usb_stop_hotkey_keys", "vertical_tabs", "vertical_tabs_collapsed", "vertical_tabs_width",
+    "accent_active_tab", "accent_address_bar", "accent_commandbar", "archive_choices", "dialog_placement", "dock_backdrop_hide_maximized", "dock_bar_app_theme", "dock_hyperisland", "dock_hyperisland_lock_keys", "dock_icon_shadow", "dock_keep_thin_on_hover", "dock_middle_low", "dock_language_hint", "dock_left_centre", "dock_left_centre_space", "dock_reveal_delay", "dock_show_task_manager", "dock_start_app_overview", "dock_start_icon", "dock_tray_all_icons", "dock_volume_mixer", "dock_win_search", "dock_window_titles", "double_click_closes_tab", "folder_animations", "heatmap_style", "hg_flat_maximized", "home_drives_list", "new_tabs_beside", "preview_autoplay_video", "preview_compare", "preview_narrow_mode", "quicklook_path", "shell_volume_keys", "sidebar_groups_on", "sidebar_recent", "snip_sound", "space_seer", "usb_stop_hotkey", "usb_stop_hotkey_keys", "vertical_tabs", "vertical_tabs_collapsed", "vertical_tabs_width",
     // (the skipped update, HyperSearch's result cap and what a theme bundle replaced: no page resets them yet; the theme page's
     // reset also clears `before_bundle`, see `reset_fields`)
     "dismissed_update", "search_max_results", "before_bundle",
@@ -277,7 +277,6 @@ pub(crate) const FIELDS_ON: &[(Sub, &[&str])] = &[
     (Sub::WindowsExplorer, &["catch_explorer_windows"]),
     (Sub::WindowsStartup, &["hide_tray_icon", "run_in_background"]),
     (Sub::WindowsDialogs, &["dialog_windows_apps", "picker_see_through", "picker_sidebar_rail"]),
-    (Sub::GeneralOps, &["notify_long_ops", "sound_long_ops", "status_clear_hours", "transfer_progress"]),
     (Sub::GeneralBackup, &[]),
     (Sub::GeneralSeasonal, &["seasonal_decor", "seasonal_decor_no_dock", "seasonal_desktop_snow", "seasonal_snow_density", "seasonal_snow_amount", "seasonal_snow_size", "seasonal_snow_speed", "seasonal_snow_sway"]),
     (Sub::AppearanceTheme, &["accent_color", "app_icon", "background_image", "background_opacity", "font", "icon_theme", "icon_theme_pack", "text_percent", "theme", "theme_folder", "tint"]),
@@ -290,12 +289,15 @@ pub(crate) const FIELDS_ON: &[(Sub, &[&str])] = &[
     (Sub::TwinPane, &["dual_pane_close", "dual_pane_new_tabs", "dual_pane_paths", "pane_nav_buttons", "dual_pane_split", "dual_pane_tab_card", "dual_pane_tab_titles", "dual_pane_vertical", "reveal_single_pane"]),
     (Sub::FilesView, &["alternating_rows", "columns", "compact_items", "files_first", "heatmap", "hide_shortcut_arrows", "hide_shortcut_extensions", "list_columns_first", "list_item_width", "list_thumbnails", "parent_row", "show_checkboxes", "show_dot_files", "show_extensions", "show_hidden", "show_overlays", "show_system_files", "show_thumbnails", "thumb_app_badge", "tile_name_lines", "tile_size_line", "video_badge", "video_badge_corner", "windows_placeholder_icons", "windows_preview_icons"]),
     (Sub::FilesLayout, &["columns", "ctrl_wheel_layouts", "ctrl_wheel_scrolls", "pinch_zoom", "default_grid_size", "default_group", "default_row_size", "default_sort", "default_sort_desc", "default_sort_then", "default_view", "files_first", "folders_first", "list_columns_first", "list_item_width", "sync_layout"]),
-    (Sub::FilesBehaviour, &["address_commands", "address_real_names", "backspace_to_parent", "ctrl_double_new_tab", "double_click_up", "filter_arrow_navigation", "item_hover_details", "open_folders_in_new_tab", "row_selection_box", "select_on_hover", "select_previous_on_up", "show_hidden", "single_click", "tc_keys", "tc_confirm_ops", "tc_arrows_unmark", "this_pc_opens_home", "type_to_filter", "type_to_search"]),
+    // (show_hidden is What the list shows' alone now, one home per setting; details_name_only is drawn here, design 1.4.3)
+    (Sub::FilesBehaviour, &["address_commands", "address_real_names", "backspace_to_parent", "ctrl_double_new_tab", "details_name_only", "double_click_up", "filter_arrow_navigation", "item_hover_details", "open_folders_in_new_tab", "row_selection_box", "select_on_hover", "select_previous_on_up", "single_click", "tc_keys", "tc_confirm_ops", "tc_arrows_unmark", "this_pc_opens_home", "type_to_filter", "type_to_search"]),
     (Sub::FilesDelete, &["confirm_delete", "delete_to_bin", "fast_recycle", "fix_name_characters", "rename_new_item", "rename_several_in_place", "warn_extension_change"]),
-    (Sub::FilesCopy, &["copy_disk_kinds", "copy_queue_one", "copy_speed_limit", "copy_verify", "fast_file_ops", "plain_drag", "spring_folders", "wsl_drop_zone"]),
+    // (with General's operations and notifications, and the pasted picture's format from Behaviour: design 1.4.5)
+    (Sub::FilesCopy, &["copy_disk_kinds", "copy_queue_one", "copy_speed_limit", "copy_verify", "fast_file_ops", "notify_long_ops", "paste_image_format", "plain_drag", "sound_long_ops", "spring_folders", "status_clear_hours", "transfer_progress", "wsl_drop_zone"]),
     (Sub::FilesArchives, &["archive_remember_passwords", "archives_open_in", "browse_archives", "convert_defaults", "extract_taken", "open_after_extract", "quick_compress", "quick_extract"]),
-    (Sub::FilesSizes, &["calculate_folder_sizes", "duplicates_min_mb", "folder_size_on_disk", "folder_sizes_everything", "folder_sizes_on_network"]),
-    (Sub::FilesPreview, &["preview_details", "preview_folder_size_on_request", "preview_height", "preview_open", "preview_picture_height", "preview_position", "preview_width"]),
+    // (the three folder-size settings meet here, design 1.4.7: the one on hover from Behaviour, the preview's from its pane)
+    (Sub::FilesSizes, &["calculate_folder_sizes", "duplicates_min_mb", "folder_size_on_disk", "folder_size_on_hover", "folder_sizes_everything", "folder_sizes_on_network", "preview_folder_size_on_request"]),
+    (Sub::FilesPreview, &["preview_details", "preview_height", "preview_open", "preview_picture_height", "preview_position", "preview_width"]),
     (Sub::Tags, &[]),
     (Sub::Aliases, &["folder_aliases"]),
     (Sub::FileTypes, &["open_packaged_alone", "open_rules"]),

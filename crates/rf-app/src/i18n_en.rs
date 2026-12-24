@@ -3929,6 +3929,22 @@ pub const EN: &[(&str, &str)] = &[
     ("Tepsi simgeleri, ağ ve ses simgeleri, saat, takvim, bildirimler", "Tray icons, network and volume icons, clock, calendar, notifications"),
     ("rustyfiles'ın pencere değiştiricisi ya da Windows'unki", "rustyfiles' window switcher, or Windows' own"),
     ("HyperTask", "HyperTask"),
+    // the Files pages of the settings redesign (M17)
+    ("Listede görünenler", "What the list shows"),
+    ("Tıklama ve seçme", "Clicking and selecting"),
+    ("Sürükle-bırak, kopyalama motoru, ilerleme ve bildirimler", "Drag and drop, the copy engine, progress and notifications"),
+    ("Klasörlerin toplam boyutu, üzerine gelince, önizlemede, Everything", "Folders' total size, on hover, in the preview, Everything"),
+    ("Açma", "Opening"),
+    ("Klasörde yazmak", "Typing in a folder"),
+    ("Sürükleme ve yapıştırma", "Drag and paste"),
+    ("Kopyalama motoru", "Copy engine"),
+    ("İlerleme ve bildirimler", "Progress and notifications"),
+    ("Düzenini değiştirdiğiniz klasörler kendi düzenini korur", "Folders you changed keep their own layout"),
+    ("Sütunlar, bir klasörde sütun seçene kadar buradaki anahtarları izler; genişlikleri ve sıraları her klasörde kalır.", "Columns follow these switches until you pick columns in a folder; sizes and order stay with each folder."),
+    ("Bunları şimdi her klasöre uygula", "Apply these to every folder now"),
+    ("Her klasöre uygula", "Apply to every folder"),
+    ("Kendi düzenini hatırlayan bir klasör yok: her klasör buradaki varsayılanlarla açılıyor.", "No folder remembers a layout of its own: every folder opens with the defaults set here."),
+    ("Kendi düzenini hatırlayan {n} klasör onu unutur ve yeniden açılınca buradaki düzeni, boyutları, sıralamayı ve gruplamayı alır. Sütunları kalır.", "{n} folders that remember their own layout forget it and, when opened again, take the layout, sizes, sorting and grouping set here. Their columns stay."),
 ];
 
 

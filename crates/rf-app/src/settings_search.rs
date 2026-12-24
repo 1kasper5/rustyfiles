@@ -491,11 +491,11 @@ const OLD_NAMES: &[(&str, &[&str])] = &[
 /// whatever else it holds, the setting comes first with the sentence under it. Built from the support history: "How to disable
 /// media pop up?" holds "media pop up". The sentences are Turkish sources with their English in `i18n_en.rs`.
 ///
-/// Keyed by today's titles; three point elsewhere than the design until their settings exist: the Alt+Tab ones at the Dock's own
+/// Keyed by today's titles; two point elsewhere than the design until their settings exist: the Alt+Tab ones at the Dock's own
 /// switch (Alt+Tab comes with the Dock until M28 gives it a switch), "two start menus" at the Start menu's switch (no
-/// `shell_win_key` row yet), "columns come back" at the layout sync switch (no "Apply to every folder" action yet). "auto hide",
-/// "free space", "cam" and "dock bigger" are added for the golden queries of 3.9 that the words alone ranked below a title
-/// match or a more asked setting.
+/// `shell_win_key` row yet). "columns come back" names Layout and sorting's first row since M17 made it. "auto hide", "free
+/// space", "cam" and "dock bigger" are added for the golden queries of 3.9 that the words alone ranked below a title match or a
+/// more asked setting.
 const PHRASES: &[(&str, &[&str], &str)] = &[
     ("Arka plan malzemesi", &["black in screenshot", "invisible in obs", "not in screen share", "friend can't see my dock", "can't record", "cam"], "HyperGlass ekran görüntülerine ve kayıtlara girmez: başka bir malzeme seçin, örneğin Düz."),
     ("Düz arka plan", &["glass dock", "glass effect dock", "dock transparent"], "Düz arka plan, Dock'un camını kapatır."),
@@ -513,7 +513,7 @@ const PHRASES: &[(&str, &[&str], &str)] = &[
     ("Tepsi simgelerinin tümü adada", &["tray icons hidden", "icons in ^", "not hidden in the ^"], ""),
     ("Güncelleme kanalı", &["stayed on the beta", "switching to stable"], "Kararlı'ya dönünce bir sonraki kararlı sürüm çıkana kadar bu sürüm kalır."),
     ("Klasör ağacı", &["drives section missing"], "Klasör ağacı açıkken sürücüler ağacın içindedir."),
-    ("Düzen ve sıralamayı tüm klasörlerde eşitle", &["columns come back", "folders first does nothing", "layout resets"], "Düzenini değiştirdiğiniz klasörler kendi düzenini korur."),
+    ("Düzenini değiştirdiğiniz klasörler kendi düzenini korur", &["columns come back", "folders first does nothing", "layout resets"], "Düzenini değiştirdiğiniz klasörler kendi düzenini korur."),
     ("Hızlıyken gerçek imleci gizle", &["pointer disappears"], ""),
     ("Windows'un kendi uygulamaları klasörü değil, yalnızca dosyayı açsın", &["photos asks trusted source"], ""),
     ("Arşivleri klasör gibi aç", &["zip opens inside rustyfiles"], ""),
@@ -905,6 +905,7 @@ mod tests {
         ("Windows kabuğu olarak rustyfiles (deneysel)", Sub::WindowsExplorer),
         ("Boşluk QuickLook'u açsın", Sub::LookWindow),
         ("Güncelleme kanalı", Sub::About),
+        ("Düzenini değiştirdiğiniz klasörler kendi düzenini korur", Sub::FilesLayout),
     ];
 
     /// The source of the pages that draw the rows of [`DRAWN_WITH_CX`].

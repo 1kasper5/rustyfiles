@@ -17,7 +17,9 @@ pub fn related(sub: Sub) -> &'static [(Sub, &'static str)] {
         Sub::FilesCopy => &[(Sub::ContextMenu, "Sağ tık menüsünde her zaman tüm komutlar")],
         Sub::ContextMenu => &[(Sub::FilesArchives, "Sıkıştır'a tıklayınca"), (Sub::FilesArchives, "Çıkar'a tıklayınca")],
         Sub::FilesArchives => &[(Sub::ContextMenu, "Sağ tık menüsünde her zaman tüm komutlar")],
-        Sub::FilesPreview => &[(Sub::LookWindow, "DirectLook'u kullan")],
+        // (the preview's folder size is a Folder sizes setting since the three met there, design 1.4.7)
+        Sub::FilesPreview => &[(Sub::LookWindow, "DirectLook'u kullan"), (Sub::FilesSizes, "Klasör boyutu yalnızca istenince")],
+        Sub::FilesBehaviour => &[(Sub::FilesSizes, "Üzerine gelince klasör boyutlarını hesapla")],
         Sub::FileSearch => &[(Sub::HyperSearch, "Web araması"), (Sub::FilesSizes, "Klasör boyutlarını Everything'den al")],
         Sub::FilesSizes => &[(Sub::FileSearch, "Hızlı arama dizini")],
         Sub::AppearanceWindow => &[(Sub::AppearanceGlass, "Düz arka plan")],

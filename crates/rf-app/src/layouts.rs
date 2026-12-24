@@ -218,6 +218,37 @@ pub fn set_order_everywhere(dirs_first: bool, files_first: bool, cx: &mut App) {
     }
 }
 
+/// "Apply these to every folder now" (Settings › Layout and sorting, design 1.4.2): every folder's remembered layout is forgotten, so
+/// each folder opens with the defaults of Settings again. WHY: a folder whose layout was changed once keeps it, and the defaults
+/// then seemed to do nothing there (R2: issues 4053, 2949, 3302, 893, discussion 2421); nothing said so or let it go. The layouts
+/// that are no folder's stay (the searches', the tags', and the one of "the same layout in all folders"), and so do the columns a
+/// folder was given (`folder-columns.json`, issue 4053). Gives back how many were forgotten.
+pub fn forget_folder_layouts(cx: &mut App) -> usize {
+    let n = forget_folders(&mut store(cx).map);
+    if n > 0 {
+        write_soon(cx);
+    }
+    n
+}
+
+/// How many folders remember a layout of their own.
+pub fn folder_layout_count(cx: &mut App) -> usize {
+    store(cx).map.keys().filter(|k| is_folder_key(k)).count()
+}
+
+/// A key of a folder's layout: the others are names in `<…>`, which no path starts with (`<all folders>`, `<search results>`,
+/// `<tag 3>`, folder_view.rs).
+fn is_folder_key(k: &str) -> bool {
+    !k.starts_with('<')
+}
+
+/// The folders' layouts out of `map`: how many went.
+fn forget_folders(map: &mut HashMap<String, FolderLayout>) -> usize {
+    let before = map.len();
+    map.retain(|k, _| !is_folder_key(k));
+    before - map.len()
+}
+
 /// The order into every layout of `map`: true when one of them changed.
 fn apply_order(map: &mut HashMap<String, FolderLayout>, dirs_first: bool, files_first: bool) -> bool {
     let mut changed = false;
@@ -331,7 +362,7 @@ mod tests {
     use serde::Deserialize;
 
     // (not `use super::*`: that brings gpui's `test` attribute macro into scope and #[test] then loops)
-    use super::{FolderLayout, WriteJob, apply_order, default_grid, default_row, write_job, write_jobs};
+    use super::{FolderLayout, WriteJob, apply_order, default_grid, default_row, forget_folders, write_job, write_jobs};
 
     fn layout(sort: SortKey) -> FolderLayout {
         FolderLayout { view: 0, sort, desc: true, dirs_first: true, files_first: false, row_size: 1, grid_size: 2, group: 0, then: rf_core::SortThen::NONE, sort_property: None, group_property: None, photo_group_off: false }
@@ -358,6 +389,22 @@ mod tests {
         assert!(map.values().all(|l| !l.dirs_first && !l.files_first), "both layouts took the mixed order");
         assert_eq!(map["c:\\b"].sort, SortKey::Size, "the rest of a layout is left as it was");
         assert!(!apply_order(&mut map, false, false), "the same order again changes nothing");
+    }
+
+    #[test]
+    fn applying_the_defaults_forgets_the_folders_layouts_only() {
+        let mut map = HashMap::from([
+            ("c:\\a".to_string(), layout(SortKey::Name)),
+            ("\\\\server\\share".to_string(), layout(SortKey::Size)),
+            ("<all folders>".to_string(), layout(SortKey::Modified)),
+            ("<search results>".to_string(), layout(SortKey::Modified)),
+            ("<tag 3>".to_string(), layout(SortKey::Type)),
+        ]);
+        assert_eq!(forget_folders(&mut map), 2, "the two folders forget theirs");
+        let mut left: Vec<&str> = map.keys().map(String::as_str).collect();
+        left.sort();
+        assert_eq!(left, ["<all folders>", "<search results>", "<tag 3>"], "the layouts that are no folder's stay");
+        assert_eq!(forget_folders(&mut map), 0);
     }
 
     #[test]
