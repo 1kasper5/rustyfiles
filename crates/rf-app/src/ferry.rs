@@ -856,7 +856,7 @@ pub(crate) fn send(peer: &Peer, paths: Vec<PathBuf>, cx: &mut App) {
 
 /// Settings > Ferry.
 pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
-    use crate::settings_view::{button, card, dropdown, section, switch};
+    use crate::settings_view::{button, card, dropdown, needs_on, section, switch};
     let on = s.ferry_enabled;
     let mut v = vec![card(
         p,
@@ -865,14 +865,19 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("Aynı ağdaki rustyfiles'lar birbirini bulur; dosyalar şifreli olarak doğrudan cihazdan cihaza gider, sunucu ya da hesap yok. Açınca Windows Güvenlik Duvarı rustyfiles'ın ağı kullanmasına izin vermenizi isteyebilir: özel ağlar için izin verin.")),
         switch("ferry-on", p, on, move |_, cx| settings::update(cx, |s| s.ferry_enabled = !on)),
     )];
-    if !on {
-        return v;
-    }
-    let (nearby, peers, problem) = cx.try_global::<Ferry>().map(|f| (f.nearby.clone(), f.peers.clone(), f.problem.clone())).unwrap_or_default();
+    // Ferry's settings are there with Ferry off too, dimmed, each with a Turn on (settings redesign 1.10, F9): the page used to end
+    // at its switch, so a person could not see what Ferry would do before turning it on, and the search found none of it. The
+    // devices it finds are no setting: they are listed while it runs.
+    let n = std::cell::Cell::new(0usize);
+    let need = |row: AnyElement| -> AnyElement {
+        n.set(n.get() + 1);
+        needs_on(p, ("ferry-needs", n.get()), on, t!("Ferry'yi kullan"), row, |_, cx| settings::update(cx, |s| s.ferry_enabled = true))
+    };
+    let (nearby, peers, problem) = if on { cx.try_global::<Ferry>().map(|f| (f.nearby.clone(), f.peers.clone(), f.problem.clone())).unwrap_or_default() } else { Default::default() };
     if let Some(problem) = problem {
         v.push(card(p, L::TriangleAlert, t!("Yakındaki cihazlar aranamıyor"), Some(problem.as_str()), div().into_any_element()));
     }
-    v.push(card(
+    v.push(need(card(
         p,
         L::Eye,
         t!("Bu bilgisayarı kimler görebilir"),
@@ -891,9 +896,9 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 CHOSEN.store(true, Ordering::Relaxed);
             },
         ),
-    ));
+    )));
     let name = name_of(s);
-    v.push(card(
+    v.push(need(card(
         p,
         L::Pencil,
         t!("Cihaz adı"),
@@ -914,10 +919,10 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 cx,
             );
         }),
-    ));
+    )));
     let inbox = inbox_of(s).to_string_lossy().into_owned();
     let custom = !s.ferry_inbox.trim().is_empty();
-    v.push(card(
+    v.push(need(card(
         p,
         L::FolderDown,
         t!("Gelen dosyalar"),
@@ -939,19 +944,19 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 .detach();
             }))
             .into_any_element(),
-    ));
+    )));
     let auto = s.ferry_auto_accept_trusted;
-    v.push(card(
+    v.push(need(card(
         p,
         L::ShieldCheck,
         t!("Güvenilir cihazlardan sormadan al"),
         Some(t!("Eşleştirdiğiniz cihazların gönderdikleri doğrudan Gelen dosyalar klasörüne iner; diğer cihazlar her seferinde sorulur.")),
         switch("ferry-auto", p, auto, move |_, cx| settings::update(cx, |s| s.ferry_auto_accept_trusted = !auto)),
-    ));
+    )));
 
     v.push(section(p, t!("Yakındaki cihazlar")));
     let everyone = s.ferry_visibility == FerryVisibility::Everyone;
-    v.push(card(
+    v.push(need(card(
         p,
         L::RefreshCw,
         t!("Cihazları yeniden ara"),
@@ -965,8 +970,8 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 }
             }))
             .into_any_element(),
-    ));
-    if peers.is_empty() {
+    )));
+    if on && peers.is_empty() {
         v.push(card(
             p,
             L::Wifi,

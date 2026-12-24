@@ -9016,6 +9016,17 @@ mod no_value_hides_tests {
         assert!(fn_body(VIEW, "look").contains("needs_on(p, (\"dl-needs\""));
     }
 
+    /// Add-ons › Ferry (M8): the page no longer ends at its switch. What it still makes by a condition is the list of devices it
+    /// finds and its trouble line, which stand for what Ferry sees on the network, not for a value (`Hidden::Data`).
+    #[test]
+    fn the_ferry_page_leaves_no_row_out_by_a_value() {
+        let page = fn_body(include_str!("ferry.rs"), "page");
+        for found in value_hidden_rows(page) {
+            assert!(["peers.is_empty()", "trusted.is_empty()", "Some(problem) = problem"].iter().any(|data| found.contains(data)), "{found}");
+        }
+        assert_eq!(page.matches("v.push(need(card(").count(), 5, "the four settings and the search for devices wait for Ferry");
+    }
+
     /// Tabs and windows › Dual pane (M4).
     #[test]
     fn the_dual_pane_page_leaves_no_row_out_by_a_value() {
