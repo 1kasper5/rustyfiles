@@ -177,6 +177,8 @@ pub mod shell {
     }
     pub mod lost_guard {
         pub fn restart_if_lost() {}
+        // (no shell guard on Linux: no start looks for one)
+        pub fn looks_at_start(_first_arg: Option<&str>) -> bool { false }
     }
     pub fn is_host_arg(_arg: Option<&str>) -> bool { false }
     pub fn note_host_start(_args: &[String]) {}
@@ -201,6 +203,7 @@ pub mod dock_page {
     pub fn entries() -> Vec<()> { Vec::new() }
     pub fn while_turkish(_body: impl Fn()) {}
     pub fn switch_on_for_shell(_cx: &mut App) {}
+    pub(crate) fn draws_glass(_s: &crate::settings::Settings) -> bool { false }
     pub(crate) fn opacity_slider(_p: &crate::theme::Palette, _s: &crate::settings::Settings, _cx: &mut App) -> AnyElement {
         div().into_any_element()
     }
