@@ -46,7 +46,7 @@ pub(crate) enum Why {
     Own,
     /// By a problem phrase: the sentence to show under it (a Turkish source; "" when the title says it all).
     Problem(&'static str),
-    /// By a word people use for it that its texts do not hold (folded, as the query has it).
+    /// By a word people use for it that its texts do not hold (as it was typed: "görünmüyor", not the folded "gorunmuyor").
     Word(String),
     /// By a name it had before (as it was written).
     OldName(&'static str),
@@ -130,21 +130,28 @@ fn pieces(text: &str) -> Vec<(Range<usize>, String)> {
 
 /// The folded words of a text, with "win + r" written as people write it, "win+r" (design 3.2, step 1).
 pub(crate) fn tokens(text: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
+    tokens_at(text).into_iter().map(|(_, w)| w).collect()
+}
+
+/// [`tokens`] with where each stands in the text (a joined one from its first part to its last), so that the line under a
+/// result can say a word as it was typed, marks and capitals kept.
+fn tokens_at(text: &str) -> Vec<(Range<usize>, String)> {
+    let mut out: Vec<(Range<usize>, String)> = Vec::new();
     let mut glue = false;
-    for (_, w) in pieces(text) {
+    for (r, w) in pieces(text) {
         if w == "+" {
             glue = !out.is_empty();
             continue;
         }
         match out.last_mut() {
-            Some(last) if glue || last.ends_with('+') || w.starts_with('+') => {
+            Some((at, last)) if glue || last.ends_with('+') || w.starts_with('+') => {
                 if glue {
                     last.push('+');
                 }
                 last.push_str(&w);
+                at.end = r.end;
             }
-            _ => out.push(w),
+            _ => out.push((r, w)),
         }
         glue = false;
     }
@@ -226,11 +233,20 @@ struct Query {
     raw: String,
     /// The words that must match (design 3.2, step 4).
     content: Vec<String>,
+    /// The content words as they were typed, one for each of `content` (what the line under a result quotes).
+    shown: Vec<String>,
     /// The content words and the intent verbs (a two-word verb as one, "turn off"): what a problem phrase is held against.
     words: Vec<String>,
     /// The intent verbs' own words, which count when the title has them ("show hidden items").
     intent_words: Vec<String>,
     offish: bool,
+}
+
+impl Query {
+    /// The `i`th content word as it was typed.
+    fn typed(&self, i: usize) -> String {
+        self.shown.get(i).or(self.content.get(i)).cloned().unwrap_or_default()
+    }
 }
 
 /// Whether a query is one the search answers (design 3.2, 3.7): two letters or more, and a word that is not a little word or a
@@ -241,7 +257,8 @@ pub(crate) fn is_searchable(query: &str) -> bool {
 }
 
 fn parse(q: &str) -> Query {
-    let toks = tokens(q);
+    let at = tokens_at(q);
+    let toks: Vec<String> = at.iter().map(|(_, w)| w.clone()).collect();
     let mut out = Query { raw: toks.join(" "), ..Default::default() };
     let mut i = 0;
     'next: while i < toks.len() {
@@ -259,6 +276,9 @@ fn parse(q: &str) -> Query {
             continue;
         }
         if !STOP.contains(&toks[i].as_str()) {
+            // (a final full stop is no part of the word, as in `pieces`)
+            let typed = &q[at[i].0.clone()];
+            out.shown.push(if toks[i].ends_with('.') { typed } else { typed.trim_end_matches('.') }.to_string());
             out.content.push(toks[i].clone());
             out.words.push(toks[i].clone());
         }
@@ -654,8 +674,8 @@ fn score(ix: &Indexed, q: &Query) -> Option<(Tier, i32, Why, bool)> {
     }
     // a field's name ("dock_autohide", or a pasted settings.toml line, "dock_autohide = true"): the query's first word, and a name
     // with an underscore or the query's only word, so that "theme" in a sentence is the word and not the field
-    if let Some(w) = q.content.first().filter(|w| ix.fields.contains(&w.as_str()) && (w.contains('_') || q.content.len() == 1)) {
-        take((Tier::Exact, 0, Why::Word(w.clone()), false));
+    if q.content.first().is_some_and(|w| ix.fields.contains(&w.as_str()) && (w.contains('_') || q.content.len() == 1)) {
+        take((Tier::Exact, 0, Why::Word(q.typed(0)), false));
     }
     for (words, sentence) in &ix.phrases {
         if words.iter().all(|p| in_query(p, q)) {
@@ -667,7 +687,7 @@ fn score(ix: &Indexed, q: &Query) -> Option<(Tier, i32, Why, bool)> {
     let (mut title, mut words, mut anywhere, mut paged) = (Some(0), Some(0), Some(0), true);
     let mut why = Why::Own;
     let mut matched = 0;
-    for w in &q.content {
+    for (i, w) in q.content.iter().enumerate() {
         let ui = best_in(w, &ix.title_ui);
         all_ui &= ui.is_some();
         let t = ui.max(best_in(w, &ix.title_en));
@@ -677,7 +697,7 @@ fn score(ix: &Indexed, q: &Query) -> Option<(Tier, i32, Why, bool)> {
         let desc = own.max(best_in(w, &ix.desc));
         let page = desc.max(best_in(w, &ix.page));
         if t.is_none() && own.is_some() && why == Why::Own {
-            why = if syn.is_some() { Why::Word(w.clone()) } else { Why::OldName(old.map_or("", |o| o.1)) };
+            why = if syn.is_some() { Why::Word(q.typed(i)) } else { Why::OldName(old.map_or("", |o| o.1)) };
         }
         title = title.zip(t).map(|(s, k)| s + bonus(k));
         words = words.zip(own).map(|(s, k)| s + bonus(k));
@@ -730,7 +750,7 @@ impl Index {
         let mut hits = scored(&self.ix, &q);
         // "auto hide" for "autohide", "hyper mouse" for "HyperMouse": the words written together, when nothing better was found
         if q.content.len() >= 2 && hits.iter().all(|h| h.tier <= Tier::Anywhere) {
-            let joined = Query { content: vec![q.content.concat()], ..q.clone() };
+            let joined = Query { content: vec![q.content.concat()], shown: vec![q.shown.join(" ")], ..q.clone() };
             for mut h in scored(&self.ix, &joined) {
                 h.inner -= 40;
                 match hits.iter_mut().find(|x| x.index == h.index) {
@@ -957,6 +977,9 @@ mod tests {
             });
         }
         in_lang(Lang::Tr, |docs| {
+            // (the word under the result is the one typed, marks and all, not the folded "gorunmuyor")
+            let hit = search(docs, "görünmüyor").into_iter().find(|h| docs[h.index].title == "Arka plan malzemesi");
+            assert_eq!(hit.map(|h| h.why), Some(Why::Word("görünmüyor".into())));
             for (q, want) in [("cam", "Arka plan malzemesi"), ("görev çubuğu çıkıyor", "Windows görev çubuğu tamamen gizli kalsın"), ("gorev cubugu cikiyor", "Windows görev çubuğu tamamen gizli kalsın")] {
                 assert_eq!(first(docs, q).as_deref(), Some(want), "{q:?}");
             }
@@ -967,6 +990,8 @@ mod tests {
             assert_eq!(hits[0].why, Why::OldName("Take beta versions too"));
             // (the words people use say which one matched)
             assert_eq!(search(docs, "obs")[0].why, Why::Word("obs".into()));
+            // (as it was typed, capitals kept)
+            assert_eq!(search(docs, "OBS")[0].why, Why::Word("OBS".into()));
             // typos still find their setting somewhere
             for (q, want) in [("transparancy", "Dock saydamlığı"), ("explroer", "Explorer'da açılan klasör pencereleri")] {
                 assert!(search(docs, q).iter().any(|h| docs[h.index].title == t(want)), "{q:?}");
