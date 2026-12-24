@@ -1746,8 +1746,8 @@ pub(crate) mod tests {
         assert!(!trail_shown("1.3.7", "1.3.6"));
         assert!(!trail_shown("1.4.0-beta.1", "1.3.6"));
         assert!(trail_shown("garbage", "1.3.6"), "an unreadable version keeps the line");
-        // the running build shows both (a bump past them is the moment to take the lines out)
-        assert!(trail_shown(env!("CARGO_PKG_VERSION"), MOVED_UNTIL) && trail_shown(env!("CARGO_PKG_VERSION"), RENAMED_UNTIL));
+        // (no check of the running version against the two: a plain version bump past them would turn the tests red, while the lines
+        // only stop showing then, which is what they are for; review of M31)
         assert!(trail_shown(MOVED_UNTIL, RENAMED_UNTIL), "the moves go before the renames");
         let en: HashSet<&str> = crate::i18n_en::EN.iter().map(|(k, _)| *k).collect();
         let mut subs = HashSet::new();
