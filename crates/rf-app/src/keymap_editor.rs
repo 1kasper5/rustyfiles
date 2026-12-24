@@ -85,24 +85,12 @@ pub fn init(cx: &mut App) {
         let usb_stop = action == crate::usb_hotkey::CAPTURE_ACTION;
         if started.elapsed() > std::time::Duration::from_secs(15) {
             // left Settings without pressing anything: give the keyboard back
-            cx.global_mut::<KeyCapture>().0 = None;
-            if quick_search {
-                crate::quick_search::resync(cx);
-            }
-            if usb_stop {
-                crate::usb_hotkey::resync(cx);
-            }
+            cancel(cx);
             return;
         }
         cx.stop_propagation();
         if ev.keystroke.key == "escape" && !ev.keystroke.modifiers.modified() {
-            cx.global_mut::<KeyCapture>().0 = None;
-            if quick_search {
-                crate::quick_search::resync(cx);
-            }
-            if usb_stop {
-                crate::usb_hotkey::resync(cx);
-            }
+            cancel(cx);
             window.refresh();
             return;
         }
@@ -174,6 +162,18 @@ pub fn start(action: String, cx: &mut App) {
         .detach();
     }
     cx.global_mut::<KeyCapture>().0 = Some((action, started));
+}
+
+/// Ends a recording without a new shortcut. A global shortcut that was let go for it (`start`) comes back.
+pub fn cancel(cx: &mut App) {
+    let Some(action) = capturing(cx) else { return };
+    cx.global_mut::<KeyCapture>().0 = None;
+    if action == crate::quick_search::CAPTURE_ACTION {
+        crate::quick_search::resync(cx);
+    }
+    if action == crate::usb_hotkey::CAPTURE_ACTION {
+        crate::usb_hotkey::resync(cx);
+    }
 }
 
 pub fn capturing(cx: &App) -> Option<String> {
