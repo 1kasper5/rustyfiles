@@ -7346,6 +7346,11 @@ impl FolderView {
         } else {
             visual
         };
+        // Settings › "Slide over videos": the picture at the pointer
+        let visual = match self.path_of(ei).filter(|_| style != GridStyle::List) {
+            Some(path) => crate::flip_tiles::over(&path, visual, visual_px, visual_px, &p, cx),
+            None => visual,
+        };
         // Settings › "The app's icon on thumbnails" (discussion 1282, off by default): the icon Windows gives the file's type, small
         // in the picture's bottom-right corner, so a PSD whose thumbnail looks like a JPEG's says which app opens it. One per type,
         // made once and kept by the image cache.
@@ -7643,6 +7648,10 @@ impl FolderView {
             Some(im) => centered(img(im).size(icon::PHOTO_PLACEHOLDER).object_fit(ObjectFit::Contain).into_any_element()),
             None => centered(icons::loading_icon(w.min(h) * icon::PHOTO_FALLBACK, p.dark, (!placeholder).then_some(cat))),
         };
+        let visual = match self.path_of(ei) {
+            Some(path) => crate::flip_tiles::over(&path, visual, w, h, &p, cx),
+            None => visual,
+        };
         let show_checkboxes = cx.global::<crate::settings::Settings>().show_checkboxes;
         let corner_check = (show_checkboxes && !renaming_here).then(|| self.selection_check(vi, selected, "cellgrp", &p, cx));
         let rename_input = self.renaming.as_ref().filter(|(i, _)| *i == ei).map(|(_, inp)| inp.clone());
@@ -7824,6 +7833,7 @@ impl FolderView {
     fn on_row_mouse_down(&mut self, vi: usize, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
         crate::hover_tip::press(cx);
+        crate::flip_tiles::stop(cx);
         // (a press on an item of a window that is not in front leaves it there until the press is not a drag: issue 169)
         rf_win::press_activate::press_on_item();
         // before anything changes: was this the only selected item, in a focused, active list?
@@ -8153,6 +8163,7 @@ impl FolderView {
     /// after another: the tile counts as hovered while the pointer is over any of them (`grid_hover`), whatever order the copies are told
     /// in, and "select on hover" hears only the tile's own coming and going.
     fn cell_hover(&mut self, vi: usize, on: bool, sliced: bool, hover_select: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.flip_hover(vi, on, window, cx);
         if !sliced {
             self.item_hover(vi, on, window, cx);
             if hover_select {
@@ -8179,6 +8190,23 @@ impl FolderView {
                 }
             }
             cx.notify();
+        }
+    }
+
+    /// Settings › "Slide over videos": the tile under the pointer (`flip_tiles`).
+    fn flip_hover(&self, vi: usize, on: bool, window: &Window, cx: &mut Context<Self>) {
+        if !cx.global::<crate::settings::Settings>().tile_flip || self.grid_style == GridStyle::List {
+            return;
+        }
+        let Some(&ei) = self.visible.get(vi) else { return };
+        if !crate::flip_tiles::is_video(&self.entries[ei as usize]) {
+            return;
+        }
+        let Some(path) = self.path_of(ei).filter(|p| !rf_win::ftp::is_remote(p) && !crate::archive_view::is_browsable_path(p)) else { return };
+        if !on {
+            crate::flip_tiles::leave(&path, cx);
+        } else if window.is_window_active() && self.renaming.is_none() {
+            crate::flip_tiles::enter(path, f32::from(window.mouse_position().x), cx.entity_id(), cx);
         }
     }
 
@@ -11942,6 +11970,7 @@ impl FolderView {
                     })
                     // (the tiles move under a still pointer: the hovered tile is found again by the next move, `grid_hover`)
                     .on_scroll(cx.listener(|this, _: &ScrollEvent, _, cx| {
+                        crate::flip_tiles::stop(cx);
                         if this.grid_hover.take().is_some() {
                             cx.notify();
                         }

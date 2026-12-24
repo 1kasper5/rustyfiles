@@ -501,6 +501,7 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("list_thumbnails", Some(FilesView), Child),
     p("video_badge", Some(FilesView), Child),
     p("video_badge_corner", Some(FilesView), Child),
+    p("tile_flip", Some(FilesView), Child),
     p("thumb_app_badge", Some(FilesView), Child),
     p("windows_placeholder_icons", Some(FilesView), Child),
     p("windows_preview_icons", Some(FilesView), Child),
@@ -1265,6 +1266,7 @@ pub(crate) const LABELS: &[(&str, &str, Shown)] = &[
     ("tile_size_line", "Izgarada adın altında boyut", Shown::Switch),
     ("video_badge", "Videolarda oynat işareti", Shown::Name),
     ("video_badge_corner", "Videolarda oynat işareti", Shown::Name),
+    ("tile_flip", "Videoların üzerinde kaydırarak gezin", Shown::Switch),
     ("windows_placeholder_icons", "Yüklenirken Windows simgeleri", Shown::Name),
     ("windows_preview_icons", "…önizleme panelinde", Shown::Name),
     // (one choice over both since M20, design 1.9.3)

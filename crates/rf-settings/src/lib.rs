@@ -1669,6 +1669,8 @@ pub struct Settings {
     /// The icon of the app that opens a file, small in the corner of its thumbnail in the grid (discussion 1282: a PSD's thumbnail
     /// looks like a JPEG's). Off by default.
     pub thumb_app_badge: bool,
+    /// In the grid, sliding the pointer over a video's tile goes through its pictures. Off by default.
+    pub tile_flip: bool,
     pub backdrop: BackdropPref,
     /// "ClearType text" with the Solid material: its windows are opaque, and so are solid menus' windows, so that GPUI draws their
     /// text with ClearType (it does only in an opaque window). Off: Mica under the palette's opaque colour, as Solid always had.
@@ -2805,6 +2807,7 @@ impl Default for Settings {
             video_badge: true,
             video_badge_corner: false,
             thumb_app_badge: false,
+            tile_flip: false,
             props_size: None,
             app_icon: None,
             backdrop: BackdropPref::Mica,
