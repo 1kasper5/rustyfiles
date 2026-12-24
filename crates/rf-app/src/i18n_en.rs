@@ -4033,6 +4033,22 @@ pub const EN: &[(&str, &str)] = &[
     ("Bu sürümde yeni", "New in this version"),
     ("rustyfiles'ın değiştiricisi", "rustyfiles' switcher"),
     ("Windows'un değiştiricisi", "Windows' switcher"),
+    // choice and preset cards, merged choices (settings redesign, M27)
+    ("Görev çubuğu düzeni", "Taskbar layout"),
+    ("Alttaki Dock'ta Başlat, arama ve uygulamaların yeri. Dock sağ kenardayken etkisi yoktur.", "Where Start, search and the apps stand on the Dock at the bottom. No effect with the Dock on the right edge."),
+    ("Başlat solda, uygulamalar ortada", "Start at the left, apps in the middle"),
+    ("Başlat ve arama ortada (Windows 11 gibi)", "Start and search in the middle (like Windows 11)"),
+    ("Her şey solda (Windows 10 gibi)", "Everything at the left (like Windows 10)"),
+    ("Simge üzerinde kaydırmak şunu değiştirsin", "Scrolling over an icon changes"),
+    ("Dock'taki bir uygulamanın simgesi üzerinde fare tekerleğini çevirmek; düzey simgenin üzerinde kısa süre gösterilir. Henüz ses çalmamış bir uygulamanın kendi sesi yoktur.", "Turning the mouse wheel over an app's icon on the Dock; the level shows over the icon for a moment. An app that has played nothing has no volume of its own."),
+    ("Hiçbir şey", "Nothing"),
+    ("Uygulamanın sesi", "The app's volume"),
+    ("Sistemin sesi", "The overall volume"),
+    ("Ayar dosyasında iki anahtar da açık: “{x}” geçerli. Bir seçim yapınca düzelir.", "Both switches are on in the settings file: “{x}” applies. Picking a choice sets it right."),
+    ("Boşluk şunu açsın", "Space opens"),
+    ("Boşluk seçili dosyayı DirectLook'ta önizler. QuickLook ya da Seer kuruluysa onlar da seçilebilir.", "Space previews the selected file in DirectLook. QuickLook or Seer can be picked when installed."),
+    ("Bununla şu da değişti: {list}", "This also changed: {list}"),
+    ("Bununla {n} ayar değişti: {list}", "This changed {n} settings: {list}"),
 ];
 
 

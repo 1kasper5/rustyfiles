@@ -540,25 +540,17 @@ pub(crate) fn entries() -> Vec<Entry> {
             Control::Switch(|s| s.dock_lock_icons, |s, v| s.dock_lock_icons = v),
         ),
         // ---- BAŞLAT VE ARAMA
+        // (one choice for the two switches that fought, design 4.7, M27: "Apps on the left" won over "Start and search in the middle"
+        // and nothing said so, I2004, I2647, D2697, FAQ #11; stored as before, `taskbar_layout_of`)
         e(
             "dock-apps-left",
             "dock_apps_left",
             Start,
             dock,
             L::PanelLeft,
-            t!("Uygulamalar solda"),
-            Some(t!("Alttaki Dock'ta uygulamalar ekranın ortası yerine Başlat ve aramanın hemen yanında durur, Windows 10'daki gibi. Dock sağ kenardayken etkisi yoktur.")),
-            Control::Switch(|s| s.dock_apps_left, |s, v| s.dock_apps_left = v),
-        ),
-        e(
-            "dock-left-centre",
-            "dock_left_centre",
-            Start,
-            dock,
-            L::PanelLeft,
-            t!("Başlat ve arama ortada"),
-            Some(t!("Alttaki Dock'ta Başlat ve arama ekranın solu yerine uygulamaların hemen önünde durur ve ikisi birlikte ortalanır, Windows 11'deki gibi. Dock sağ kenardayken ya da uygulamalar soldayken etkisi yoktur.")),
-            Control::Switch(|s| s.dock_left_centre, |s, v| s.dock_left_centre = v),
+            t!("Görev çubuğu düzeni"),
+            Some(t!("Alttaki Dock'ta Başlat, arama ve uygulamaların yeri. Dock sağ kenardayken etkisi yoktur.")),
+            Control::Pick(taskbar_layout_of, set_taskbar_layout, taskbar_layout_choices),
         ),
         e(
             "dock-left-centre-space",
@@ -723,25 +715,16 @@ pub(crate) fn entries() -> Vec<Entry> {
             Some(t!("Dock'taki bir uygulamanın simgesine sağ tıklayınca rustyfiles'ın kendi menüsü açılır: uygulamanın adı, Dock'a sabitle / Dock'tan kaldır ve pencereleri kapat. Dock'un sabitleme listesi kendisinindir; Windows'un görev çubuğu sabitlerine yazılmaz.")),
             Control::Switch(|s| s.dock_app_menu, |s, v| s.dock_app_menu = v),
         ),
+        // (one choice for two switches where the second silently won, design 4.7, M27; stored as before, `scroll_volume_of`)
         e(
             "dock-scroll-volume",
             "dock_scroll_volume",
             Apps,
             dock,
             L::Volume1,
-            t!("Simge üzerinde kaydırarak uygulamanın sesini ayarla"),
-            Some(t!("Çalışan bir uygulamanın Dock simgesi üzerinde fare tekerleğini çevirmek yalnızca o uygulamanın sesini açar ya da kısar; düzey simgenin üzerinde kısa süre gösterilir. Henüz ses çalmamış bir uygulamada değişen bir şey olmaz.")),
-            Control::Switch(|s| s.dock_scroll_volume, |s, v| s.dock_scroll_volume = v),
-        ),
-        e(
-            "dock-scroll-volume-overall",
-            "dock_scroll_volume_overall",
-            Apps,
-            dock,
-            L::Volume2,
-            t!("Simge üzerinde kaydırarak sistemin sesini ayarla"),
-            Some(t!("Açıkken bir uygulamanın Dock simgesi üzerinde fare tekerleğini çevirmek o uygulamanın sesi yerine sistemin sesini açar ya da kısar; düzey simgenin üzerinde kısa süre gösterilir. Kapalıyken uygulamanın kendi sesi değişir.")),
-            Control::Switch(|s| s.dock_scroll_volume_overall, |s, v| s.dock_scroll_volume_overall = v),
+            t!("Simge üzerinde kaydırmak şunu değiştirsin"),
+            Some(t!("Dock'taki bir uygulamanın simgesi üzerinde fare tekerleğini çevirmek; düzey simgenin üzerinde kısa süre gösterilir. Henüz ses çalmamış bir uygulamanın kendi sesi yoktur.")),
+            Control::Pick(scroll_volume_of, set_scroll_volume, scroll_volume_choices),
         ),
         e(
             "dock-attention-bounce",
@@ -1281,9 +1264,20 @@ fn row(p: &Palette, s: &Settings, e: &Entry, slider: Option<AnyElement>, shell_h
                 Some(format!("{name} ({p})"))
             }
         }
-        _ => e.desc.map(str::to_string),
+        _ => both_on_line(e, s).or_else(|| e.desc.map(str::to_string)),
     };
     let is_slider = matches!(e.control, Control::Size(..) | Control::Opacity(..));
+    // (choices drawn as cards under the row's words instead of a list at its right, design 4.7)
+    if let (Some(preview), Control::Pick(get, set, choices)) = (card_preview(e), e.control) {
+        let body = v_flex()
+            .w_full()
+            .child(card_body(p, e.icon, e.title.into(), desc.map(Into::into), None))
+            .child(crate::settings_cards::pick_cards(e.id, p, get(s), choices(), preview, state != RowState::Inert, row_fields(e), set));
+        let body = dimmed(body, state);
+        let menu = row_menu(e, shell_holds_dock && e.field == "dock_enabled");
+        let changed = changes.any(&menu.fields);
+        return card_for(p, menu, changed, body).into_any_element();
+    }
     let control = match slider {
         Some(slider) if is_slider && state != RowState::Inert => slider,
         // (the slider without its widget, as in a test, shows the value)
@@ -1356,8 +1350,9 @@ fn row_menu(e: &Entry, held: bool) -> RowMenu {
     let entry = *e;
     RowMenu {
         id: e.id,
-        // (the style is read from two fields, `style_of`: "one bar while maximized" is the backdrop's field alone, design F4)
-        fields: if e.field == "dock_backdrop_always" { vec![e.field, "dock_maximized_backdrop"] } else { vec![e.field] },
+        // (the style is read from two fields, `style_of`: "one bar while maximized" is the backdrop's field alone, design F4; the
+        // merged choices read two each)
+        fields: row_fields(e),
         path,
         default: value_words(e, &Settings::default()),
         reset: (!held).then(|| std::rc::Rc::new(move |s: &mut Settings| reset_entry(&entry, s)) as std::rc::Rc<dyn Fn(&mut Settings)>),
@@ -1528,6 +1523,89 @@ fn needs_for_one_bar(s: &mut Settings) {
 /// The Dock's three styles, as [`style_of`] numbers them.
 fn style_choices() -> Vec<(u8, String)> {
     vec![(0, t!("Üç ada").into()), (1, t!("Pencere büyükken tek çubuk").into()), (2, t!("Her zaman tek çubuk").into())]
+}
+
+/// The rows that read and write more than their entry's own field (design 4.7: the Dock style, "one row, two controls"; and the
+/// merged choices over the switches that fought): the entry's field, then the others.
+const MERGED: &[(&str, &[&str])] = &[
+    ("dock_backdrop_always", &["dock_maximized_backdrop"]),
+    ("dock_apps_left", &["dock_left_centre"]),
+    ("dock_scroll_volume", &["dock_scroll_volume_overall"]),
+];
+
+/// The fields of an entry's row: what its Modified bar, its reset and the page reset's line look at.
+pub(crate) fn row_fields(e: &Entry) -> Vec<&'static str> {
+    let mut out = vec![e.field];
+    if let Some((_, more)) = MERGED.iter().find(|(f, _)| *f == e.field) {
+        out.extend(more.iter().copied());
+    }
+    out
+}
+
+/// The taskbar layout from its two switches, as the Dock reads them (`dock/control.rs`: the apps at the left win): 0 Start at the
+/// left and the apps in the middle, 1 Start and search in the middle (Windows 11), 2 everything at the left (Windows 10).
+pub(crate) fn taskbar_layout_of(s: &Settings) -> u8 {
+    if s.dock_apps_left {
+        2
+    } else if s.dock_left_centre {
+        1
+    } else {
+        0
+    }
+}
+
+pub(crate) fn set_taskbar_layout(s: &mut Settings, v: u8) {
+    s.dock_apps_left = v == 2;
+    s.dock_left_centre = v == 1;
+}
+
+fn taskbar_layout_choices() -> Vec<(u8, String)> {
+    vec![
+        (0, t!("Başlat solda, uygulamalar ortada").into()),
+        (1, t!("Başlat ve arama ortada (Windows 11 gibi)").into()),
+        (2, t!("Her şey solda (Windows 10 gibi)").into()),
+    ]
+}
+
+/// What the wheel over an app's icon turns, from its two switches as the Dock reads them (`dock/middle.rs`: the overall volume
+/// wins): 0 nothing, 1 the app's own volume, 2 the overall volume.
+pub(crate) fn scroll_volume_of(s: &Settings) -> u8 {
+    if s.dock_scroll_volume_overall {
+        2
+    } else if s.dock_scroll_volume {
+        1
+    } else {
+        0
+    }
+}
+
+pub(crate) fn set_scroll_volume(s: &mut Settings, v: u8) {
+    s.dock_scroll_volume = v == 1;
+    s.dock_scroll_volume_overall = v == 2;
+}
+
+fn scroll_volume_choices() -> Vec<(u8, String)> {
+    vec![(0, t!("Hiçbir şey").into()), (1, t!("Uygulamanın sesi").into()), (2, t!("Sistemin sesi").into())]
+}
+
+/// A file with both switches of a merged choice on matches no choice: the row shows the one that wins and says so (design 4.7).
+fn both_on_line(e: &Entry, s: &Settings) -> Option<String> {
+    let (both, wins) = match e.field {
+        "dock_apps_left" => (s.dock_apps_left && s.dock_left_centre, t!("Her şey solda (Windows 10 gibi)")),
+        "dock_scroll_volume" => (s.dock_scroll_volume && s.dock_scroll_volume_overall, t!("Sistemin sesi")),
+        _ => (false, ""),
+    };
+    both.then(|| t!("Ayar dosyasında iki anahtar da açık: “{x}” geçerli. Bir seçim yapınca düzelir.").replace("{x}", wins))
+}
+
+/// The rows whose choices are cards with a preview (design 4.7): the Dock style, its position, the taskbar layout.
+fn card_preview(e: &Entry) -> Option<fn(&Palette, u8) -> AnyElement> {
+    match e.field {
+        "dock_backdrop_always" => Some(crate::settings_cards::dock_style_preview),
+        "dock_position" => Some(crate::settings_cards::position_preview),
+        "dock_apps_left" => Some(crate::settings_cards::taskbar_preview),
+        _ => None,
+    }
 }
 
 /// The wait before an auto-hidden dock comes up, in tens of milliseconds (`Settings::dock_reveal_delay`).
@@ -1850,7 +1928,8 @@ mod tests {
     /// Look and feel › Glass and transparency, from this same table).
     #[test]
     fn every_dock_setting_has_one_entry_whatever_page_hosts_it() {
-        let on_page: HashSet<String> = entries().iter().map(|e| e.field.to_string()).collect();
+        // (a merged choice's second switch is its row's, design 4.7: `row_fields`)
+        let on_page: HashSet<String> = entries().iter().flat_map(|e| super::row_fields(e)).map(str::to_string).collect();
         let in_struct = struct_fields();
         assert!(in_struct.len() >= 12, "the source scan found too little: {in_struct:?}");
         let missing: Vec<_> = in_struct.difference(&on_page).collect();
@@ -1960,8 +2039,8 @@ mod tests {
         assert_eq!(ids(Section::Dock), ["dock_enabled", "dock_size", "dock_side_tall", "dock_position", "dock_edge_gap", "dock_all_monitors", "dock_apps_where", "dock_pins_main_only", "dock_start_main_only", "dock_autohide", "dock_autohide_windows", "dock_autohide_delay", "dock_autohide_slide", "dock_reveal_delay", "dock_reserve", "dock_fullscreen_ignored_apps", "shell_taskbar_fully_hidden", "dock_minimize_flight", "dock_gap_menu"]);
         assert_eq!(ids(Section::Look), ["dock_backdrop_always", "dock_maximized_backdrop", "dock_bar_app_theme", "dock_window_titles", "dock_window_title_size", "dock_backdrop_hide_maximized", "dock_magnify", "dock_thin_when_maximized", "dock_keep_thin_on_hover", "dock_compact_when_thin", "dock_middle_low", "dock_corner_radius", "dock_labels", "dock_text_color", "dock_lively", "dock_start_grow", "dock_lock_icons"]);
         assert_eq!(ids(Section::Glass), ["dock_opaque", "dock_opacity", "dock_adaptive_tone", "dock_icon_shadow", "dock_performance"]);
-        assert_eq!(ids(Section::Start), ["dock_apps_left", "dock_left_centre", "dock_left_centre_space", "dock_own_start", "dock_start_icon", "dock_start_app_overview", "dock_start_recommended", "dock_start_size", "dock_power_skip_confirmation", "dock_win_search", "dock_search", "dock_search_hypersearch", "dock_weather_city"]);
-        assert_eq!(ids(Section::Apps), ["dock_hyperisland", "dock_hyperisland_lock_keys", "dock_hover_previews", "dock_preview_size", "dock_preview_middle_close", "dock_app_menu", "dock_scroll_volume", "dock_scroll_volume_overall", "dock_attention_bounce", "dock_app_badges", "dock_pins_left", "dock_running_divider", "dock_recent_apps", "dock_hide_recycle_bin", "dock_hide_downloads", "dock_show_task_manager", "dock_ignored_apps"]);
+        assert_eq!(ids(Section::Start), ["dock_apps_left", "dock_left_centre_space", "dock_own_start", "dock_start_icon", "dock_start_app_overview", "dock_start_recommended", "dock_start_size", "dock_power_skip_confirmation", "dock_win_search", "dock_search", "dock_search_hypersearch", "dock_weather_city"]);
+        assert_eq!(ids(Section::Apps), ["dock_hyperisland", "dock_hyperisland_lock_keys", "dock_hover_previews", "dock_preview_size", "dock_preview_middle_close", "dock_app_menu", "dock_scroll_volume", "dock_attention_bounce", "dock_app_badges", "dock_pins_left", "dock_running_divider", "dock_recent_apps", "dock_hide_recycle_bin", "dock_hide_downloads", "dock_show_task_manager", "dock_ignored_apps"]);
         assert_eq!(ids(Section::AltTab), ["dock_switcher_hover_selects", "dock_switcher_glass", "dock_switcher_leave_grave"]);
         assert_eq!(ids(Section::HyperTask), ["dock_hypertask"]);
         assert_eq!(ids(Section::Tray), ["dock_tray_all_icons", "dock_tray_compact", "dock_tray_two_rows", "dock_show_desktop", "dock_own_control_centre", "dock_monitor_brightness", "dock_volume_preview_sound", "dock_volume_mixer", "dock_volume_right_click_menu", "dock_own_calendar", "dock_calendar_url", "dock_clock_seconds", "dock_clock_hide_date", "dock_own_notifications", "dock_battery_level", "dock_battery_block", "dock_language_hint"]);
@@ -2086,9 +2165,40 @@ mod tests {
                 assert!(!changed.is_empty() && changed.iter().all(|k| its_own.contains(&k.as_str())), "the style changed {changed:?}");
                 continue;
             }
-            assert_eq!(changed.len(), 1, "{} changed {changed:?}", e.field);
-            assert_eq!(changed[0], e.field, "the control of {} changed {}", e.field, changed[0]);
+            // (a merged choice writes its two switches, `MERGED`)
+            let own = super::row_fields(&e);
+            assert!(!changed.is_empty() && changed.iter().all(|k| own.contains(&k.as_str())), "the control of {} changed {changed:?}", e.field);
         }
+    }
+
+    /// Guard 13 of the design (5.2): each merged choice writes the switches as the Dock reads them, reading them back gives the
+    /// choice, and the old both-on state reads as the one the Dock lets win, with a line on its row.
+    #[test]
+    fn the_merged_choices_read_and_write_their_switches_as_the_dock_does() {
+        use super::{both_on_line, scroll_volume_of, set_scroll_volume, set_taskbar_layout, taskbar_layout_of};
+        for v in 0..3u8 {
+            let mut s = Settings::default();
+            set_taskbar_layout(&mut s, v);
+            assert_eq!(taskbar_layout_of(&s), v);
+            assert!(!(s.dock_apps_left && s.dock_left_centre), "a choice never writes the both-on state");
+            let mut s = Settings { dock_scroll_volume_overall: true, ..Default::default() };
+            set_scroll_volume(&mut s, v);
+            assert_eq!(scroll_volume_of(&s), v);
+        }
+        let mut s = Settings::default();
+        set_taskbar_layout(&mut s, 2);
+        assert!(s.dock_apps_left && !s.dock_left_centre, "Windows 10: the apps at the left");
+        set_taskbar_layout(&mut s, 1);
+        assert!(!s.dock_apps_left && s.dock_left_centre, "Windows 11: Start and search in the middle");
+        let both = Settings { dock_apps_left: true, dock_left_centre: true, ..Default::default() };
+        assert_eq!(taskbar_layout_of(&both), 2, "the apps at the left win, as dock/control.rs hands them over");
+        let loud = Settings { dock_scroll_volume: true, dock_scroll_volume_overall: true, ..Default::default() };
+        assert_eq!(scroll_volume_of(&loud), 2, "the overall volume wins (dock/middle.rs, wheel_target)");
+        assert_eq!((taskbar_layout_of(&Settings::default()), scroll_volume_of(&Settings::default())), (0, 1), "the defaults read as before");
+        let row = |f: &str| entries().into_iter().find(|e| e.field == f).unwrap();
+        assert!(both_on_line(&row("dock_apps_left"), &both).is_some());
+        assert!(both_on_line(&row("dock_scroll_volume"), &loud).is_some());
+        assert!(both_on_line(&row("dock_apps_left"), &Settings::default()).is_none());
     }
 
     /// The fields the Dock's style may write besides its own (see `style_of`, `needs_for_one_bar`).
@@ -2123,7 +2233,7 @@ mod tests {
             let (before, after) = (before.as_object().unwrap(), after.as_object().unwrap());
             let keys: HashSet<&String> = before.keys().chain(after.keys()).collect();
             for k in keys.into_iter().filter(|k| before.get(*k) != after.get(*k)) {
-                assert!(k == e.field || style && STYLE_WRITES.contains(&k.as_str()), "the reset of {} also changed {k}", e.field);
+                assert!(super::row_fields(e).contains(&k.as_str()) || style && STYLE_WRITES.contains(&k.as_str()), "the reset of {} also changed {k}", e.field);
             }
         }
     }

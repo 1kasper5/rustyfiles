@@ -391,7 +391,7 @@ pub(crate) const WORDS: &[(&str, &str)] = &[
     ("Ctrl+Shift+Esc HyperTask'i açsın", "task manager taskmgr ctrl shift esc shortcut keyboard görev yöneticisi kısayol tuş"),
     ("Klasör boyutlarını hesapla", "folder size sizes size column klasör boyutu boyut sütunu"),
     ("Küçük resimleri göster", "thumbnails previews pictures images önizleme resim görsel"),
-    ("Boşluk QuickLook'u açsın", "space spacebar preview quick look boşluk tuşu önizleme"),
+    ("Boşluk şunu açsın", "space spacebar preview quick look quicklook seer boşluk tuşu önizleme"),
     ("Tüm komutları göster", "right-click context menu missing commands shift create shortcut sağ tık eksik komut kısayol oluştur old context menu show more options long menu git bash here eski sağ tık"),
     ("Animasyonlar", "animation motion effects reduce animasyon hareket efekt disable animations reduce motion performance mode low-end turn off effects animasyonları kapat"),
     ("Hızlı dosya işlemleri", "copy move speed slow stuck engine kopyala taşı hız yavaş takılıyor motor"),
@@ -421,8 +421,7 @@ pub(crate) const WORDS: &[(&str, &str)] = &[
     ("rustyfiles nasıl çalışsın", "default file manager default explorer replace explorer instead of explorer hijack win+e win+r open folders use explorer again disable file explorer give explorer back explorer.exe varsayılan dosya yöneticisi dosya gezgini explorer yerine gezgini geri getir"),
     ("Dock için ekranda yer ayır", "windows under the dock reserve room space maximized one bar"),
     ("Dock tarzı", "one bar merged fused unify islands single bar solid taskbar like windows taskbar everything together tek çubuk birleşik"),
-    ("Başlat ve arama ortada", "center centre centered middle windows 11 style like win11 start in the middle search in the middle align ortala ortada windows 11 gibi"),
-    ("Uygulamalar solda", "apps left like windows 10 align"),
+    ("Görev çubuğu düzeni", "center centre centered middle windows 11 style like win11 start in the middle search in the middle align ortala ortada windows 11 gibi apps left like windows 10 taskbar layout"),
     ("rustyfiles Başlat menüsünü kullan", "start11 open-shell startallback other start menu windows start menu windows key win key lmeta two start menus başlat menüsü windows tuşu iki başlat"),
     ("Tüm tepsi simgeleri adada (^ paneli olmadan)", "tray system tray notification area hidden icons overflow ^ chevron pin tray icon eartrumpet show all tray icons tepsi bildirim alanı gizli simgeler"),
     ("Tepsi iki satırda", "tray system tray notification area tepsi"),
@@ -478,15 +477,16 @@ const OLD_NAMES: &[(&str, &[&str])] = &[
     ("Pencere büyütülünce Dock küçülsün", &["Make the dock thin when a window is maximized", "Pencere büyütüldüğünde dock'u incelt"]),
     ("Dock için ekranda yer ayır", &["Keep windows from going under the dock", "Pencereler dock'un altına girmesin"]),
     ("Windows görev çubuğu hiç kayarak çıkmasın", &["Keep the Windows taskbar fully hidden", "Windows görev çubuğu tamamen gizli kalsın"]),
-    ("Uygulamalar solda", &["Apps on the left"]),
-    ("Başlat ve arama ortada", &["Start and search in the middle"]),
+    // (the two switches that fought are one choice since M27, design 4.7)
+    ("Görev çubuğu düzeni", &["Apps on the left", "Start and search in the middle", "Uygulamalar solda", "Başlat ve arama ortada"]),
+    ("Simge üzerinde kaydırmak şunu değiştirsin", &["Scroll over an icon to change the app's volume", "Scroll over an icon to change the overall volume", "Simge üzerinde kaydırarak uygulamanın sesini ayarla", "Simge üzerinde kaydırarak sistemin sesini ayarla"]),
     ("Dock'un yeri", &["Dock on the right edge", "Dock sağ kenarda"]),
     ("Tepsi simgeleri sık dursun", &["Compact tray", "Sıkışık tepsi"]),
     ("Başka programlardan açılan klasörler şurada açılsın", &["Folders opened from elsewhere", "Başka yerden açılan klasörler"]),
     ("Windows'un adlarda izin vermediği karakterleri düzelt", &["Correct characters names cannot have", "Adlardaki geçersiz karakterleri düzelt"]),
     ("Çizim", &["Rendering mode", "Çizim yöntemi"]),
     ("DirectLook: Boşlukla önizleme", &["Use DirectLook", "DirectLook'u kullan"]),
-    ("Boşluk QuickLook'u açsın", &["Space opens QuickLook"]),
+    ("Boşluk şunu açsın", &["Space opens QuickLook", "Space opens Seer", "Boşluk QuickLook'u açsın", "Boşluk Seer'i açsın"]),
     ("Dar kenar çubuğu (yalnızca simgeler)", &["Sidebar icon rail", "Kenar çubuğu simge şeridi"]),
     ("Resmin belirginliği", &["Visibility", "Görünürlük"]),
     // (design 2.3, M24: the names the settings had before their labels said what they do)
@@ -598,8 +598,7 @@ const POPULAR: &[&str] = &[
     "Hareketli duvar kâğıtlarıyla çalış (Wallpaper Engine, Lively)",
     "Tüm komutları göster",
     "Tüm tepsi simgeleri adada (^ paneli olmadan)",
-    "Başlat ve arama ortada",
-    "Uygulamalar solda",
+    "Görev çubuğu düzeni",
     "rustyfiles Başlat menüsünü kullan",
     "Başka programlardan açılan klasörler şurada açılsın",
     "DirectLook: Boşlukla önizleme",
@@ -958,7 +957,7 @@ mod tests {
         ("Tüm ayarları varsayılanlara döndür", Sub::GeneralBackup),
         ("Klasörler, Win+E ve Dosya Gezgini rustyfiles'ta açılsın", Sub::WindowsExplorer),
         ("Windows kabuğu olarak rustyfiles (deneysel)", Sub::WindowsExplorer),
-        ("Boşluk QuickLook'u açsın", Sub::LookWindow),
+        ("Boşluk şunu açsın", Sub::LookWindow),
         ("Güncelleme kanalı", Sub::Updates),
         ("Düzenini değiştirdiğiniz klasörler kendi düzenini korur", Sub::FilesLayout),
     ];
@@ -992,7 +991,8 @@ mod tests {
                 assert!(!parse(ph).words.is_empty(), "{ph:?} is only little words");
             }
         }
-        assert_eq!(POPULAR.len(), 30);
+        // (thirty FAQ rows; the two taskbar-layout switches are one choice since M27)
+        assert_eq!(POPULAR.len(), 29);
         assert_eq!(WORDS.iter().map(|w| w.0).collect::<HashSet<_>>().len(), WORDS.len(), "a title twice in the words");
     }
 
@@ -1050,7 +1050,7 @@ mod tests {
             ("screenshot black", "Pencere arka planı"),
             ("wallpaper engine", "Hareketli duvar kâğıtlarıyla çalış (Wallpaper Engine, Lively)"),
             ("dock bigger", "Dock boyutu"),
-            ("center start", "Başlat ve arama ortada"),
+            ("center start", "Görev çubuğu düzeni"),
             ("default file manager", "Klasörler, Win+E ve Dosya Gezgini rustyfiles'ta açılsın"),
             ("give explorer back", "rustyfiles nasıl çalışsın"),
             ("take beta versions too", "Güncelleme kanalı"),

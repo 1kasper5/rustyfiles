@@ -3744,57 +3744,41 @@ fn backdrop_card(p: &Palette, s: &Settings) -> AnyElement {
 /// "Glass" (design 1.2.2, M15): three set-ups of where HyperGlass is, side by side like the run mode's (`glass_preset`), "Custom"
 /// while the rows below make none. Under it, always, the one thing glass costs that people asked about (FAQ #2: OBS, Discord calls).
 fn glass_preset_card(p: &Palette, s: &Settings) -> AnyElement {
-    use crate::glass_preset::{self as gp, Preset};
-    let now = gp::of(s);
-    let pp = *p;
-    let tile = move |id: &'static str, icon: L, name: &'static str, line: &'static str, selected: bool| {
-        div()
-            .id(id)
-            .px_3()
-            .py_2p5()
-            .rounded(theme::RADIUS)
-            .border_1()
-            .border_color(if selected { pp.accent } else { pp.border })
-            .when(selected, |d| d.bg(pp.accent.opacity(0.14)))
-            .child(
-                v_flex()
-                    .gap_1()
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .items_start()
-                            .child(Icon::new(icon).size(px(15.)).align_first_line().text_color(if selected { pp.accent } else { pp.text }))
-                            .child(div().flex_1().min_w_0().text_sm().child(name)),
-                    )
-                    .child(div().text_xs().text_color(pp.text_secondary).child(line)),
-            )
-    };
-    let mut tiles: Vec<AnyElement> = Vec::new();
-    for preset in Preset::ALL {
-        let (id, icon, name, line) = match preset {
-            Preset::Everywhere => ("glass-everywhere", L::Sparkles, t!("Her yerde cam"), t!("Pencere, menüler, Dock, Alt+Tab ve Aç / Kaydet penceresi")),
-            Preset::DockOnly => ("glass-dock-only", L::PanelBottom, t!("Yalnızca Dock'ta cam"), t!("Pencere Mica kalır; Dock ve Alt+Tab cam")),
-            Preset::None => ("glass-none", L::Square, t!("Cam yok"), t!("Pencere ve Dock düz ya da Mica; kayıt ve ekran paylaşımı için")),
-        };
-        let selected = now == Some(preset);
-        tiles.push(
-            tile(id, icon, name, line, selected)
-                .when(!selected, |d| d.cursor_pointer().hover(move |st| st.bg(pp.accent.opacity(0.06))))
-                .on_click(move |_, _, cx| {
-                    if !selected {
-                        choose_glass(preset, cx);
-                    }
-                })
-                .into_any_element(),
-        );
-    }
+    use crate::glass_preset::Preset;
+    use crate::settings_cards::{Card, cards, glass_preview, note_line, note_pick};
+    let now = crate::glass_preset::of(s);
+    // (cards with a window and the Dock in each look, design 4.7, M27; what each sets is the card's tip)
+    let mut list: Vec<Card> = Preset::ALL
+        .into_iter()
+        .map(|preset| {
+            let line = match preset {
+                Preset::Everywhere => t!("Pencere, menüler, Dock, Alt+Tab ve Aç / Kaydet penceresi"),
+                Preset::DockOnly => t!("Pencere Mica kalır; Dock ve Alt+Tab cam"),
+                Preset::None => t!("Pencere ve Dock düz ya da Mica; kayıt ve ekran paylaşımı için"),
+            };
+            Card {
+                label: glass_preset_name(Some(preset)).into(),
+                tip: Some(line.into()),
+                preview: glass_preview(p, Some(preset)),
+                selected: now == Some(preset),
+                pick: Some(std::rc::Rc::new(move |window: &mut Window, cx: &mut App| {
+                    let before = cx.global::<Settings>().clone();
+                    choose_glass(preset, cx);
+                    // (a preset stores nothing of its own: every setting it changed is said under the cards, with an Undo)
+                    note_pick("glass-preset", before, &[], window, cx);
+                })),
+            }
+        })
+        .collect();
+    // "Custom" only while the rows below make none of them: it says where the window stands and is not something to pick
     if now.is_none() {
-        tiles.push(tile("glass-custom", L::SlidersHorizontal, t!("Özel"), t!("Aşağıdaki ayarlar bunlardan birine uymuyor"), true).into_any_element());
+        list.push(Card { label: t!("Özel").into(), tip: Some(t!("Aşağıdaki ayarlar bunlardan birine uymuyor").into()), preview: glass_preview(p, None), selected: true, pick: None });
     }
     let desc = t!("Camın nerede olacağını tek seçimle belirleyin; aşağıdaki ayarlar ince ayar için kalır.");
     shell(p)
         .child(card_body(p, L::Sparkles, t!("Cam").into(), Some(desc.into()), None))
-        .child(div().grid().grid_cols(if tiles.len() > 3 { 2 } else { 3 }).gap_2().px_4().pb_3().children(tiles))
+        .child(cards("glass-preset", p, list, true))
+        .children(note_line(p, "glass-preset"))
         .child(div().pl(px(56.)).pr_4().pb_3().text_xs().text_color(p.text_secondary).child(t!("HyperGlass ekran görüntülerine, kayıtlara ve ekran paylaşımına (OBS, Discord aramaları) girmez. Bunlar için “Cam yok”u seçin.")))
         .into_any_element()
 }
@@ -4357,19 +4341,20 @@ fn cursor_blur_card(p: &Palette, s: &Settings, cx: &mut App) -> AnyElement {
 
 fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     let mut v: Vec<(AppearanceGroup, AnyElement)> = vec![
-        (ag(AppearanceGroup::Theme), card(
-            p,
-            L::SunMoon,
-            t!("Tema"),
-            None,
-            dropdown(
+        // (four cards with a window in each look, design 4.7, M27: the list said the names only; Black is a released choice, F2)
+        (ag(AppearanceGroup::Theme), shell(p)
+            .child(card_body(p, L::SunMoon, t!("Tema").into(), None, None))
+            .child(crate::settings_cards::pick_cards(
                 "theme",
                 p,
                 s.theme,
                 vec![(ThemePref::System, t!("Sistem ayarını kullan").into()), (ThemePref::Light, crate::i18n::tx("Açık", "Light").into()), (ThemePref::Dark, t!("Koyu").into()), (ThemePref::Black, t!("Siyah (OLED)").into())],
+                crate::settings_cards::theme_preview,
+                true,
+                vec!["theme"],
                 |s, v| s.theme = v,
-            ),
-        )),
+            ))
+            .into_any_element()),
         (ag(AppearanceGroup::Theme), card(
             p,
             L::Image,
@@ -7320,6 +7305,71 @@ fn directlook_on(_: &mut Window, cx: &mut App) {
     crate::look::ipc::send(crate::look::ipc::Msg::Wake, true);
 }
 
+/// What Space opens in the file list, from the two switches as the file list reads them (`workspace.rs`: QuickLook is asked first,
+/// so it wins): DirectLook when neither is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SpaceOpens {
+    DirectLook,
+    QuickLook,
+    Seer,
+}
+
+impl SpaceOpens {
+    pub(crate) const ALL: [SpaceOpens; 3] = [SpaceOpens::DirectLook, SpaceOpens::QuickLook, SpaceOpens::Seer];
+
+    pub(crate) fn of(s: &Settings) -> Self {
+        if s.space_quicklook {
+            SpaceOpens::QuickLook
+        } else if s.space_seer {
+            SpaceOpens::Seer
+        } else {
+            SpaceOpens::DirectLook
+        }
+    }
+
+    /// Writes the choice as the file list expects it: at most one of the two on.
+    pub(crate) fn write(self, s: &mut Settings) {
+        s.space_quicklook = self == SpaceOpens::QuickLook;
+        s.space_seer = self == SpaceOpens::Seer;
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            SpaceOpens::DirectLook => "DirectLook",
+            SpaceOpens::QuickLook => "QuickLook",
+            SpaceOpens::Seer => "Seer",
+        }
+    }
+
+    fn icon(self) -> L {
+        match self {
+            SpaceOpens::DirectLook => L::Eye,
+            SpaceOpens::QuickLook => L::ScanEye,
+            SpaceOpens::Seer => L::Search,
+        }
+    }
+}
+
+#[cfg(test)]
+mod space_opens_tests {
+    use super::SpaceOpens;
+    use crate::settings::Settings;
+
+    /// Guard 13 of the design (5.2) for Space opens: each choice writes the two switches as the file list reads them, reading
+    /// them back gives the choice, and the old both-on state reads as QuickLook, which the file list asks first (`workspace.rs`).
+    #[test]
+    fn space_opens_reads_and_writes_its_two_switches() {
+        for o in SpaceOpens::ALL {
+            let mut s = Settings { space_quicklook: true, space_seer: true, ..Default::default() };
+            o.write(&mut s);
+            assert_eq!(SpaceOpens::of(&s), o);
+            assert!(!(s.space_quicklook && s.space_seer));
+        }
+        assert_eq!(SpaceOpens::of(&Settings::default()), SpaceOpens::DirectLook);
+        assert_eq!(SpaceOpens::of(&Settings { space_quicklook: true, space_seer: true, ..Default::default() }), SpaceOpens::QuickLook);
+    }
+}
+
 /// DirectLook (Hızlı Bakış, ayrı program) ayarları.
 fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     use crate::settings::{LookBackdrop, LookImageTheme};
@@ -7338,41 +7388,35 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             directlook_on(window, cx);
         }),
     )];
-    // QuickLook instead (asked on Discord): shown with DirectLook off too, as that is how it is meant to be used
-    let ql = s.space_quicklook;
-    v.push(card(
-        p,
-        L::ScanEye,
-        t!("Boşluk QuickLook'u açsın"),
-        Some(if !s.quicklook_path.is_empty() || crate::quicklook::installed() {
-            t!("Dosyalar QuickLook'a gönderilir ve açık önizleme seçimi izler. DirectLook'u yukarıdan kapatabilirsiniz.")
-        } else {
-            t!("QuickLook kurulu değil: Microsoft Store'dan ya da GitHub'dan (QL-Win/QuickLook) kurulabilir.")
-        }),
-        switch("space-ql", p, ql, move |_, cx| {
-            settings::update(cx, |s| {
-                s.space_quicklook = !ql;
-                if s.space_quicklook {
-                    s.space_seer = false;
-                }
-            })
-        }),
-    ));
-    let seer = s.space_seer;
-    v.push(card(
-        p,
-        L::ScanEye,
-        t!("Boşluk Seer'i açsın"),
-        Some(t!("Seer ayrı bir uygulamadır, 1218.io'dan ya da Microsoft Store'dan alınır. Açık bir önizleme seçimi izler.")),
-        switch("space-seer", p, seer, move |_, cx| {
-            settings::update(cx, |s| {
-                s.space_seer = !seer;
-                if s.space_seer {
-                    s.space_quicklook = false;
-                }
-            })
-        }),
-    ));
+    // QuickLook or Seer instead (asked on Discord): shown with DirectLook off too, as that is how it is meant to be used. One choice
+    // for the two switches that were one choice (design 4.7, M27; inventory-d §1); stored as before, `SpaceOpens`
+    let opens = SpaceOpens::of(s);
+    let space_desc = if s.space_quicklook && s.space_seer {
+        t!("Ayar dosyasında iki anahtar da açık: “{x}” geçerli. Bir seçim yapınca düzelir.").replace("{x}", "QuickLook")
+    } else {
+        (match opens {
+            SpaceOpens::QuickLook if s.quicklook_path.is_empty() && !crate::quicklook::installed() => t!("QuickLook kurulu değil: Microsoft Store'dan ya da GitHub'dan (QL-Win/QuickLook) kurulabilir."),
+            SpaceOpens::QuickLook => t!("Dosyalar QuickLook'a gönderilir ve açık önizleme seçimi izler. DirectLook'u yukarıdan kapatabilirsiniz."),
+            SpaceOpens::Seer => t!("Seer ayrı bir uygulamadır, 1218.io'dan ya da Microsoft Store'dan alınır. Açık bir önizleme seçimi izler."),
+            SpaceOpens::DirectLook => t!("Boşluk seçili dosyayı DirectLook'ta önizler. QuickLook ya da Seer kuruluysa onlar da seçilebilir."),
+        })
+        .to_string()
+    };
+    v.push(
+        shell(p)
+            .child(card_body(p, L::ScanEye, t!("Boşluk şunu açsın").into(), Some(space_desc.into()), None))
+            .child(crate::settings_cards::pick_cards(
+                "space-opens",
+                p,
+                opens,
+                SpaceOpens::ALL.iter().map(|o| (*o, o.name().to_string())).collect(),
+                |p, o| crate::settings_cards::icon_preview(p, o.icon()),
+                true,
+                vec!["space_quicklook", "space_seer"],
+                |s, v| v.write(s),
+            ))
+            .into_any_element(),
+    );
     v.push(card(
         p,
         L::ScanEye,
