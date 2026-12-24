@@ -131,8 +131,13 @@ mod tests {
         let end = src[start + 1..].find("\nfn ").map_or(src.len(), |e| start + 1 + e);
         let body = &src[start..end];
         let at = body.find(&format!("t!(\"{title}\")"))?;
-        let g = body[..at].rfind("ag(AppearanceGroup::")? + "ag(AppearanceGroup::".len();
-        Some(match body[g..].split(')').next()? {
+        group_before(&body[..at])
+    }
+
+    /// The sub-page of the group of `settings_view::appearance` named last in `before`.
+    fn group_before(before: &str) -> Option<Sub> {
+        let g = before.rfind("ag(AppearanceGroup::")? + "ag(AppearanceGroup::".len();
+        Some(match before[g..].split(')').next()? {
             "Theme" => Sub::AppearanceTheme,
             "Glass" => Sub::AppearanceGlass,
             "Text" => Sub::AppearanceText,
@@ -160,6 +165,84 @@ mod tests {
                 assert!(crate::i18n_en::EN.iter().any(|(k, _)| *k == title), "{title} has no English");
             }
         }
+    }
+
+    /// Every sub-page the scanned page functions draw `title` on, each place it is written (`sub_of_title` takes the first): the
+    /// same title can be a row on its page and a word elsewhere, such as an item of the context menu's list, or the line that
+    /// turns a setting on from the page that needs it (`needs_on`).
+    fn subs_of_title(title: &str) -> Vec<Sub> {
+        let src = include_str!("settings_view.rs");
+        let key = format!("t!(\"{title}\")");
+        let body_of = |func: &str| {
+            let start = src.find(&format!("\nfn {func}(")).unwrap_or_else(|| panic!("fn {func}"));
+            let end = src[start + 1..].find("\nfn ").map_or(src.len(), |e| start + 1 + e);
+            &src[start..end]
+        };
+        let names: Vec<(String, Sub)> = SUBS.iter().map(|i| (format!("{:?}", i.sub), i.sub)).collect();
+        let by_name = |n: &str| names.iter().find(|(s, _)| s == n).map(|x| x.1);
+        let mut out: Vec<Sub> = sub_in_addon_settings(title).into_iter().collect();
+        let body = body_of("appearance");
+        for (at, _) in body.match_indices(&key) {
+            if let Some(sub) = group_before(&body[..at]) {
+                out.push(sub);
+            }
+        }
+        for (func, home) in [
+            ("general", Sub::GeneralLanguage),
+            ("files", Sub::FilesView),
+            ("advanced", Sub::GeneralBackup),
+            ("look", Sub::LookWindow),
+            ("layout", Sub::FilesLayout),
+            ("quick_search_cards", Sub::HyperSearch),
+            ("actions", Sub::Shortcuts),
+            ("about", Sub::About),
+        ] {
+            let body = body_of(func);
+            for (at, _) in body.match_indices(&key) {
+                let before = &body[..at];
+                let mark = ["part_at(", "note_as("].iter().filter_map(|m| before.rfind(m)).max();
+                out.push(match mark {
+                    Some(m) => {
+                        let line = &before[m..];
+                        let s = line.find("Sub::").expect("a mark names a sub") + 5;
+                        by_name(&line[s..].chars().take_while(|c| c.is_alphanumeric()).collect::<String>()).expect("a known sub")
+                    }
+                    None => home,
+                });
+            }
+        }
+        out
+    }
+
+    /// The cross-check guard 2 lost in M25 (its reset lists are read from PLACEMENT now, so it compares PLACEMENT with itself): each
+    /// labelled setting is drawn, in the page functions' source, on the page its reset and its `#id` go to (`sub_of_field`). The old
+    /// page functions still draw every row, and a row drawn only on another page than its home's would be reset and found on a page
+    /// that does not show it: the Address bar rows were such a pair until M25 moved them by hand. (Its title may stand on other pages
+    /// too, as a word or a Turn on line: `subs_of_title`.)
+    #[test]
+    fn every_labelled_setting_is_drawn_on_its_home() {
+        let dock = crate::dock_page::entries();
+        let desktop = crate::desktop_page::entries();
+        let mut checked = 0;
+        let mut wrong = Vec::new();
+        for &(field, title, _) in crate::settings_spec::LABELS {
+            // (the Dock's and the desktop's rows are their tables', which `fields_on` and the Dock tests check)
+            if dock.iter().any(|e| e.field == field) || desktop.iter().any(|e| e.field == field) {
+                continue;
+            }
+            let Some(home) = crate::settings_reset::sub_of_field(field) else { continue };
+            let drawn = subs_of_title(title);
+            // (a title the scanned page functions do not draw: a page of its own module, which these marks do not reach)
+            if drawn.is_empty() {
+                continue;
+            }
+            checked += 1;
+            if !drawn.contains(&home) {
+                wrong.push(format!("{field} (\"{title}\"): drawn on {drawn:?}, its home is {home:?}"));
+            }
+        }
+        assert!(wrong.is_empty(), "settings drawn away from their home:\n{}", wrong.join("\n"));
+        assert!(checked > 150, "only {checked} labelled settings were found in the sources");
     }
 
     /// Guard 11 of the design (5.2) for Shortcuts everywhere, the mirror place of design 1.0 built so far (M20): the keys whose
