@@ -7619,7 +7619,8 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     };
     let dialogs_title = t!("Aç / Kaydet pencerelerinde rustyfiles");
     let dialogs_switch = switch("dlg", p, dialogs_on, move |window, cx| {
-        if !dialogs_on {
+        // (without the DLL the switch does nothing, so it does not open the card either)
+        if !dialogs_on && has_dll {
             open_once("dialogs", cx);
         }
         set_dialogs(!dialogs_on);
@@ -7630,6 +7631,9 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     // only while the window is HyperGlass or Acrylic, `workspace::picker_matte`)
     let glass_window = matches!(s.backdrop_in_use(), BackdropPref::Glass | BackdropPref::Acrylic);
     let folders: Vec<(String, String)> = s.dialog_folders.iter().map(|(a, d)| (a.clone(), d.clone())).collect();
+    // Without the DLL no "Turn on" can do anything (`set_dialogs` returns): the rows say why, with no button, instead of a line whose
+    // button does nothing (review of M14).
+    let no_dll = t!("rustyfiles_dialog.dll bulunamadı: rustyfiles'ı kurulum betiğiyle kurun.");
     out.push(need_expander(
         "dialogs",
         p,
@@ -7692,6 +7696,11 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                     }),
                 )));
             }
+            if !has_dll {
+                // (all free, so `need_expander` adds no line of its own: the one line is the reason)
+                let line = div().pl(px(56.)).pr_4().py_2().child(typography::CAPTION.apply(div()).whitespace_normal().text_color(pp.text_secondary).child(no_dll)).into_any_element();
+                kids = std::iter::once(Kid::free(line)).chain(kids.into_iter().map(|k| Kid::free(inert_row(k.row)))).collect();
+            }
             kids
         },
         cx,
@@ -7751,10 +7760,14 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             },
             cx,
         );
-        out.push(needs_on(p, "dlg-windows-needs", dialogs_on, dialogs_title, list, move |window, _| {
-            set_dialogs(true);
-            window.refresh();
-        }));
+        out.push(if has_dll {
+            needs_on(p, "dlg-windows-needs", dialogs_on, dialogs_title, list, move |window, _| {
+                set_dialogs(true);
+                window.refresh();
+            })
+        } else {
+            inert_with_line(p, 50., no_dll, list)
+        });
     }
     part_at(out.len(), Sub::ContextMenu);
     out.extend([
