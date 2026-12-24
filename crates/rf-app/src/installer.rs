@@ -843,9 +843,9 @@ fn first_start_question(dialogs: bool, window: &mut gpui::Window, cx: &mut gpui:
     use crate::prompt::{Button, Check, Kind};
     let tick = std::rc::Rc::new(std::cell::Cell::new(dialogs));
     let picked = tick.clone();
-    let yes = Button::new(crate::t!("Evet"), Kind::Primary, move |_, _, cx| {
+    let yes = Button::new(crate::t!("Evet"), Kind::Primary, move |_, window, cx| {
         log::warn!("first start: the user chose rustyfiles as the file manager (Open / Save dialogs: {})", picked.get());
-        crate::suggest::open_folders_in_rustyfiles(picked.get(), cx);
+        crate::suggest::open_folders_in_rustyfiles(picked.get(), window, cx);
         Ok(())
     });
     let later = Button::new(crate::t!("Şimdi değil"), Kind::Normal, |_, _, _| Ok(()));

@@ -126,6 +126,85 @@ pub(crate) fn ask(what: &str, undo: impl Fn(&mut App) + 'static, window: &mut Wi
         .detach();
 }
 
+/// A write of the default file manager's registry keys (`rf_win::default_fm`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Fm {
+    On,
+    /// On, and in the place of another program's folder handler ("Yine de rustyfiles kullansın").
+    TakeOver,
+    Off,
+}
+
+/// Queues a write of the default file manager on one worker thread, so the writes run in the order they were asked: an Undo (or the
+/// countdown's) pressed while the turning on is still being written waited on nothing before and could run first, leaving folders
+/// taken over with no question left (review of M30). The returned receiver hears once the write is done and `DEFAULT_FM` says so.
+pub(crate) fn default_fm(job: Fm) -> std::sync::mpsc::Receiver<()> {
+    use std::sync::mpsc::{Sender, channel};
+    use std::sync::{Mutex, OnceLock};
+    static QUEUE: OnceLock<Mutex<Sender<(Fm, Sender<()>)>>> = OnceLock::new();
+    let queue = QUEUE.get_or_init(|| {
+        let (tx, rx) = channel::<(Fm, Sender<()>)>();
+        std::thread::spawn(move || {
+            for (job, done) in rx {
+                write_default_fm(job);
+                let _ = done.send(());
+            }
+        });
+        Mutex::new(tx)
+    });
+    let (done, heard) = channel();
+    if let Ok(q) = queue.lock() {
+        let _ = q.send((job, done));
+    }
+    heard
+}
+
+fn write_default_fm(job: Fm) {
+    let classes = rf_win::default_fm::CLASSES;
+    let r = match job {
+        Fm::Off => rf_win::default_fm::disable(classes),
+        Fm::On | Fm::TakeOver => match std::env::current_exe() {
+            Ok(e) => {
+                let exe = rf_win::package::launch_path(&e).display().to_string();
+                // (the other program's values are kept and put back when the default file manager is turned off)
+                rf_win::default_fm::enable(&exe, classes).and_then(|_| if job == Fm::TakeOver { rf_win::default_fm::take_over_folders(&exe, classes) } else { Ok(()) })
+            }
+            Err(e) => Err(e.into()),
+        },
+    };
+    if let Err(e) = r {
+        log::warn!("default file manager, {job:?}: {e:#}");
+    }
+    crate::DEFAULT_FM.store(rf_win::default_fm::is_enabled(classes), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Draws the windows again once a queued write is done (the switches read `DEFAULT_FM`).
+pub(crate) fn refresh_after(done: std::sync::mpsc::Receiver<()>, cx: &mut App) {
+    cx.spawn(async move |cx| {
+        let _ = cx.background_executor().spawn(async move { done.recv() }).await;
+        let _ = cx.update(|cx| cx.refresh_windows());
+    })
+    .detach();
+}
+
+/// The question after the default file manager was turned on, whichever control did it (the switch, a run mode, Quick setup, the
+/// first start's question, "Yine de rustyfiles kullansın"): design 4.9 ties it to the setting, not to one control (review of M30).
+/// `was_on`: it was on before (the take-over button), so the undo puts that back: off, which also gives the other program's folder
+/// handler back, then on again. Deferred, so a question asked from another dialog's button opens after that dialog has gone
+/// (`prompt::close` closes the last one asked).
+pub(crate) fn ask_default_fm(was_on: bool, window: &mut Window, cx: &mut App) {
+    window.defer(cx, move |window, cx| {
+        let undo = move |cx: &mut App| {
+            let mut done = default_fm(Fm::Off);
+            if was_on {
+                done = default_fm(Fm::On);
+            }
+            refresh_after(done, cx);
+        };
+        ask(t!("Klasörler, Win+E ve Dosya Gezgini rustyfiles'ta açılsın"), undo, window, cx);
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Answer, Countdown, SECONDS};

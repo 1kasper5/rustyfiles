@@ -2743,16 +2743,13 @@ fn choose_run_mode(to: crate::run_mode::Mode, now: crate::run_mode::Facts, guard
     let apply = move |cx: &mut App| {
         settings::update(cx, |s| crate::run_mode::apply_settings(s, &plan));
         let (fm, start) = (plan.default_fm, plan.start_with_windows);
-        if let (true, Ok(exe)) = (fm.is_some() || start.is_some(), std::env::current_exe().map(|e| rf_win::package::launch_path(&e))) {
+        // (the default file manager on the one worker of its writes, so the keep-or-undo's Undo runs after it)
+        if let Some(on) = fm {
+            let done = crate::settings_risky::default_fm(if on { crate::settings_risky::Fm::On } else { crate::settings_risky::Fm::Off });
+            crate::settings_risky::refresh_after(done, cx);
+        }
+        if let (true, Ok(exe)) = (start.is_some(), std::env::current_exe().map(|e| rf_win::package::launch_path(&e))) {
             std::thread::spawn(move || {
-                if let Some(on) = fm {
-                    let classes = rf_win::default_fm::CLASSES;
-                    let r = if on { rf_win::default_fm::enable(&exe.display().to_string(), classes) } else { rf_win::default_fm::disable(classes) };
-                    if let Err(e) = r {
-                        log::warn!("run mode, default file manager: {e:#}");
-                    }
-                    crate::DEFAULT_FM.store(rf_win::default_fm::is_enabled(classes), std::sync::atomic::Ordering::Relaxed);
-                }
                 if let Some(on) = start
                     && let Err(e) = rf_win::dialogs::set_start_with_windows(&exe, on)
                 {
@@ -2769,6 +2766,13 @@ fn choose_run_mode(to: crate::run_mode::Mode, now: crate::run_mode::Facts, guard
             apply(cx);
         }
         _ => apply(cx),
+    }
+    // (a mode that turns the default file manager on asks to keep it, as its switch does, design 4.9; the undo takes back only that,
+    // the rest of the mode stays. Not when the mode makes rustyfiles the shell: that has its own question and sign-out offer, which
+    // design 4.9 keeps instead, and rf-shellguard brings Explorer back if the shell fails. Nor while this sign-in has rustyfiles as
+    // the shell, `dock_kept_for_now`: the notice below says so, and a second dialog would take its place)
+    if plan.default_fm == Some(true) && plan.shell != Some(true) && !plan.dock_kept_for_now {
+        crate::settings_risky::ask_default_fm(false, window, cx);
     }
     if plan.dock_kept_for_now {
         crate::prompt::notice(
@@ -8104,28 +8108,13 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             t!("Klasörler, Win+E ve Dosya Gezgini rustyfiles'ta açılsın"),
             Some(t!("Klasörler, Win+E ve Dosya Gezgini'nin kendisi rustyfiles'ta açılır, yalnızca bu Windows kullanıcısı için. Dosya Gezgini'ni geri almak için kapatın.")),
             switch("dfm", p, dfm_on, move |window, cx| {
-                let exe = std::env::current_exe().map(|e| rf_win::package::launch_path(&e).display().to_string()).unwrap_or_default();
-                std::thread::spawn(move || {
-                    let classes = rf_win::default_fm::CLASSES;
-                    let r = if dfm_on { rf_win::default_fm::disable(classes) } else { rf_win::default_fm::enable(&exe, classes) };
-                    if let Err(e) = r {
-                        log::warn!("default file manager: {e:#}");
-                    }
-                    crate::DEFAULT_FM.store(rf_win::default_fm::is_enabled(classes), std::sync::atomic::Ordering::Relaxed);
-                });
+                // (on the one worker of these writes, so an Undo runs after the turning on it undoes)
+                let done = crate::settings_risky::default_fm(if dfm_on { crate::settings_risky::Fm::Off } else { crate::settings_risky::Fm::On });
+                crate::settings_risky::refresh_after(done, cx);
                 // (turned on, folders and Win+E open here only: if rustyfiles then fails, nothing opens them, so the change is
                 // undone by itself unless kept, design 4.9, M30. Turning it off gives Explorer back and asks nothing)
                 if !dfm_on {
-                    let undo = |_: &mut App| {
-                        std::thread::spawn(|| {
-                            let classes = rf_win::default_fm::CLASSES;
-                            if let Err(e) = rf_win::default_fm::disable(classes) {
-                                log::warn!("default file manager, undo: {e:#}");
-                            }
-                            crate::DEFAULT_FM.store(rf_win::default_fm::is_enabled(classes), std::sync::atomic::Ordering::Relaxed);
-                        });
-                    };
-                    crate::settings_risky::ask(t!("Klasörler, Win+E ve Dosya Gezgini rustyfiles'ta açılsın"), undo, window, cx);
+                    crate::settings_risky::ask_default_fm(false, window, cx);
                 }
                 window.refresh();
             }),
@@ -8193,17 +8182,12 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             text.push(' ');
             text.push_str(t!("Bu program artık bulunamıyor, bu yüzden klasörler açılmıyor olabilir (\"Uygulama bulunamadı\")."));
         }
-        let take = button("dfm-take-over", p, t!("Yine de rustyfiles kullansın"), |window, _| {
-            let exe = std::env::current_exe().map(|e| rf_win::package::launch_path(&e).display().to_string()).unwrap_or_default();
-            std::thread::spawn(move || {
-                let classes = rf_win::default_fm::CLASSES;
-                // (its values are kept and put back when the default file manager is turned off)
-                let r = rf_win::default_fm::enable(&exe, classes).and_then(|_| rf_win::default_fm::take_over_folders(&exe, classes));
-                if let Err(e) = r {
-                    log::warn!("default file manager, taking over: {e:#}");
-                }
-                crate::DEFAULT_FM.store(rf_win::default_fm::is_enabled(classes), std::sync::atomic::Ordering::Relaxed);
-            });
+        let take = button("dfm-take-over", p, t!("Yine de rustyfiles kullansın"), |window, cx| {
+            // (folders open here only then, as with the switch: asked to keep, design 4.9; the undo gives the other program back)
+            let was_on = crate::DEFAULT_FM.load(std::sync::atomic::Ordering::Relaxed);
+            let done = crate::settings_risky::default_fm(crate::settings_risky::Fm::TakeOver);
+            crate::settings_risky::refresh_after(done, cx);
+            crate::settings_risky::ask_default_fm(was_on, window, cx);
             window.refresh();
         });
         out.push(card(p, L::TriangleAlert, t!("Klasörleri başka bir program açıyor"), Some(&text), take));
