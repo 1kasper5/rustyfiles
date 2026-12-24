@@ -1596,7 +1596,10 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
         u.query_now = query.clone();
     }
     let page_shown = shows_page(&query, ui(cx).result_for.as_deref());
-    let results = (!page_shown).then(|| {
+    // a query of one letter, or of little words and verbs only ("how do i", "turn off"), shows nothing (design 3.2, 3.7): no
+    // results, no "no setting matches", and no category dimmed from the first key pressed
+    let searchable = crate::settings_search::is_searchable(&query);
+    let results = (!page_shown && searchable).then(|| {
         let all = collect(p, &s, cx);
         let found = ranked(&all, &query);
         (all, found)
@@ -1721,7 +1724,13 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
         }
     } else {
         let (all, found) = results.unwrap_or_default();
-        let rows = if found.is_empty() { no_results(p, &all, &query) } else { result_rows(p, found, &query) };
+        let rows = if !searchable {
+            Vec::new()
+        } else if found.is_empty() {
+            no_results(p, &all, &query)
+        } else {
+            result_rows(p, found, &query)
+        };
         (t!("Arama sonuçları").to_string(), rows)
     };
     h_flex()

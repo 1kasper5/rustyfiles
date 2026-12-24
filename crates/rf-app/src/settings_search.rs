@@ -233,6 +233,13 @@ struct Query {
     offish: bool,
 }
 
+/// Whether a query is one the search answers (design 3.2, 3.7): two letters or more, and a word that is not a little word or a
+/// verb of wanting ("d", "how do i" and "turn off" are not). The window shows nothing for the others, neither results nor "no
+/// setting matches", and dims no category.
+pub(crate) fn is_searchable(query: &str) -> bool {
+    !parse(query).content.is_empty() && query.chars().filter(|c| c.is_alphanumeric() || *c == '^').count() >= 2
+}
+
 fn parse(q: &str) -> Query {
     let toks = tokens(q);
     let mut out = Query { raw: toks.join(" "), ..Default::default() };
@@ -716,10 +723,10 @@ impl Index {
     /// FAQ rank, then the shorter title; those found only through their page keep the pages' order. Nothing for a query of one
     /// letter, or of little words and verbs only ("how do i").
     pub(crate) fn search(&self, query: &str) -> Vec<Hit> {
-        let q = parse(query);
-        if q.content.is_empty() || query.chars().filter(|c| c.is_alphanumeric() || *c == '^').count() < 2 {
+        if !is_searchable(query) {
             return Vec::new();
         }
+        let q = parse(query);
         let mut hits = scored(&self.ix, &q);
         // "auto hide" for "autohide", "hyper mouse" for "HyperMouse": the words written together, when nothing better was found
         if q.content.len() >= 2 && hits.iter().all(|h| h.tier <= Tier::Anywhere) {
@@ -1005,7 +1012,9 @@ mod tests {
             in_lang(lang, |docs| {
                 for q in ["how do i", "d", "", "  ", "the", "turn off"] {
                     assert!(search(docs, q).is_empty(), "{q:?} in {lang:?}");
+                    assert!(!is_searchable(q), "{q:?}");
                 }
+                assert!(is_searchable("dock") && is_searchable("turn off dock"));
                 let index = Index::new(docs);
                 for d in docs {
                     let found = index.search(&d.title).first().map(|h| docs[h.index].title.as_str());
