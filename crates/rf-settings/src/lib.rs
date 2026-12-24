@@ -241,6 +241,19 @@ pub struct SidebarGroup {
     pub folded: bool,
 }
 
+/// A project (`Settings::projects`): a set of pinned folders and folder groups under a name of its own. The open project's folders are
+/// in `Settings::pinned` and `Settings::sidebar_groups` meanwhile, and its lists here are empty.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Project {
+    pub name: String,
+    /// 0xRRGGBB
+    pub color: u32,
+    pub pinned: Vec<std::path::PathBuf>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<SidebarGroup>,
+}
+
 /// The second pane of a tab in the saved session (issue 20: a window split in two came back with one pane, at the left pane's
 /// folder; only the left pane of each tab was written).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1270,6 +1283,18 @@ pub struct Settings {
     pub sidebar_groups: Vec<SidebarGroup>,
     /// The sidebar's folder groups and their New group button (Settings › Appearance › Sidebar sections; off by default).
     pub sidebar_groups_on: bool,
+    /// Projects: sets of pinned folders of which the sidebar shows one at a time (off by default).
+    pub projects_on: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub projects: Vec<Project>,
+    /// The open project's name; `None`: the folders pinned outside the projects.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_open: Option<String>,
+    /// While a project is open: `pinned` and `sidebar_groups` as they are outside the projects.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub projects_outside_pinned: Option<Vec<PathBuf>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub projects_outside_groups: Vec<SidebarGroup>,
     /// Sections of the Home page that are hidden: "quick", "drives", "devices", "tags",
     /// "network", "recent".
     pub home_hidden: Vec<String>,
@@ -2654,6 +2679,11 @@ impl Default for Settings {
             drive_places: Vec::new(),
             sidebar_groups: Vec::new(),
             sidebar_groups_on: false,
+            projects_on: false,
+            projects: Vec::new(),
+            project_open: None,
+            projects_outside_pinned: None,
+            projects_outside_groups: Vec::new(),
             drive_place_icons: Vec::new(),
             home_hidden: Vec::new(),
             home_split_drives: false,

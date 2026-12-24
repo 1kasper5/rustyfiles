@@ -74,6 +74,8 @@ pub(crate) const KEEP_PRIVATE: &[&str] = &[
     "recent_cleared_ms", "saved_sessions", "search_history", "session_active", "session_panes", 
     "session_tab_marks", "session_tabs", "sidebar_folded", "window", "window_display", 
     "recent_hidden", "recent_removed", "sidebar_groups",
+    // (the projects are the user's own as the groups are)
+    "projects", "project_open", "projects_outside_pinned", "projects_outside_groups",
     // (what Settings itself remembers, M26: the changes the Overview can undo would undo the reset itself, and the page it opens on
     // is no setting)
     "settings_recent", "settings_page",
@@ -155,6 +157,10 @@ pub fn fields_on(sub: Sub) -> Vec<&'static str> {
 /// even on the language page (the issue asks for it).
 pub fn reset_fields(settings: &mut Settings, sub: Sub) {
     let defaults = Settings::default();
+    // (the pinned folders of an open project are the project's: it is put away first, so the reset does not empty it)
+    if fields_on(sub).contains(&"pinned") {
+        crate::projects::open(settings, None);
+    }
     for field in fields_on(sub) {
         if field != "language" {
             copy_field(settings, &defaults, field);
@@ -169,6 +175,7 @@ pub fn reset_fields(settings: &mut Settings, sub: Sub) {
 /// The reset-all (issue 2143): every field that belongs to a page, plus the few that belong to none, back to its default —
 /// except the language (kept, as the issue asks) and the [`KEEP_ALWAYS`] / [`KEEP_PRIVATE`] fields above.
 pub fn reset_all_fields(settings: &mut Settings) {
+    crate::projects::open(settings, None);
     let mut target = Settings::default();
     target.language = settings.language;
     for field in KEEP_ALWAYS.iter().chain(KEEP_PRIVATE.iter()) {
@@ -275,6 +282,18 @@ mod tests {
 
     /// The reset-all puts every page's fields back, keeps the language (issue 2143) and the kept groups, and leaves no key
     /// for what it reset (the file is a fresh install's for those fields).
+    #[test]
+    fn a_reset_keeps_the_folders_of_an_open_project() {
+        let reset_page = |s: &mut Settings| reset_fields(s, sub_of_field("pinned").unwrap());
+        for reset in [&reset_page as &dyn Fn(&mut Settings), &reset_all_fields] {
+            let mut s = Settings { projects_on: true, ..Default::default() };
+            crate::projects::add(&mut s, "Farm", Some("C:/farm".into()));
+            reset(&mut s);
+            assert_eq!(s.projects[0].pinned, [std::path::PathBuf::from("C:/farm")]);
+            assert_eq!((s.project_open, s.pinned), (None, Settings::default().pinned));
+        }
+    }
+
     #[test]
     fn the_reset_all_keeps_the_language_the_bookkeeping_and_the_history() {
         let mut s = Settings::default();

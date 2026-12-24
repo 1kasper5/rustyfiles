@@ -110,6 +110,7 @@ mod logfile;
 mod layouts;
 pub mod look;
 mod image_cache;
+mod projects;
 #[cfg(windows)]
 pub mod video_thumb;
 #[cfg(windows)]
