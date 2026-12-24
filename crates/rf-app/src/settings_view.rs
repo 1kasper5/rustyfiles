@@ -667,10 +667,12 @@ const SOURCES: &[(Page, &[Sub])] = &[
     (Page::Actions, &[Sub::Shortcuts, Sub::ShortcutsGlobal]),
     (Page::Files, &[Sub::FilesView, Sub::FilesBehaviour, Sub::FilesDelete, Sub::FilesArchives, Sub::FilesCopy, Sub::FileSearch, Sub::GeneralLanguage, Sub::FilesSizes, Sub::AppearanceSidebar, Sub::Aliases]),
     (Page::Appearance, &[Sub::AppearanceTheme, Sub::AppearanceGlass, Sub::AppearanceText, Sub::AppearanceWindow, Sub::Tabs, Sub::AppearanceBars, Sub::AppearanceSidebar, Sub::FilesView, Sub::FilesPreview, Sub::AppearanceHome]),
-    (Page::Advanced, &[Sub::FilesArchives, Sub::GeneralBackup, Sub::WindowsStartup, Sub::FilesCopy, Sub::FilesDelete, Sub::Performance, Sub::WindowsExplorer, Sub::Admin, Sub::WindowsDialogs, Sub::ContextMenu, Sub::Diagnostics, Sub::Developer, Sub::Privacy]),
+    (Page::Advanced, &[Sub::FilesArchives, Sub::GeneralBackup, Sub::WindowsStartup, Sub::FilesCopy, Sub::FilesDelete, Sub::Performance, Sub::WindowsExplorer, Sub::Admin, Sub::WindowsDialogs, Sub::Diagnostics, Sub::Developer, Sub::Privacy]),
     (Page::Look, &[Sub::LookWindow, Sub::LookContent]),
     // (About's update rows went to System › Updates, its help rows to Help and tips: design 1.11 and 1.12, M21)
     (Page::About, &[Sub::About, Sub::Updates, Sub::GeneralStartup]),
+    // (each installed add-on's settings on a page of its own, after the store: design 1.10, M23)
+    (Page::Addons, &[Sub::Addons, Sub::AddonHyperDownload, Sub::AddonHyperTask, Sub::AddonInalterm, Sub::AddonHypersnip, Sub::AddonHyperdrive]),
     (Page::Dock, &[Sub::DockGeneral, Sub::DockLook, Sub::AppearanceGlass, Sub::DockLeft, Sub::DockMiddle, Sub::DockAltTab, Sub::DockRight]),
 ];
 
@@ -1668,6 +1670,8 @@ fn link_row(p: &Palette, id: &'static str, icon: L, title: &str, desc: Option<&s
 pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, scroll: &ScrollHandle) -> AnyElement {
     use rf_ui::input::InputState;
     mark_link(p, window, cx);
+    // (which add-ons have a page: read again off this thread when one was installed or removed)
+    crate::addons_page::watch_pages(cx);
     let at = ui(cx).at;
     let page = at.sub.and_then(old_page_of);
     PAGE_SCROLL.with(|h| *h.borrow_mut() = Some(scroll.clone()));
@@ -2826,21 +2830,6 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("Yeni sekmede açılan klasör, Ctrl+T ve artı düğmesi: sekme en sona değil, öndeki sekmenin hemen ardına eklenir")),
         sw("tabs-beside", p, s.new_tabs_beside, |s, v| s.new_tabs_beside = v),
     ));
-    part_at(v.len(), Sub::ContextMenu);
-    v.push(card(
-        p,
-        L::PanelLeftOpen,
-        t!("Benzer komutlar satırın yanında düğme olarak"),
-        Some(t!("Sağ tık menüsünde yönetici olarak çalıştırma, yeni sekmede açma, sola döndürme ve diğer panele taşıma, ana komutun satırının solunda küçük bir düğmedir. Kapalıyken her biri ayrı bir satırdır.")),
-        sw("menu-side", p, s.menu_side_buttons, |s, v| s.menu_side_buttons = v),
-    ));
-    v.push(card(
-        p,
-        L::ListPlus,
-        t!("Sağ tık menüsünde her zaman tüm komutlar"),
-        Some(t!("Kapalıyken seyrek kullanılan komutlar (Çoğalt, Kullanan programlar, Kalıcı olarak sil, Kısayol oluştur, takma ad, disk kullanımı…) menüde gösterilmez; Shift+sağ tık hepsini gösterir.")),
-        sw("menu-all", p, s.menu_show_all, |s, v| s.menu_show_all = v),
-    ));
     part_at(v.len(), Sub::Tabs);
     v.push(card(
         p,
@@ -2971,8 +2960,40 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         ),
     ));
 
+    // Right-click menu (design 1.6, M23): groups by what a person wants to change. The rows stood in the order they were added,
+    // two of them in the Tabs part above and Flatten under Advanced, and "Hidden commands" read as ours (FAQ #9)
     part_at(v.len(), Sub::ContextMenu);
-    v.push(section(p, t!("Sağ tık menüsü")));
+    v.push(section(p, t!("Hangi menü açılır")));
+    v.push(card(
+        p,
+        L::Menu,
+        t!("Her zaman klasik Windows menüsü"),
+        Some(t!("Sağ tık, rustyfiles'ın menüsü yerine Windows'un klasik menüsünü açar")),
+        sw("always-classic", p, s.menu.always_classic, |s, v| s.menu.always_classic = v),
+    ));
+    // (Shift+right-click opened the classic menu until issue 833; kept as a choice, off)
+    v.push(card(
+        p,
+        L::Menu,
+        t!("Shift+sağ tık Windows'un klasik menüsünü açsın"),
+        Some(t!("Kapalıyken Shift+sağ tık rustyfiles'ın menüsünü bütün komutlarıyla açar.")),
+        sw("shift-classic", p, s.menu.shift_classic, |s, v| s.menu.shift_classic = v),
+    ));
+    v.push(card(
+        p,
+        L::Clock,
+        t!("Son kullanılanlarda rustyfiles menüsü"),
+        Some(t!("Giriş sayfasındaki son kullanılan öğelere sağ tıklayınca Windows'un menüsü yerine rustyfiles'ın menüsü açılır")),
+        sw("home-recent-menu", p, s.menu.home_recent_own_menu, |s, v| s.menu.home_recent_own_menu = v),
+    ));
+    v.push(section(p, t!("rustyfiles'ın komutları")));
+    v.push(card(
+        p,
+        L::ListPlus,
+        t!("Sağ tık menüsünde her zaman tüm komutlar"),
+        Some(t!("Kapalıyken seyrek kullanılan komutlar (Çoğalt, Kullanan programlar, Kalıcı olarak sil, Kısayol oluştur, takma ad, disk kullanımı…) menüde gösterilmez; Shift+sağ tık hepsini gösterir.")),
+        sw("menu-all", p, s.menu_show_all, |s, v| s.menu_show_all = v),
+    ));
     let m = s.menu.clone();
     let pp = *p;
     v.push(expander(
@@ -3025,33 +3046,12 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     ));
     v.push(card(
         p,
-        L::Replace,
-        t!("Dönüştürme halkası"),
-        Some(t!("Bir dosyaya orta tıklayınca ya da dosyaları sürüklerken geldikleri klasörde bir an durunca biçimler imlecin çevresinde açılır. Bir biçimde uzun durunca dönüştürme ayarları açılır.")),
-        sw("convert-ring", p, s.menu.convert_ring, |s, v| s.menu.convert_ring = v),
+        L::FolderTree,
+        t!("Düzleştirme seçeneğini göster"),
+        Some(t!("Klasördeki tüm alt klasörlerin dosyalarını tek seviyeye taşır. Ctrl+Z ile geri alınır.")),
+        sw("flatten", p, s.show_flatten, |s, v| s.show_flatten = v),
     ));
-    v.push(card(
-        p,
-        L::Ellipsis,
-        t!("Kabuk uzantılarını alt menüye taşı"),
-        Some(t!("Kapalıyken diğer uygulamaların öğeleri menünün sonunda listelenir.")),
-        sw("shell-sub", p, s.menu.shell_submenu, |s, v| s.menu.shell_submenu = v),
-    ));
-    // the icon buttons' row as ordinary rows (2026-12-14)
-    v.push(card(
-        p,
-        L::Rows3,
-        t!("Simge düğmeleri yerine satırlar"),
-        Some(t!("Menünün üstündeki simge düğmeleri (kes, kopyala, yapıştır, yeniden adlandır, sil…) gösterilmez; bu komutlar menünün başında adları ve kısayollarıyla satır olarak listelenir.")),
-        sw("quick-rows", p, s.menu.quick_as_rows, |s, v| s.menu.quick_as_rows = v),
-    ));
-    v.push(card(
-        p,
-        L::ListFilter,
-        t!("Aynı komut iki menüde de varsa klasik olanı göster"),
-        Some(t!("Bazı uygulamalar (NanaZip gibi) komutlarını hem Windows 11'in yeni menüsüne hem klasik menüye ekler; menüde yalnızca biri gösterilir. Kapalıyken yeni menüdeki, açıkken klasik menüdeki kalır.")),
-        sw("classic-cmds", p, s.menu.prefer_classic_commands, |s, v| s.menu.prefer_classic_commands = v),
-    ));
+    v.push(section(p, t!("Diğer programların komutları")));
     v.push(card(
         p,
         L::Layers,
@@ -3069,28 +3069,44 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             |s, v| s.menu.program_commands = v,
         ),
     ));
+    v.push(card(
+        p,
+        L::ListFilter,
+        t!("Aynı komut iki menüde de varsa klasik olanı göster"),
+        Some(t!("Bazı uygulamalar (NanaZip gibi) komutlarını hem Windows 11'in yeni menüsüne hem klasik menüye ekler; menüde yalnızca biri gösterilir. Kapalıyken yeni menüdeki, açıkken klasik menüdeki kalır.")),
+        sw("classic-cmds", p, s.menu.prefer_classic_commands, |s, v| s.menu.prefer_classic_commands = v),
+    ));
+    v.push(card(
+        p,
+        L::Ellipsis,
+        t!("Kabuk uzantılarını alt menüye taşı"),
+        Some(t!("Kapalıyken diğer uygulamaların öğeleri menünün sonunda listelenir.")),
+        sw("shell-sub", p, s.menu.shell_submenu, |s, v| s.menu.shell_submenu = v),
+    ));
     v.push(hidden_commands_card(p, s));
+    v.push(section(p, t!("Görünüm")));
+    // the icon buttons' row as ordinary rows (2026-12-14)
     v.push(card(
         p,
-        L::Menu,
-        t!("Her zaman klasik Windows menüsü"),
-        Some(t!("Sağ tık, rustyfiles'ın menüsü yerine Windows'un klasik menüsünü açar")),
-        sw("always-classic", p, s.menu.always_classic, |s, v| s.menu.always_classic = v),
-    ));
-    // (Shift+right-click opened the classic menu until issue 833; kept as a choice, off)
-    v.push(card(
-        p,
-        L::Menu,
-        t!("Shift+sağ tık Windows'un klasik menüsünü açsın"),
-        Some(t!("Kapalıyken Shift+sağ tık rustyfiles'ın menüsünü bütün komutlarıyla açar.")),
-        sw("shift-classic", p, s.menu.shift_classic, |s, v| s.menu.shift_classic = v),
+        L::Rows3,
+        t!("Simge düğmeleri yerine satırlar"),
+        Some(t!("Menünün üstündeki simge düğmeleri (kes, kopyala, yapıştır, yeniden adlandır, sil…) gösterilmez; bu komutlar menünün başında adları ve kısayollarıyla satır olarak listelenir.")),
+        sw("quick-rows", p, s.menu.quick_as_rows, |s, v| s.menu.quick_as_rows = v),
     ));
     v.push(card(
         p,
-        L::Clock,
-        t!("Son kullanılanlarda rustyfiles menüsü"),
-        Some(t!("Giriş sayfasındaki son kullanılan öğelere sağ tıklayınca Windows'un menüsü yerine rustyfiles'ın menüsü açılır")),
-        sw("home-recent-menu", p, s.menu.home_recent_own_menu, |s, v| s.menu.home_recent_own_menu = v),
+        L::PanelLeftOpen,
+        t!("Benzer komutlar satırın yanında düğme olarak"),
+        Some(t!("Sağ tık menüsünde yönetici olarak çalıştırma, yeni sekmede açma, sola döndürme ve diğer panele taşıma, ana komutun satırının solunda küçük bir düğmedir. Kapalıyken her biri ayrı bir satırdır.")),
+        sw("menu-side", p, s.menu_side_buttons, |s, v| s.menu_side_buttons = v),
+    ));
+    v.push(section(p, t!("Ekstralar")));
+    v.push(card(
+        p,
+        L::Replace,
+        t!("Dönüştürme halkası"),
+        Some(t!("Bir dosyaya orta tıklayınca ya da dosyaları sürüklerken geldikleri klasörde bir an durunca biçimler imlecin çevresinde açılır. Bir biçimde uzun durunca dönüştürme ayarları açılır.")),
+        sw("convert-ring", p, s.menu.convert_ring, |s, v| s.menu.convert_ring = v),
     ));
     v.push(card(
         p,
@@ -8047,17 +8063,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             inert_with_line(p, 50., no_dll, list)
         });
     }
-    part_at(out.len(), Sub::ContextMenu);
-    out.extend([
-        card(
-            p,
-            L::FolderTree,
-            t!("Düzleştirme seçeneğini göster"),
-            Some(t!("Klasördeki tüm alt klasörlerin dosyalarını tek seviyeye taşır. Ctrl+Z ile geri alınır.")),
-            sw("flatten", p, s.show_flatten, |s, v| s.show_flatten = v),
-        ),
-        // issue 690: for the user's own scripts and launchers, read-only, off by default
-    ]);
+    // issue 690: for the user's own scripts and launchers, read-only, off by default
     part_at(out.len(), Sub::Developer);
     out.extend([
         card(
@@ -9896,9 +9902,11 @@ mod no_value_hides_tests {
     /// Add-ons › Add-on store (M8): its one setting is made before the page waits for the list and while the search reads it.
     #[test]
     fn the_store_makes_its_setting_before_the_list_comes() {
-        let page = fn_body(include_str!("addons_page.rs"), "page");
-        let made = page.matches("auto_update_card(p, cx)").map(|_| ()).count();
-        assert_eq!(made, 2, "in the search's branch and on the page");
+        // (the store is a function of its own since the add-ons got pages, M23: `page` is the search's branch and the store)
+        let search = fn_body(include_str!("addons_page.rs"), "page");
+        assert_eq!(search.matches("auto_update_card(p, cx)").count(), 1, "in the search's branch");
+        let page = fn_body(include_str!("addons_page.rs"), "store");
+        assert_eq!(page.matches("auto_update_card(p, cx)").count(), 1, "on the page");
         let loading = page.find("Eklenti listesi okunuyor").expect("the page says so while the list loads");
         for (at, _) in page.match_indices("auto_update_card(p, cx)") {
             assert!(at < loading, "made before the page waits for the list");

@@ -11,7 +11,7 @@
 use crate::settings::SettingsExt as _;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 
 use rf_ui::{Icon, IconName as L, tokens::icon};
 use gpui::*;
@@ -328,6 +328,11 @@ impl Global for State {}
 #[cfg(windows)]
 pub(crate) fn show_cloud_settings(installed: bool, window: &mut Window, cx: &mut App) {
     crate::settings_view::open_addons(window, cx);
+    // (installed, its settings are on its own page now, design 1.10; not installed, the store with its row)
+    if installed {
+        open_addon_page(crate::hyperdrive::ID, cx);
+        return;
+    }
     ensure_search(window, cx);
     let id = crate::hyperdrive::ID;
     state(cx).open = installed.then(|| id.to_string());
@@ -1075,6 +1080,73 @@ fn decode_logo(bytes: &[u8], url: &str) -> Option<Arc<RenderImage>> {
 }
 
 /// Whether an add-on has settings of its own in rustyfiles (its card gets a "Settings" button).
+/// The add-ons with a page of their own in Settings (design 1.10, M23), in the order the left list shows them: the ones
+/// `has_settings` names.
+const PAGES: [(&str, crate::settings_nav::Sub); 5] = {
+    use crate::settings_nav::Sub;
+    [
+        (crate::hyperdownload::ID, Sub::AddonHyperDownload),
+        ("hypertask", Sub::AddonHyperTask),
+        (crate::ctx_menu::INALTERM, Sub::AddonInalterm),
+        ("hypersnip", Sub::AddonHypersnip),
+        ("hyperdrive", Sub::AddonHyperdrive),
+    ]
+};
+
+/// Which of [`PAGES`] are installed now (bit i: `PAGES[i]`), and the `addons::CHANGES` count it was read at. WHY kept here: the left
+/// list asks on every draw, and whether an add-on is installed is read from its folder, which must not happen on the interface thread.
+static PAGES_INSTALLED: AtomicU8 = AtomicU8::new(0);
+static PAGES_READ_AT: AtomicU64 = AtomicU64::new(u64::MAX);
+
+/// The add-on whose page `sub` is.
+pub(crate) fn id_of_page(sub: crate::settings_nav::Sub) -> Option<&'static str> {
+    PAGES.iter().find(|x| x.1 == sub).map(|x| x.0)
+}
+
+/// The page of an add-on that has one.
+fn page_of(id: &str) -> Option<crate::settings_nav::Sub> {
+    PAGES.iter().find(|x| x.0 == id && has_settings(id)).map(|x| x.1)
+}
+
+/// Whether an add-on's page is shown: the add-on is installed (as last read) and has settings on this system.
+pub(crate) fn has_page(sub: crate::settings_nav::Sub) -> bool {
+    PAGES.iter().position(|x| x.1 == sub).is_some_and(|i| has_settings(PAGES[i].0) && PAGES_INSTALLED.load(Ordering::Relaxed) & (1 << i) != 0)
+}
+
+/// Notes that an add-on is installed (a click on its row knows it): its page can be opened before the next read.
+fn note_installed(id: &str) {
+    if let Some(i) = PAGES.iter().position(|x| x.0 == id) {
+        PAGES_INSTALLED.fetch_or(1 << i, Ordering::Relaxed);
+    }
+}
+
+/// Reads again which add-ons with a page are installed, off the interface thread, when one was installed or removed since the
+/// last read (and once at the start); the window is drawn again if that changed.
+pub(crate) fn watch_pages(cx: &mut App) {
+    let now = addons::CHANGES.load(Ordering::Relaxed);
+    if PAGES_READ_AT.swap(now, Ordering::Relaxed) == now {
+        return;
+    }
+    cx.spawn(async move |cx| {
+        let mask = cx
+            .background_spawn(async { PAGES.iter().enumerate().filter(|(_, (id, _))| addons::installed(id).is_some()).fold(0u8, |m, (i, _)| m | (1 << i)) })
+            .await;
+        if PAGES_INSTALLED.swap(mask, Ordering::Relaxed) != mask {
+            cx.update(|cx| cx.refresh_windows());
+        }
+    })
+    .detach();
+}
+
+/// Opens an installed add-on's page in Settings.
+fn open_addon_page(id: &str, cx: &mut App) {
+    if let Some(sub) = page_of(id) {
+        note_installed(id);
+        crate::settings_view::open_place(crate::settings_nav::Place::sub(sub), cx);
+        cx.refresh_windows();
+    }
+}
+
 fn has_settings(id: &str) -> bool {
     id == crate::hyperdownload::ID || id == "hypertask" || id == crate::ctx_menu::INALTERM || id == "hypersnip" || (cfg!(windows) && id == "hyperdrive")
 }
@@ -1185,7 +1257,6 @@ fn addon_settings(id: &str, info: Option<&AddonInfo>, p: &Palette, cx: &mut App)
             }
         }
         crate::hyperdownload::ID => {
-            out.push(heading(p, t!("HyperDownload ayarları"), None));
             out.push(download_folder_card(p, cx));
             let own = cx.global::<crate::settings::Settings>().hd_own_window;
             out.push(card(
@@ -1200,7 +1271,6 @@ fn addon_settings(id: &str, info: Option<&AddonInfo>, p: &Palette, cx: &mut App)
             }
         }
         crate::ctx_menu::INALTERM => {
-            out.push(heading(p, t!("inalterm ayarları"), None));
             let on = rf_win::shell::is_inalterm(&cx.global::<crate::settings::Settings>().terminal_path);
             out.push(card(
                 p,
@@ -1213,7 +1283,6 @@ fn addon_settings(id: &str, info: Option<&AddonInfo>, p: &Palette, cx: &mut App)
             ));
         }
         "hypersnip" => {
-            out.push(heading(p, t!("hypersnip ayarları"), None));
             let snip = cx.global::<crate::settings::Settings>().hypersnip_snip;
             out.push(card(
                 p,
@@ -1231,9 +1300,20 @@ fn addon_settings(id: &str, info: Option<&AddonInfo>, p: &Palette, cx: &mut App)
                 Some(t!("Seçilen bölgenin yanında oklar, şekiller, yazı, bulanıklaştırma gibi araçlar çıkar; Enter ya da Ctrl+C ile kopyalanır. Kapalıyken bölge çizilir çizilmez panoya kopyalanır. Aynı düğme hypersnip'in araç çubuğunda da var.")),
                 crate::settings_view::switch("addon-hypersnip-tools", p, on, move |_, cx| set_hypersnip_tools(!on, cx)),
             ));
+            // (hypersnip keeps the rest of its settings in a window of its own: what the row's Settings button started before M23)
+            out.push(card(
+                p,
+                L::Settings,
+                t!("hypersnip'in kendi ayarları"),
+                Some(t!("hypersnip'in diğer ayarları kendi penceresindedir.")),
+                button("addon-hypersnip-own-settings", p, t!("Aç"), |_, cx| {
+                    if let Some(exe) = addons::program("hypersnip") {
+                        start_program(exe, Some("--settings"), cx);
+                    }
+                }),
+            ));
         }
         "hypertask" => {
-            out.push(heading(p, t!("HyperTask ayarları"), None));
             // (the Dock's row, drawn by the Dock's table: its home is here, design 1.10 and 5.1 M16, and it was a second card for
             // the same setting beside the Dock page's; on Windows only, where the Dock and its table are)
             #[cfg(windows)]
@@ -1513,16 +1593,10 @@ fn addon_row(info: &AddonInfo, p: &Palette, cx: &mut App) -> AnyElement {
     if busy.is_none() && !open {
         if have.is_some() && has_settings(&id) {
             let sid = id.clone();
+            // (its page in Settings since M23, design 1.10: the settings were inside the opened row, under all its cards; hypersnip's
+            // page has the button for hypersnip's own window, what this button started before)
             stand = stand.child(action(SharedString::from(format!("addon-quick-settings-{id}")), p, t!("Ayarlar"), false, move |_, cx| {
-                // hypersnip has a settings window of its own; every other add-on's settings are in its opened row here
-                if sid == "hypersnip" {
-                    if let Some(exe) = addons::program(&sid) {
-                        start_program(exe, Some("--settings"), cx);
-                    }
-                } else {
-                    state(cx).open = Some(sid.clone());
-                    cx.refresh_windows();
-                }
+                open_addon_page(&sid, cx);
             }));
         }
         if update {
@@ -1633,6 +1707,11 @@ fn addon_row(info: &AddonInfo, p: &Palette, cx: &mut App) -> AnyElement {
                     }));
                 }
             }
+            // its settings are on its page in Settings (design 1.10, M23); hypersnip's own window is the button above
+            if id != "hypersnip" && has_settings(&id) {
+                let sid = id.clone();
+                row = row.child(action(SharedString::from(format!("addon-page-{id}")), p, t!("Ayarlar"), false, move |_, cx| open_addon_page(&sid, cx)));
+            }
             if update {
                 let i = info.clone();
                 row = row.child(action(SharedString::from(format!("addon-update-{id}")), p, t!("Güncelle"), true, move |_, cx| install(i.clone(), true, cx)));
@@ -1731,10 +1810,6 @@ fn addon_row(info: &AddonInfo, p: &Palette, cx: &mut App) -> AnyElement {
         );
     }
     body = body.child(meta).child(div().pt_1().child(footer));
-    // its settings, here with the rest of it (only while it is installed)
-    if have.is_some() && has_settings(&id) {
-        body = body.children(addon_settings(&id, Some(info), p, cx));
-    }
     frame.child(body).into_any_element()
 }
 
@@ -2053,19 +2128,26 @@ fn auto_update_card(p: &Palette, cx: &mut App) -> AnyElement {
     )
 }
 
+/// The store and, after it, each installed add-on's settings, each marked as its own page (design 1.10, M23).
 pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
+    let collecting = crate::settings_view::collecting();
     // Settings' search reads every page: the installed add-ons' settings are found by name, the list from the web or not
-    if crate::settings_view::collecting() {
-        let manifest = state(cx).manifest.clone().and_then(Result::ok);
-        let mut out = vec![auto_update_card(p, cx)];
-        for id in [crate::hyperdownload::ID, "hypertask", crate::ctx_menu::INALTERM, "hyperdrive"] {
-            if installed_on_page(id, cx).is_some() {
-                let info = manifest.as_ref().and_then(|m| m.addons.iter().find(|i| i.id == id).cloned());
-                out.extend(addon_settings(id, info.as_ref(), p, cx));
-            }
+    let mut out = if collecting { vec![auto_update_card(p, cx)] } else { store(p, cx) };
+    let manifest = state(cx).manifest.clone().and_then(Result::ok);
+    for (id, sub) in PAGES {
+        // (hypersnip's drawing tools are read from its own file: not for every search)
+        if !has_page(sub) || (collecting && id == "hypersnip") {
+            continue;
         }
-        return out;
+        crate::settings_view::part_at(out.len(), sub);
+        let info = manifest.as_ref().and_then(|m| m.addons.iter().find(|i| i.id == id).cloned());
+        out.extend(addon_settings(id, info.as_ref(), p, cx));
     }
+    out
+}
+
+/// The add-on store: what add-ons are, the list read from the web, each add-on a row, and the themes.
+fn store(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
     if state(cx).manifest.is_none() {
         load(cx);
     }
@@ -2340,5 +2422,26 @@ mod tests {
         // a magnet still looking for its metadata has no size yet
         assert!(downloading(&[json!({"totalLength": "0", "completedLength": "0"})]));
         assert!(downloading(&[json!({"totalLength": 100, "completedLength": 99})]));
+    }
+
+    /// Every add-on with settings has its page (design 1.10, M23), under Add-ons, at `addons/<its id>`; one without settings has
+    /// none, and a page that is not installed is not in the list.
+    #[test]
+    fn every_addon_with_settings_has_a_page_of_its_own() {
+        use crate::settings_nav::{Cat, arg_of, cat_of, on_this_system};
+        for (id, sub) in super::PAGES {
+            assert_eq!(super::page_of(id), has_settings(id).then_some(sub), "{id}");
+            assert_eq!(super::id_of_page(sub), Some(id));
+            assert_eq!(cat_of(sub), Cat::Addons, "{id}");
+            assert_eq!(arg_of(sub), id, "its address is addons/{id}");
+        }
+        for id in ["hyperdownload", "hypertask", "inalterm", "hypersnip", "hyperdrive", "battray", "rustyeq"] {
+            assert_eq!(has_settings(id), super::PAGES.iter().any(|x| x.0 == id) && (id != "hyperdrive" || cfg!(windows)), "{id}");
+        }
+        // (nothing is installed in a test: no add-on page is listed, and the store is)
+        for (_, sub) in super::PAGES {
+            assert!(!on_this_system(sub));
+        }
+        assert!(on_this_system(crate::settings_nav::Sub::Addons));
     }
 }

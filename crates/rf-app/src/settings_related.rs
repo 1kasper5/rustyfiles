@@ -15,7 +15,8 @@ const START_WITH_SYSTEM: &str =
 pub fn related(sub: Sub) -> &'static [(Sub, &'static str)] {
     match sub {
         Sub::FilesCopy => &[(Sub::ContextMenu, "Sağ tık menüsünde her zaman tüm komutlar")],
-        Sub::ContextMenu => &[(Sub::FilesArchives, "Sıkıştır'a tıklayınca"), (Sub::FilesArchives, "Çıkar'a tıklayınca")],
+        // (design 1.13: Windows' icons in the menus are a Window setting since M22)
+        Sub::ContextMenu => &[(Sub::FilesArchives, "Sıkıştır'a tıklayınca"), (Sub::FilesArchives, "Çıkar'a tıklayınca"), (Sub::AppearanceWindow, "Menülerde Windows simgeleri")],
         Sub::FilesArchives => &[(Sub::ContextMenu, "Sağ tık menüsünde her zaman tüm komutlar")],
         // (the preview's folder size is a Folder sizes setting since the three met there, design 1.4.7)
         Sub::FilesPreview => &[(Sub::LookWindow, "DirectLook'u kullan"), (Sub::FilesSizes, "Klasör boyutu yalnızca istenince")],
@@ -39,7 +40,13 @@ pub fn related(sub: Sub) -> &'static [(Sub, &'static str)] {
         Sub::About => &[(Sub::Updates, "Güncelleme kanalı")],
         // (design 1.13: the Dock has a performance mode of its own, on the Glass page)
         Sub::Performance => &[(Sub::AppearanceGlass, "Performans kipi")],
-        Sub::ShortcutsGlobal => &[(Sub::HyperSearch, "HyperSearch kısayolu"), (Sub::LookContent, "Metinde satır numaraları"), (Sub::LookContent, "Metinde sözcük kaydırma")],
+        // (HyperTask's key is on its add-on's page, M23: the link shows only while HyperTask is installed, `related_rows`)
+        Sub::ShortcutsGlobal => &[
+            (Sub::HyperSearch, "HyperSearch kısayolu"),
+            (Sub::AddonHyperTask, "Ctrl+Shift+Esc HyperTask'i açsın"),
+            (Sub::LookContent, "Metinde satır numaraları"),
+            (Sub::LookContent, "Metinde sözcük kaydırma"),
+        ],
         _ => &[],
     }
 }
@@ -61,6 +68,10 @@ mod tests {
         let src = include_str!("settings_view.rs");
         // (the Look and feel page function puts each row in a group, `ag(AppearanceGroup::…)`, and a group is a sub-page)
         if let Some(sub) = sub_in_appearance(src, title) {
+            return Some(sub);
+        }
+        // (an add-on's settings are on its page: the arm of `addons_page::addon_settings` they are drawn in)
+        if let Some(sub) = sub_in_addon_settings(title) {
             return Some(sub);
         }
         let names: Vec<(String, Sub)> = SUBS.iter().map(|i| (format!("{:?}", i.sub), i.sub)).collect();
@@ -93,6 +104,27 @@ mod tests {
         None
     }
 
+    /// The add-on page a row of `addons_page::addon_settings` is on, by the add-on's arm named last before its title.
+    fn sub_in_addon_settings(title: &str) -> Option<Sub> {
+        let src = include_str!("addons_page.rs");
+        let start = src.find("\nfn addon_settings(")?;
+        let end = src[start + 1..].find("\nfn ").map_or(src.len(), |e| start + 1 + e);
+        let body = &src[start..end];
+        let at = body.find(&format!("t!(\"{title}\")"))?;
+        let before = &body[..at];
+        [
+            ("crate::hyperdownload::ID =>", Sub::AddonHyperDownload),
+            ("\"hypertask\" =>", Sub::AddonHyperTask),
+            ("crate::ctx_menu::INALTERM =>", Sub::AddonInalterm),
+            ("\"hypersnip\" =>", Sub::AddonHypersnip),
+            ("crate::hyperdrive::ID =>", Sub::AddonHyperdrive),
+        ]
+        .iter()
+        .filter_map(|(arm, sub)| before.rfind(arm).map(|i| (i, *sub)))
+        .max_by_key(|x| x.0)
+        .map(|x| x.1)
+    }
+
     /// The sub-page of a row of `settings_view::appearance`, by the group named last before its title (`AppearanceGroup::sub`).
     fn sub_in_appearance(src: &str, title: &str) -> Option<Sub> {
         let start = src.find("\nfn appearance(")?;
@@ -120,6 +152,9 @@ mod tests {
         for info in &SUBS {
             for &(to, title) in related(info.sub) {
                 assert_ne!(to, info.sub, "{:?} links to itself", info.sub);
+                // (guard 10 of the design: a link goes to a page of the list; one this system leaves out, an add-on that is not
+                // installed or the Dock on Linux, is not drawn: `settings_view::related_rows`)
+                assert!(crate::settings_nav::info(to).ready, "{title} (linked from {:?}) is on a page that is not ready", info.sub);
                 assert_eq!(sub_of_title(title), Some(to), "{title} (linked from {:?}) is not on {to:?}", info.sub);
                 // (and its English is there: the link is drawn with the setting's own title)
                 assert!(crate::i18n_en::EN.iter().any(|(k, _)| *k == title), "{title} has no English");

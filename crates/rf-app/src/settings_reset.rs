@@ -377,7 +377,13 @@ pub(crate) const FIELDS_ON: &[(Sub, &[&str])] = &[
     // its file, `LOOK_FIELDS_ON`)
     (Sub::LookWindow, &["directlook_enabled", "look_pictures_open", "quicklook_path", "space_quicklook", "space_seer"]),
     (Sub::LookContent, &[]),
-    (Sub::Addons, &["addons_auto_update", "hd_downloads", "hd_own_window", "hypertask_key", "hypersnip_snip", "hyperdrive_enabled", "hyperdrive_letters", "dock_hypertask"]),
+    // (one page per installed add-on, design 1.10, M23)
+    (Sub::Addons, &["addons_auto_update"]),
+    (Sub::AddonHyperDownload, &["hd_downloads", "hd_own_window"]),
+    (Sub::AddonHyperTask, &["dock_hypertask", "hypertask_key"]),
+    (Sub::AddonInalterm, &[]),
+    (Sub::AddonHypersnip, &["hypersnip_snip"]),
+    (Sub::AddonHyperdrive, &["hyperdrive_enabled", "hyperdrive_letters"]),
     (Sub::Ferry, &["ferry_auto_accept_trusted", "ferry_enabled", "ferry_visibility"]),
     (Sub::Organizer, &[]),
     (Sub::Performance, &["renderer", "thumb_cache_mb", "thumb_disk_cache", "thumb_disk_mb"]),

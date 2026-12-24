@@ -4007,6 +4007,18 @@ pub const EN: &[(&str, &str)] = &[
     ("Yılbaşı için kar ve buz", "Snow and frost for the holidays"),
     ("Windows'un kendi simgeleri", "Windows' own icons"),
     ("Dosya Gezgini görünümünde zaten açık.", "Already on in the File Explorer look."),
+    // Right-click menu groups, the add-ons' pages (M23)
+    ("Hangi menü açılır", "Which menu opens"),
+    ("rustyfiles'ın komutları", "rustyfiles' commands"),
+    ("Diğer programların komutları", "Other programs' commands"),
+    ("Ekstralar", "Extras"),
+    ("İndirme klasörü, kendi penceresi, tarayıcı eklentisi", "Download folder, its own window, the browser extension"),
+    ("Görev Yöneticisi yerine HyperTask, Ctrl+Shift+Esc", "HyperTask instead of Task Manager, Ctrl+Shift+Esc"),
+    ("rustyfiles'ın terminali olarak inalterm", "inalterm as rustyfiles' terminal"),
+    ("Ekran alıntıları, çizim araçları, kendi ayarları", "Screen snips, the drawing tools, its own settings"),
+    ("Bulut hesapları sürücü olarak", "Cloud accounts as drives"),
+    ("hypersnip'in kendi ayarları", "hypersnip's own settings"),
+    ("hypersnip'in diğer ayarları kendi penceresindedir.", "hypersnip's other settings are in its own window."),
 ];
 
 

@@ -79,6 +79,11 @@ pub enum Sub {
     LookWindow,
     LookContent,
     Addons,
+    AddonHyperDownload,
+    AddonHyperTask,
+    AddonInalterm,
+    AddonHypersnip,
+    AddonHyperdrive,
     Ferry,
     Organizer,
     Performance,
@@ -140,7 +145,7 @@ const fn s(sub: Sub, cat: Cat, icon: L, name: &'static str, blurb: &'static str,
 }
 
 /// Every sub-page, in the order its category lists them.
-pub static SUBS: [SubInfo; 54] = [
+pub static SUBS: [SubInfo; 59] = [
     s(Sub::WindowsExplorer, Cat::Windows, L::FolderOpen, "Dosya Gezgini'nin yerine", "Klasörler, Win+E ve Dosya Gezgini rustyfiles'ta açılsın ya da Explorer kalsın", true),
     s(Sub::WindowsStartup, Cat::Windows, L::Power, "Açılış ve arka plan", "Windows ile başlatma, pencere kapanınca arka planda çalışma", true),
     s(Sub::WindowsDialogs, Cat::Windows, L::AppWindow, "Aç ve Kaydet pencereleri", "Diğer programların Aç, Kaydet ve klasör seçme pencereleri", true),
@@ -199,6 +204,13 @@ pub static SUBS: [SubInfo; 54] = [
     // (DirectLook's Content and Files to preview, nine rows, as one page; "İçerik" was one word with Properties' "Contains")
     s(Sub::LookContent, Cat::Look, L::FileText, "DirectLook'un gösterdikleri", "Resim zemini, videolar, metin, önizlenecek dosyalar", true),
     s(Sub::Addons, Cat::Addons, L::Package, "Eklenti mağazası", "Eklentileri ve temaları kurma, kaldırma", true),
+    // one page per installed add-on that has settings (design 1.10, M23; FAQ #21, "where are setting": they were inside the add-on's
+    // row of the store, under all the other cards); not installed, no page (`on_this_system`)
+    s(Sub::AddonHyperDownload, Cat::Addons, L::CloudDownload, "HyperDownload", "İndirme klasörü, kendi penceresi, tarayıcı eklentisi", true),
+    s(Sub::AddonHyperTask, Cat::Addons, L::Activity, "HyperTask", "Görev Yöneticisi yerine HyperTask, Ctrl+Shift+Esc", true),
+    s(Sub::AddonInalterm, Cat::Addons, L::SquareTerminal, "inalterm", "rustyfiles'ın terminali olarak inalterm", true),
+    s(Sub::AddonHypersnip, Cat::Addons, L::Scissors, "hypersnip", "Ekran alıntıları, çizim araçları, kendi ayarları", true),
+    s(Sub::AddonHyperdrive, Cat::Addons, L::Cloud, "hyperdrive", "Bulut hesapları sürücü olarak", true),
     s(Sub::Ferry, Cat::Addons, L::Send, "Ferry", "Yakındaki cihazlara dosya gönderme", true),
     s(Sub::Organizer, Cat::Addons, L::WandSparkles, "Dosya düzenleyici", "Klasörleri kurallarla düzenleme", true),
     // System (design 1.11, M21): General's language and backup, the updates from About, Advanced's pages; the speed test is a part
@@ -226,7 +238,11 @@ pub fn cat_of(sub: Sub) -> Cat {
 
 /// Whether a sub-page has something on this system. On Linux the Dock and the rustyfiles desktop do not exist yet (they are
 /// Windows' shell), and their pages were empty: they are left out of the list, the search and the links to them.
+/// An add-on's page is there only while the add-on is installed (design 1.10: the store's row says what it adds).
 pub fn on_this_system(sub: Sub) -> bool {
+    if crate::addons_page::id_of_page(sub).is_some() {
+        return crate::addons_page::has_page(sub);
+    }
     !(cfg!(target_os = "linux") && matches!(sub, Sub::DockGeneral | Sub::DockLook | Sub::DockLeft | Sub::DockMiddle | Sub::DockRight | Sub::DockAltTab | Sub::Desktop))
 }
 
@@ -425,7 +441,12 @@ pub fn drawn_on(page: crate::settings_spec::Page) -> Sub {
         P::ShortcutsGlobal => Sub::ShortcutsGlobal,
         P::Mouse => Sub::Scrolling,
         P::HyperMouse => Sub::HyperMouse,
-        P::AddonStore | P::AddonHyperDownload | P::AddonHyperTask | P::AddonInalterm | P::AddonHypersnip | P::AddonHyperdrive => Sub::Addons,
+        P::AddonStore => Sub::Addons,
+        P::AddonHyperDownload => Sub::AddonHyperDownload,
+        P::AddonHyperTask => Sub::AddonHyperTask,
+        P::AddonInalterm => Sub::AddonInalterm,
+        P::AddonHypersnip => Sub::AddonHypersnip,
+        P::AddonHyperdrive => Sub::AddonHyperdrive,
         P::Ferry => Sub::Ferry,
         P::Organizer => Sub::Organizer,
         P::Language => Sub::GeneralLanguage,
@@ -508,6 +529,11 @@ pub fn arg_of(sub: Sub) -> &'static str {
         Sub::LookWindow => "directlook",
         Sub::LookContent => "content",
         Sub::Addons => "addons",
+        Sub::AddonHyperDownload => "hyperdownload",
+        Sub::AddonHyperTask => "hypertask",
+        Sub::AddonInalterm => "inalterm",
+        Sub::AddonHypersnip => "hypersnip",
+        Sub::AddonHyperdrive => "hyperdrive",
         Sub::Ferry => "ferry",
         Sub::Organizer => "organizer",
         Sub::Performance => "performance",
@@ -641,7 +667,7 @@ mod tests {
 
     /// The sub-pages the redesign made, or moved to a category it renamed (5.1, M14 on): their pair is their new address, no old
     /// argument (the old ones that named the moved pages are in `MOVED`).
-    const NEW_SUBS: [Sub; 22] = [
+    const NEW_SUBS: [Sub; 27] = [
         Sub::WindowsExplorer,
         Sub::WindowsStartup,
         Sub::WindowsDialogs,
@@ -664,6 +690,11 @@ mod tests {
         Sub::Privacy,
         Sub::AppearanceText,
         Sub::GeneralSeasonal,
+        Sub::AddonHyperDownload,
+        Sub::AddonHyperTask,
+        Sub::AddonInalterm,
+        Sub::AddonHypersnip,
+        Sub::AddonHyperdrive,
     ];
     /// The categories it made, or gave a new address (`directlook` is `preview` since M19; the old name still opens DirectLook).
     const NEW_CATS: [Cat; 3] = [Cat::Windows, Cat::Look, Cat::Advanced];

@@ -59,7 +59,7 @@ impl Section {
             Section::Start => Sub::DockLeft,
             Section::Apps => Sub::DockMiddle,
             Section::AltTab => Sub::DockAltTab,
-            Section::HyperTask => Sub::Addons,
+            Section::HyperTask => Sub::AddonHyperTask,
             Section::Tray => Sub::DockRight,
         }
     }
