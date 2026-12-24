@@ -18,7 +18,6 @@ use crate::settings_view::Page;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Cat {
-    General,
     Windows,
     Appearance,
     Tabs,
@@ -41,6 +40,7 @@ pub enum Sub {
     GeneralSeasonal,
     AppearanceTheme,
     AppearanceGlass,
+    AppearanceText,
     AppearanceWindow,
     AppearanceBars,
     AppearanceSidebar,
@@ -91,8 +91,8 @@ pub enum Sub {
 }
 
 /// The categories, in the order of the list: icon and name.
-pub const CATS: [(Cat, L, &str); 13] = [
-    (Cat::General, L::Settings, "Genel"),
+/// (General is gone since M22, design 6.5: its pages went to System, Tabs and windows, About and help, and Look and feel.)
+pub const CATS: [(Cat, L, &str); 12] = [
     // (design 1.1, M14: what was "Windows ile bütünleşme" under the Dock, and the start and background switches of General: asked
     // first and most, R1, and the old page was named after the Dock and shell, not after Explorer, I1537)
     (Cat::Windows, L::AppWindow, "rustyfiles ve Windows"),
@@ -140,19 +140,22 @@ const fn s(sub: Sub, cat: Cat, icon: L, name: &'static str, blurb: &'static str,
 }
 
 /// Every sub-page, in the order its category lists them.
-pub static SUBS: [SubInfo; 53] = [
-    s(Sub::GeneralSeasonal, Cat::General, L::Snowflake, "Sezonsal", "Yılbaşı gibi dönemlerin süsleri", true),
+pub static SUBS: [SubInfo; 54] = [
     s(Sub::WindowsExplorer, Cat::Windows, L::FolderOpen, "Dosya Gezgini'nin yerine", "Klasörler, Win+E ve Dosya Gezgini rustyfiles'ta açılsın ya da Explorer kalsın", true),
     s(Sub::WindowsStartup, Cat::Windows, L::Power, "Açılış ve arka plan", "Windows ile başlatma, pencere kapanınca arka planda çalışma", true),
     s(Sub::WindowsDialogs, Cat::Windows, L::AppWindow, "Aç ve Kaydet pencereleri", "Diğer programların Aç, Kaydet ve klasör seçme pencereleri", true),
-    s(Sub::AppearanceTheme, Cat::Appearance, L::Palette, "Tema ve renkler", "Açık ve koyu tema, arka plan, simge teması, yazı tipi", true),
+    s(Sub::AppearanceTheme, Cat::Appearance, L::Palette, "Tema ve renkler", "Açık ve koyu tema, vurgu rengi, arka plan, simge teması", true),
     // the one home for "glass" (design 1.2.2, M15; FAQ #2: about thirty answers each had to name three or four switches on two
     // categories, the window's material under Theme and the Dock's solid background under the Dock)
     s(Sub::AppearanceGlass, Cat::Appearance, L::Sparkles, "Cam ve saydamlık", "HyperGlass, Mica ve düz arka planlar; ekran görüntülerinde ne görünür", true),
-    s(Sub::AppearanceWindow, Cat::Appearance, L::AppWindow, "Pencere", "Animasyonlar, menüler, Dosya Gezgini görünümü, durum çubuğu", true),
+    // (design 1.2.3, M22: the five "compact" places were on three pages; three meet here with the font and the text size)
+    s(Sub::AppearanceText, Cat::Appearance, L::Type, "Yazı ve sıklık", "Yazı tipi, yazı boyutu ve ne kadar sık", true),
+    s(Sub::AppearanceWindow, Cat::Appearance, L::AppWindow, "Pencere", "Animasyonlar, menüler, Dosya Gezgini görünümü, durum çubuğu, Windows simgeleri", true),
     s(Sub::AppearanceBars, Cat::Appearance, L::PanelTop, "Araç ve adres çubuğu", "Araç çubuğunun düğmeleri ve sırası, adres çubuğu", true),
     s(Sub::AppearanceSidebar, Cat::Appearance, L::PanelLeft, "Kenar çubuğu", "Bölümler, sürücüler, klasör ağacı, satır yoğunluğu", true),
     s(Sub::AppearanceHome, Cat::Appearance, L::House, "Ana Sayfa", "Ana Sayfa'nın bölümleri", true),
+    // (FAQ #16: nobody knew the effect was called "seasonal"; it was the one page General had left, M22)
+    s(Sub::GeneralSeasonal, Cat::Appearance, L::Snowflake, "Süsler", "Yılbaşı için kar ve buz", true),
     // (design 1.5.1, M18: what opens where, from General's startup page, Behaviour and the Tabs page; FAQ #13, about fifteen people)
     s(Sub::TabsOpening, Cat::Tabs, L::AppWindow, "Klasör ve pencere açma", "Yeni sekme mi yeni pencere mi, açılışta ne açılır", true),
     s(Sub::Tabs, Cat::Tabs, L::PanelTop, "Sekmeler", "Yeni sekme, son sekme kapanınca, sekme görünümü", true),
@@ -355,7 +358,7 @@ fn place_of_name(name: &str) -> Place {
 /// to Tabs and windows › "Klasör ve pencere açma" (`tabs/opening`, M18), and only the tips are left on General's startup page.
 /// General's "İşlemler ve bildirimler" is a group of Copy and move now (M17). DirectLook's category is Previews (`preview`, M19), with
 /// the preview pane from Files and DirectLook's two last pages as one. General's language and backup pages and Advanced's pages are
-/// System's now (`system`, M21), with the speed test inside Diagnostics.
+/// System's now (`system`, M21), with the speed test inside Diagnostics; its seasonal page is Look and feel's Decorations (M22).
 pub(crate) const MOVED: &[(&str, Sub)] = &[
     ("shell/integration", Sub::WindowsExplorer),
     ("general/startup", Sub::WindowsStartup),
@@ -366,6 +369,7 @@ pub(crate) const MOVED: &[(&str, Sub)] = &[
     ("directlook/files", Sub::LookContent),
     ("general/language", Sub::GeneralLanguage),
     ("general/backup", Sub::GeneralBackup),
+    ("general/seasonal", Sub::GeneralSeasonal),
     ("advanced/performance", Sub::Performance),
     ("advanced/admin", Sub::Admin),
     ("advanced/developer", Sub::Developer),
@@ -384,7 +388,8 @@ pub fn drawn_on(page: crate::settings_spec::Page) -> Sub {
         P::WindowsStartup => Sub::WindowsStartup,
         P::WindowsDialogs => Sub::WindowsDialogs,
         P::TabsOpening => Sub::TabsOpening,
-        P::AppearanceTheme | P::AppearanceText => Sub::AppearanceTheme,
+        P::AppearanceTheme => Sub::AppearanceTheme,
+        P::AppearanceText => Sub::AppearanceText,
         P::AppearanceGlass => Sub::AppearanceGlass,
         P::AppearanceWindow => Sub::AppearanceWindow,
         P::AppearanceBars => Sub::AppearanceBars,
@@ -440,7 +445,6 @@ pub fn drawn_on(page: crate::settings_spec::Page) -> Sub {
 /// A category's name in `--settings=` arguments.
 pub fn arg_of_cat(cat: Cat) -> &'static str {
     match cat {
-        Cat::General => "general",
         Cat::Windows => "windows",
         Cat::Appearance => "appearance",
         Cat::Tabs => "tabs",
@@ -462,9 +466,10 @@ pub fn arg_of(sub: Sub) -> &'static str {
         Sub::GeneralLanguage => "language",
         Sub::GeneralStartup => "help",
         Sub::GeneralBackup => "backup",
-        Sub::GeneralSeasonal => "seasonal",
+        Sub::GeneralSeasonal => "decorations",
         Sub::AppearanceTheme => "theme",
         Sub::AppearanceGlass => "glass",
+        Sub::AppearanceText => "text",
         Sub::AppearanceWindow => "window",
         Sub::AppearanceBars => "bars",
         Sub::AppearanceSidebar => "sidebar",
@@ -636,7 +641,7 @@ mod tests {
 
     /// The sub-pages the redesign made, or moved to a category it renamed (5.1, M14 on): their pair is their new address, no old
     /// argument (the old ones that named the moved pages are in `MOVED`).
-    const NEW_SUBS: [Sub; 20] = [
+    const NEW_SUBS: [Sub; 22] = [
         Sub::WindowsExplorer,
         Sub::WindowsStartup,
         Sub::WindowsDialogs,
@@ -657,6 +662,8 @@ mod tests {
         Sub::Developer,
         Sub::Diagnostics,
         Sub::Privacy,
+        Sub::AppearanceText,
+        Sub::GeneralSeasonal,
     ];
     /// The categories it made, or gave a new address (`directlook` is `preview` since M19; the old name still opens DirectLook).
     const NEW_CATS: [Cat; 3] = [Cat::Windows, Cat::Look, Cat::Advanced];

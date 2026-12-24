@@ -666,7 +666,7 @@ const SOURCES: &[(Page, &[Sub])] = &[
     (Page::General, &[Sub::GeneralLanguage, Sub::TabsOpening, Sub::GeneralStartup, Sub::Tabs, Sub::ContextMenu, Sub::TwinPane, Sub::Scrolling, Sub::HyperMouse, Sub::GeneralSeasonal]),
     (Page::Actions, &[Sub::Shortcuts, Sub::ShortcutsGlobal]),
     (Page::Files, &[Sub::FilesView, Sub::FilesBehaviour, Sub::FilesDelete, Sub::FilesArchives, Sub::FilesCopy, Sub::FileSearch, Sub::GeneralLanguage, Sub::FilesSizes, Sub::AppearanceSidebar, Sub::Aliases]),
-    (Page::Appearance, &[Sub::AppearanceTheme, Sub::AppearanceGlass, Sub::AppearanceWindow, Sub::Tabs, Sub::AppearanceBars, Sub::AppearanceSidebar, Sub::FilesView, Sub::FilesPreview, Sub::AppearanceHome]),
+    (Page::Appearance, &[Sub::AppearanceTheme, Sub::AppearanceGlass, Sub::AppearanceText, Sub::AppearanceWindow, Sub::Tabs, Sub::AppearanceBars, Sub::AppearanceSidebar, Sub::FilesView, Sub::FilesPreview, Sub::AppearanceHome]),
     (Page::Advanced, &[Sub::FilesArchives, Sub::GeneralBackup, Sub::WindowsStartup, Sub::FilesCopy, Sub::FilesDelete, Sub::Performance, Sub::WindowsExplorer, Sub::Admin, Sub::WindowsDialogs, Sub::ContextMenu, Sub::Diagnostics, Sub::Developer, Sub::Privacy]),
     (Page::Look, &[Sub::LookWindow, Sub::LookContent]),
     // (About's update rows went to System › Updates, its help rows to Help and tips: design 1.11 and 1.12, M21)
@@ -3045,16 +3045,6 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("Menünün üstündeki simge düğmeleri (kes, kopyala, yapıştır, yeniden adlandır, sil…) gösterilmez; bu komutlar menünün başında adları ve kısayollarıyla satır olarak listelenir.")),
         sw("quick-rows", p, s.menu.quick_as_rows, |s, v| s.menu.quick_as_rows = v),
     ));
-    // Windows' pictures in the menus without the rest of the Explorer look (issue 407); in that look they are there already
-    if !s.windows_file_explorer_theme {
-        v.push(card(
-            p,
-            L::Image,
-            t!("Menülerde Windows simgeleri"),
-            Some(t!("Sağ tık menülerinde Windows Dosya Gezgini'nin simgeleri, görünümün geri kalanı değişmeden")),
-            sw("menu-win-icons", p, s.menu_windows_icons, |s, v| s.menu_windows_icons = v),
-        ));
-    }
     v.push(card(
         p,
         L::ListFilter,
@@ -4309,6 +4299,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         )),
         (ag(AppearanceGroup::Glass), hyperglass_tuning(p, s, cx)),
         (ag(AppearanceGroup::Theme), accent_card(p, s)),
+        (ag(AppearanceGroup::Theme), accent_parts_card(p, s, cx)),
         (ag(AppearanceGroup::Tabs), card(
             p,
             L::AppWindow,
@@ -4424,7 +4415,8 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             Some(t!("Windows Dosya Gezgini görünümünde menüler Windows'un kendi menüsü boyutunda olur: daha sık satırlar ve 12 piksel yazı")),
             sw("compact-menus", p, s.compact_menus, |s, v| s.compact_menus = v),
         )),
-        (ag(AppearanceGroup::Toolbar), card(
+        // (a part of the File Explorer look, on Window with it: design 1.2.4, M22)
+        (ag(AppearanceGroup::Window), card(
             p,
             L::PanelTop,
             t!("Komut çubuğu yalnızca listenin üstünde"),
@@ -4461,57 +4453,12 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 |s, v| s.command_bar_height = v,
             ),
         )),
-        (ag(AppearanceGroup::Window), card(
-            p,
-            L::Minimize2,
-            t!("Kompakt pencere"),
-            Some(t!("Sekmeler, adres çubuğu ve komut çubuğu daha ince olur, içerik pencerenin sağına ve altına kadar uzanır. Simgeler ve yazılar aynı boyda kalır.")),
-            sw("compact-window", p, s.compact_window, |s, v| s.compact_window = v),
-        )),
         (ag(AppearanceGroup::Files), card(
             p,
             L::Rows3,
             t!("Sıkışık öğeler"),
             Some(t!("Explorer'ın sıkışık görünümü gibi: ayrıntılar görünümünde satırlar incelir, ızgarada öğeler birbirine ve adlar simgelerine yaklaşır. Her klasörde geçerlidir.")),
             sw("compact-items", p, s.compact_items, |s, v| s.compact_items = v),
-        )),
-        (ag(AppearanceGroup::Sidebar), card(
-            p,
-            L::PanelLeft,
-            t!("Kenar çubuğunda yazı boyutu"),
-            Some(t!("Yalnızca kenar çubuğundaki yazıların boyutu; pencerenin geri kalanı değişmez")),
-            dropdown(
-                "sidebar-text-size",
-                p,
-                u32::from(s.sidebar_text_percent),
-                vec![
-                    (0, t!("Pencereyle aynı").into()),
-                    (87, t!("Çok küçük").into()),
-                    (93, t!("Küçük").into()),
-                    (100, t!("Normal").into()),
-                    (112, t!("Büyük").into()),
-                    (125, t!("Çok büyük").into()),
-                ],
-                |s, v| s.sidebar_text_percent = v as u16,
-            ),
-        )),
-        (ag(AppearanceGroup::Sidebar), card(
-            p,
-            L::Rows3,
-            t!("Kenar çubuğu satırları"),
-            Some(t!("Satırlar inceldikçe kaydırmadan daha çok yer görünür")),
-            // Keep the density flags mutually exclusive when choosing a row size.
-            dropdown(
-                "sidebar-compact",
-                p,
-                if s.sidebar_extra_compact { 3u8 } else if s.sidebar_compact { 2 } else if s.sidebar_medium { 1 } else { 0 },
-                vec![(0u8, t!("Normal").to_string()), (1, t!("Orta yoğunlukta").to_string()), (2, t!("Sıkışık").to_string()), (3, t!("Çok sıkışık").to_string())],
-                |s, v| {
-                    s.sidebar_extra_compact = v == 3;
-                    s.sidebar_compact = v == 2;
-                    s.sidebar_medium = v == 1;
-                },
-            ),
         )),
         (ag(AppearanceGroup::Sidebar), card(
             p,
@@ -4749,6 +4696,53 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             |s, v| s.text_percent = v as u16,
         ),
     )));
+    // Text and spacing (design 1.2.3, M22): the sidebar's text size and rows and the compact window, three of the five "compact"
+    // places, meet the font and the text size here; the other two are linked (`settings_related`)
+    v.push((ag(AppearanceGroup::Text), card(
+        p,
+        L::PanelLeft,
+        t!("Kenar çubuğunda yazı boyutu"),
+        Some(t!("Yalnızca kenar çubuğundaki yazıların boyutu; pencerenin geri kalanı değişmez")),
+        dropdown(
+            "sidebar-text-size",
+            p,
+            u32::from(s.sidebar_text_percent),
+            vec![
+                (0, t!("Pencereyle aynı").into()),
+                (87, t!("Çok küçük").into()),
+                (93, t!("Küçük").into()),
+                (100, t!("Normal").into()),
+                (112, t!("Büyük").into()),
+                (125, t!("Çok büyük").into()),
+            ],
+            |s, v| s.sidebar_text_percent = v as u16,
+        ),
+    )));
+    v.push((ag(AppearanceGroup::Text), card(
+        p,
+        L::Minimize2,
+        t!("Kompakt pencere"),
+        Some(t!("Sekmeler, adres çubuğu ve komut çubuğu daha ince olur, içerik pencerenin sağına ve altına kadar uzanır. Simgeler ve yazılar aynı boyda kalır.")),
+        sw("compact-window", p, s.compact_window, |s, v| s.compact_window = v),
+    )));
+    v.push((ag(AppearanceGroup::Text), card(
+        p,
+        L::Rows3,
+        t!("Kenar çubuğu satırları"),
+        Some(t!("Satırlar inceldikçe kaydırmadan daha çok yer görünür")),
+        // Keep the density flags mutually exclusive when choosing a row size.
+        dropdown(
+            "sidebar-compact",
+            p,
+            if s.sidebar_extra_compact { 3u8 } else if s.sidebar_compact { 2 } else if s.sidebar_medium { 1 } else { 0 },
+            vec![(0u8, t!("Normal").to_string()), (1, t!("Orta yoğunlukta").to_string()), (2, t!("Sıkışık").to_string()), (3, t!("Çok sıkışık").to_string())],
+            |s, v| {
+                s.sidebar_extra_compact = v == 3;
+                s.sidebar_compact = v == 2;
+                s.sidebar_medium = v == 1;
+            },
+        ),
+    )));
     v.push((ag(AppearanceGroup::Window), card(p, L::PanelBottom, t!("Durum çubuğunu göster"), None, sw("statusbar", p, s.show_statusbar, |s, v| s.show_statusbar = v))));
     v.push((ag(AppearanceGroup::Window), card(
         p,
@@ -4756,6 +4750,14 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         t!("Durum çubuğunda toplam medya süresi"),
         Some(t!("Video veya ses dosyaları seçildiğinde durum çubuğunda toplam süreyi gösterir")),
         sw("statusbar-media-duration", p, s.statusbar_media_duration, |s, v| s.statusbar_media_duration = v),
+    )));
+    // (a status bar row, from Performance, M22: it shows something in the window and makes nothing faster)
+    v.push((ag(AppearanceGroup::Window), card(
+        p,
+        L::Activity,
+        t!("Durum çubuğunda performans bilgisi"),
+        Some(t!("Klasörün listelenme süresi ve çizim yöntemi (GPU / CPU)")),
+        sw("perf-info", p, s.show_perf_info, |s, v| s.show_perf_info = v),
     )));
     v.push((ag(AppearanceGroup::Preview), card(p, L::PanelRight, t!("Önizleme paneli"), Some("Alt+P"), sw("preview", p, s.preview_open, |s, v| s.preview_open = v))));
     v.push((ag(AppearanceGroup::Preview), card(
@@ -4809,16 +4811,37 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("İki dosya seçiliyken (ya da bölünmüş sekmenin her panelinde birer dosya) önizleme farklarını göstermeyi önerir")),
         sw("preview-compare", p, s.preview_compare, |s, v| s.preview_compare = v),
     )));
-    // the sidebar's rows and the tabs with Windows' own pictures, as the Explorer look has them (issue 1211); that look has them anyway
-    if !s.windows_file_explorer_theme {
-        v.push((ag(AppearanceGroup::Sidebar), card(
-            p,
-            L::Image,
-            t!("Kenar çubuğunda ve sekmelerde Windows simgeleri"),
-            Some(t!("Kenar çubuğunun satırlarında ve sekmelerde Windows Dosya Gezgini'nin simgeleri")),
-            sw("sidebar-win-icons", p, s.sidebar_windows_icons, |s, v| s.sidebar_windows_icons = v),
-        )));
-    }
+    // Window › Windows' own icons (design 1.2.4, M22): the three switches for Windows' own pictures meet here; they were on the
+    // Sidebar, Toolbar and right-click menu pages. The File Explorer look has them anyway: there they are dimmed and say so (they
+    // were left out, and people did not find them again)
+    let explorer_look = s.windows_file_explorer_theme;
+    let in_explorer_look = |row: AnyElement| if explorer_look { inert_with_line(p, 50., t!("Dosya Gezgini görünümünde zaten açık."), row) } else { row };
+    // the sidebar's rows and the tabs with Windows' own pictures, as the Explorer look has them (issue 1211)
+    v.push((ag(AppearanceGroup::WinIcons), in_explorer_look(card(
+        p,
+        L::Image,
+        t!("Kenar çubuğunda ve sekmelerde Windows simgeleri"),
+        Some(t!("Kenar çubuğunun satırlarında ve sekmelerde Windows Dosya Gezgini'nin simgeleri")),
+        sw("sidebar-win-icons", p, s.sidebar_windows_icons, |s, v| s.sidebar_windows_icons = v),
+    ))));
+    // the toolbar's (issue 382): they do something only while the toolbar is shown
+    let toolbar_icons = card(
+        p,
+        L::Image,
+        t!("Windows simgeleri"),
+        Some(t!("Araç çubuğunda Windows Dosya Gezgini'nin simgeleri")),
+        sw("tb-win-icons", p, s.toolbar_windows_icons, |s, v| s.toolbar_windows_icons = v),
+    );
+    let toolbar_icons = needs_on(p, "tb-win-icons-toolbar", s.show_toolbar || explorer_look, t!("Araç çubuğunu göster"), toolbar_icons, |_, cx| settings::update(cx, |s| s.show_toolbar = true));
+    v.push((ag(AppearanceGroup::WinIcons), in_explorer_look(toolbar_icons)));
+    // the right-click menus' without the rest of the Explorer look (issue 407)
+    v.push((ag(AppearanceGroup::WinIcons), in_explorer_look(card(
+        p,
+        L::Image,
+        t!("Menülerde Windows simgeleri"),
+        Some(t!("Sağ tık menülerinde Windows Dosya Gezgini'nin simgeleri, görünümün geri kalanı değişmeden")),
+        sw("menu-win-icons", p, s.menu_windows_icons, |s, v| s.menu_windows_icons = v),
+    ))));
     let hidden = s.sidebar_hidden.clone();
     let libs = s.show_libraries;
     let user_folders = s.sidebar_user_folders;
@@ -4937,7 +4960,6 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     let bar_order = crate::toolbar_layout::order(&s.toolbar_order, explorer);
     let bar_looks = s.toolbar_look.clone();
     let icon_size = s.toolbar_icon_size;
-    let windows_icons = s.toolbar_windows_icons;
     // the switch and the buttons it shows stand together (issue 111)
     v.push((ag(AppearanceGroup::Toolbar), card(p, L::PanelTop, t!("Araç çubuğunu göster"), Some("Ctrl+Shift+B"), sw("toolbar", p, s.show_toolbar, |s, v| s.show_toolbar = v))));
     v.push((ag(AppearanceGroup::Toolbar), expander(
@@ -5052,23 +5074,8 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                     },
                 ),
             ));
-            // Windows' own pictures, as in the Explorer look (issue 382)
-            if !explorer {
-                rows.push(sub(
-                    &pp,
-                    t!("Windows simgeleri"),
-                    Some(t!("Araç çubuğunda Windows Dosya Gezgini'nin simgeleri")),
-                    switch("tb-win-icons", &pp, windows_icons, move |_, cx| settings::update(cx, |s| s.toolbar_windows_icons = !windows_icons)),
-                ));
-            }
-            // the pictures in the accent colour (issue 413)
-            let accent_icons = s.toolbar_accent_icons;
-            rows.push(sub(
-                &pp,
-                t!("Simgeler vurgu renginde"),
-                Some(t!("Araç çubuğunun simgeleri Windows'un vurgu renginde, Files'taki gibi")),
-                switch("tb-accent-icons", &pp, accent_icons, move |_, cx| settings::update(cx, |s| s.toolbar_accent_icons = !accent_icons)),
-            ));
+            // (Windows' own pictures and the pictures in the accent colour are with their kind now: Window › Windows' own icons and
+            // the accent colour of Theme and colours, M22)
             // the left group in its order, lines included
             for (i, name) in bar_order.iter().enumerate() {
                 // where the right side begins: what is under it stands at the right of the bar (issue 405)
@@ -5193,39 +5200,6 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             cx,
         )));
     }
-    // the accent colour over parts of the window's top, each on its own switch (2026-12-14)
-    let accent_parts = [s.accent_active_tab, s.accent_address_bar, s.accent_commandbar];
-    v.push((ag(AppearanceGroup::Theme), expander(
-        "accent-parts",
-        p,
-        L::Palette,
-        t!("Vurgu rengi pencerenin üstünde"),
-        Some(t!("Seçili sekme, adres çubuğu ve komut çubuğu vurgu renginin hafif bir tonunu alır, her biri kendi anahtarıyla.")),
-        None,
-        move || {
-            const PARTS: [(&str, &str); 3] = [
-                ("accent-active-tab", "Seçili sekme"),
-                ("accent-address-bar", "Adres çubuğu"),
-                ("accent-commandbar", "Komut çubuğu"),
-            ];
-            PARTS
-                .iter()
-                .enumerate()
-                .map(|(i, &(id, label))| {
-                    let on = accent_parts[i];
-                    sub(&pp, crate::i18n::t(label), None, switch(id, &pp, on, move |_, cx| settings::update(cx, |s| {
-                        let field = match i {
-                            0 => &mut s.accent_active_tab,
-                            1 => &mut s.accent_address_bar,
-                            _ => &mut s.accent_commandbar,
-                        };
-                        *field = !on;
-                    })))
-                })
-                .collect()
-        },
-        cx,
-    )));
     let home_hidden = s.home_hidden.clone();
     let recent_arrivals = s.recent_arrivals;
     let split_drives = s.home_split_drives;
@@ -5295,6 +5269,7 @@ enum AppearanceGroup {
     Glass,
     Text,
     Window,
+    WinIcons,
     Tabs,
     Toolbar,
     Sidebar,
@@ -5314,9 +5289,10 @@ impl AppearanceGroup {
     /// The sub-page a heading's settings are on now.
     fn sub(self) -> Sub {
         match self {
-            Self::Theme | Self::Text => Sub::AppearanceTheme,
+            Self::Theme => Sub::AppearanceTheme,
+            Self::Text => Sub::AppearanceText,
             Self::Glass => Sub::AppearanceGlass,
-            Self::Window => Sub::AppearanceWindow,
+            Self::Window | Self::WinIcons => Sub::AppearanceWindow,
             Self::Tabs => Sub::Tabs,
             Self::Toolbar => Sub::AppearanceBars,
             Self::Sidebar => Sub::AppearanceSidebar,
@@ -5326,7 +5302,7 @@ impl AppearanceGroup {
         }
     }
 
-    const ALL: [AppearanceGroup; 10] = [Self::Theme, Self::Glass, Self::Text, Self::Window, Self::Tabs, Self::Toolbar, Self::Sidebar, Self::Files, Self::Preview, Self::Home];
+    const ALL: [AppearanceGroup; 11] = [Self::Theme, Self::Glass, Self::Text, Self::Window, Self::WinIcons, Self::Tabs, Self::Toolbar, Self::Sidebar, Self::Files, Self::Preview, Self::Home];
 
     fn title(self) -> &'static str {
         match self {
@@ -5334,6 +5310,7 @@ impl AppearanceGroup {
             Self::Glass => t!("Cam ve saydamlık"),
             Self::Text => t!("Yazı"),
             Self::Window => t!("Pencere"),
+            Self::WinIcons => t!("Windows'un kendi simgeleri"),
             Self::Tabs => t!("Sekmeler"),
             Self::Toolbar => t!("Araç çubuğu"),
             Self::Sidebar => t!("Kenar çubuğu"),
@@ -5424,6 +5401,54 @@ fn confirm_apply_layout(window: &mut Window, cx: &mut App) {
         window,
         cx,
     );
+}
+
+/// Where the accent colour shows besides its own places (design 1.2.1, M22): the window's top, each part on its own switch
+/// (2026-12-14), and the toolbar's pictures (issue 413), which were on the Toolbar page. Under the accent colour: one cluster for the
+/// three "accent" ideas that were on two pages.
+fn accent_parts_card(p: &Palette, s: &Settings, cx: &mut App) -> AnyElement {
+    let pp = *p;
+    let accent_parts = [s.accent_active_tab, s.accent_address_bar, s.accent_commandbar];
+    let accent_icons = s.toolbar_accent_icons;
+    expander(
+        "accent-parts",
+        p,
+        L::Palette,
+        t!("Vurgu rengi pencerenin üstünde"),
+        Some(t!("Seçili sekme, adres çubuğu ve komut çubuğu vurgu renginin hafif bir tonunu alır, her biri kendi anahtarıyla.")),
+        None,
+        move || {
+            const PARTS: [(&str, &str); 3] = [
+                ("accent-active-tab", "Seçili sekme"),
+                ("accent-address-bar", "Adres çubuğu"),
+                ("accent-commandbar", "Komut çubuğu"),
+            ];
+            let mut rows: Vec<AnyElement> = PARTS
+                .iter()
+                .enumerate()
+                .map(|(i, &(id, label))| {
+                    let on = accent_parts[i];
+                    sub(&pp, crate::i18n::t(label), None, switch(id, &pp, on, move |_, cx| settings::update(cx, |s| {
+                        let field = match i {
+                            0 => &mut s.accent_active_tab,
+                            1 => &mut s.accent_address_bar,
+                            _ => &mut s.accent_commandbar,
+                        };
+                        *field = !on;
+                    })))
+                })
+                .collect();
+            // the toolbar's pictures in the accent colour (issue 413)
+            rows.push(sub(
+                &pp,
+                t!("Simgeler vurgu renginde"),
+                Some(t!("Araç çubuğunun simgeleri Windows'un vurgu renginde, Files'taki gibi")),
+                switch("tb-accent-icons", &pp, accent_icons, move |_, cx| settings::update(cx, |s| s.toolbar_accent_icons = !accent_icons)),
+            ));
+            rows
+        },
+        cx,
+    )
 }
 
 /// What Ctrl+wheel does over the file list: one choice over the two switches it was (design 1.9.3, 4.7). WHY: with both on, the
@@ -7706,13 +7731,6 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     ]);
     part_at(out.len(), Sub::Performance);
     out.extend(vec![
-        card(
-            p,
-            L::Activity,
-            t!("Durum çubuğunda performans bilgisi"),
-            Some(t!("Klasörün listelenme süresi ve çizim yöntemi (GPU / CPU)")),
-            sw("perf-info", p, s.show_perf_info, |s, v| s.show_perf_info = v),
-        ),
         shell(p)
             .child(card_body(
                 p,
@@ -9669,8 +9687,9 @@ mod placement_tests {
         let want = [
             (G::Theme, Sub::AppearanceTheme),
             (G::Glass, Sub::AppearanceGlass),
-            (G::Text, Sub::AppearanceTheme),
+            (G::Text, Sub::AppearanceText),
             (G::Window, Sub::AppearanceWindow),
+            (G::WinIcons, Sub::AppearanceWindow),
             (G::Tabs, Sub::Tabs),
             (G::Toolbar, Sub::AppearanceBars),
             (G::Sidebar, Sub::AppearanceSidebar),

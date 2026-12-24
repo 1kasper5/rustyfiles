@@ -23,6 +23,8 @@ pub fn related(sub: Sub) -> &'static [(Sub, &'static str)] {
         Sub::FileSearch => &[(Sub::HyperSearch, "Web araması"), (Sub::FilesSizes, "Klasör boyutlarını Everything'den al")],
         Sub::FilesSizes => &[(Sub::FileSearch, "Hızlı arama dizini")],
         Sub::AppearanceWindow => &[(Sub::AppearanceGlass, "Düz arka plan")],
+        // (design 1.13: the other two of the five "compact" places, and the Dock's tray, whose homes are their own pages)
+        Sub::AppearanceText => &[(Sub::FilesView, "Sıkışık öğeler"), (Sub::AppearanceWindow, "Kompakt menüler"), (Sub::DockRight, "Sıkışık tepsi")],
         // (design 1.2.2: the two other places glass is, whose homes are elsewhere)
         Sub::AppearanceGlass => &[(Sub::DockAltTab, "Alt+Tab'da cam arka plan"), (Sub::WindowsDialogs, "Aç / Kaydet penceresinde de HyperGlass")],
         Sub::DockGeneral => &[(Sub::Desktop, "Masaüstü simgelerini göster")],
@@ -57,6 +59,10 @@ mod tests {
             return Some(Sub::Desktop);
         }
         let src = include_str!("settings_view.rs");
+        // (the Look and feel page function puts each row in a group, `ag(AppearanceGroup::…)`, and a group is a sub-page)
+        if let Some(sub) = sub_in_appearance(src, title) {
+            return Some(sub);
+        }
         let names: Vec<(String, Sub)> = SUBS.iter().map(|i| (format!("{:?}", i.sub), i.sub)).collect();
         let by_name = |n: &str| names.iter().find(|(s, _)| s == n).map(|x| x.1);
         for (func, home) in [
@@ -85,6 +91,28 @@ mod tests {
             });
         }
         None
+    }
+
+    /// The sub-page of a row of `settings_view::appearance`, by the group named last before its title (`AppearanceGroup::sub`).
+    fn sub_in_appearance(src: &str, title: &str) -> Option<Sub> {
+        let start = src.find("\nfn appearance(")?;
+        let end = src[start + 1..].find("\nfn ").map_or(src.len(), |e| start + 1 + e);
+        let body = &src[start..end];
+        let at = body.find(&format!("t!(\"{title}\")"))?;
+        let g = body[..at].rfind("ag(AppearanceGroup::")? + "ag(AppearanceGroup::".len();
+        Some(match body[g..].split(')').next()? {
+            "Theme" => Sub::AppearanceTheme,
+            "Glass" => Sub::AppearanceGlass,
+            "Text" => Sub::AppearanceText,
+            "Window" | "WinIcons" => Sub::AppearanceWindow,
+            "Tabs" => Sub::Tabs,
+            "Toolbar" => Sub::AppearanceBars,
+            "Sidebar" => Sub::AppearanceSidebar,
+            "Files" => Sub::FilesView,
+            "Preview" => Sub::FilesPreview,
+            "Home" => Sub::AppearanceHome,
+            _ => return None,
+        })
     }
 
     #[test]

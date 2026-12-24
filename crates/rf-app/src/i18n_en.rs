@@ -3998,6 +3998,15 @@ pub const EN: &[(&str, &str)] = &[
     ("{v} sürümünü atladınız: bu sürüm için güncelleme bildirimi gösterilmez.", "You skipped version {v}: no update notice is shown for it."),
     ("Atlanan bir sürüm yok.", "No version is skipped."),
     ("Atlanan sürüm", "Skipped version"),
+    // Look and feel (M22)
+    ("Yazı ve sıklık", "Text and spacing"),
+    ("Yazı tipi, yazı boyutu ve ne kadar sık", "Font, text size and how tight things are"),
+    ("Açık ve koyu tema, vurgu rengi, arka plan, simge teması", "Light and dark theme, accent colour, background, icon theme"),
+    ("Animasyonlar, menüler, Dosya Gezgini görünümü, durum çubuğu, Windows simgeleri", "Animations, menus, the File Explorer look, the status bar, Windows icons"),
+    ("Süsler", "Decorations"),
+    ("Yılbaşı için kar ve buz", "Snow and frost for the holidays"),
+    ("Windows'un kendi simgeleri", "Windows' own icons"),
+    ("Dosya Gezgini görünümünde zaten açık.", "Already on in the File Explorer look."),
 ];
 
 
