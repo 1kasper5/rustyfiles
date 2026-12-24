@@ -663,7 +663,8 @@ pub(crate) fn note_as(sub: Sub) {
 /// The old pages that give rows to sub-pages, and to which (in the order a sub-page shows rows from several pages). A page not in
 /// the list gives all its rows to its own sub-page (`nav::from_old`).
 const SOURCES: &[(Page, &[Sub])] = &[
-    (Page::General, &[Sub::GeneralLanguage, Sub::TabsOpening, Sub::GeneralStartup, Sub::Tabs, Sub::ContextMenu, Sub::TwinPane, Sub::Scrolling, Sub::HyperMouse, Sub::Shortcuts, Sub::GeneralSeasonal]),
+    (Page::General, &[Sub::GeneralLanguage, Sub::TabsOpening, Sub::GeneralStartup, Sub::Tabs, Sub::ContextMenu, Sub::TwinPane, Sub::Scrolling, Sub::HyperMouse, Sub::GeneralSeasonal]),
+    (Page::Actions, &[Sub::Shortcuts, Sub::ShortcutsGlobal]),
     (Page::Files, &[Sub::FilesView, Sub::FilesBehaviour, Sub::FilesDelete, Sub::FilesArchives, Sub::FilesCopy, Sub::FileSearch, Sub::GeneralLanguage, Sub::FilesSizes, Sub::AppearanceSidebar, Sub::Aliases]),
     (Page::Appearance, &[Sub::AppearanceTheme, Sub::AppearanceGlass, Sub::AppearanceWindow, Sub::Tabs, Sub::AppearanceBars, Sub::AppearanceSidebar, Sub::FilesView, Sub::FilesPreview, Sub::AppearanceHome]),
     (Page::Advanced, &[Sub::FilesArchives, Sub::GeneralBackup, Sub::WindowsStartup, Sub::FilesCopy, Sub::FilesDelete, Sub::Performance, Sub::WindowsExplorer, Sub::Admin, Sub::WindowsDialogs, Sub::ContextMenu, Sub::Diagnostics, Sub::Developer]),
@@ -2244,40 +2245,6 @@ fn quick_search_cards(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement
         file_limits.push(file_limit);
         file_limits.sort_unstable();
     }
-    // The USB stop hotkey's card pair, right after the quick search's: same recording pill, its own capture action.
-    let usb_capture = crate::usb_hotkey::CAPTURE_ACTION;
-    let usb_waiting = crate::keymap_editor::capturing(cx).as_deref() == Some(usb_capture);
-    let usb_shown: SharedString = if usb_waiting {
-        t!("Tuşlara basın…").into()
-    } else if s.usb_stop_hotkey_keys.trim().is_empty() {
-        t!("Kısayol seçin").into()
-    } else {
-        crate::keymap_editor::pretty(&s.usb_stop_hotkey_keys).into()
-    };
-    let usb_keys_desc = match crate::usb_hotkey::problem() {
-        Some(rf_win::hotkey::HotkeyError::Taken) if s.usb_stop_hotkey => t!("Bu kısayolu başka bir uygulama kullanıyor (ChatGPT, Gemini, PowerToys…): başka bir kısayol seçin"),
-        Some(rf_win::hotkey::HotkeyError::Invalid) if s.usb_stop_hotkey => t!("Bu kısayol kullanılamıyor: Ctrl, Alt, Shift ya da Win ile bir tuş seçin"),
-        _ => t!("Değiştirmek için tıklayıp yeni tuşlara basın"),
-    };
-    let usb_warn = s.usb_stop_hotkey && crate::usb_hotkey::problem().is_some();
-    let usb_pill = div()
-        .id("usb-keys")
-        .px_3()
-        .py_1()
-        .rounded(px(4.))
-        .border_1()
-        .border_color(if usb_warn { p.danger } else { p.border })
-        .text_sm()
-        .cursor_pointer()
-        .text_color(if usb_waiting { p.accent } else { p.text })
-        .hover(|d| d.bg(p.pressed))
-        .when(usb_waiting, |d| d.bg(p.selection))
-        .child(usb_shown)
-        .on_click(move |_, window, cx| {
-            crate::keymap_editor::start(usb_capture.to_string(), cx);
-            window.refresh();
-        })
-        .into_any_element();
     let pill = div()
         .id("qs-keys")
         .px_3()
@@ -2385,16 +2352,6 @@ fn quick_search_cards(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement
     if s.quick_search_bar {
         cards.push(card(p, L::Move, t!("Çubuğun yeri"), Some(t!("Çubuğu simgesinden sürükleyin; simgeye çift tıklamak onu kendi yerine döndürür")), bar_place));
     }
-    cards.extend([
-        card(
-            p,
-            L::Usb,
-            t!("USB sürücüsünü zorla durdur / yeniden bağla"),
-            Some(t!("Kısayol ilk çıkarılabilir USB sürücüsünü zorla durdurur; durdurulmuş bir sürücü varsa onu yeniden bağlar. Zorla durdurma yönetici yardımcısını ister")),
-            sw("usb-stop-hotkey", p, s.usb_stop_hotkey, |s, v| s.usb_stop_hotkey = v),
-        ),
-        card(p, L::Keyboard, t!("USB sürücüsünü durdurma kısayolu"), Some(usb_keys_desc), usb_pill),
-    ]);
     cards
 }
 
@@ -3149,9 +3106,18 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         sw("prepare-menu", p, s.menu.prepare_on_hover, |s, v| s.menu.prepare_on_hover = v),
     ));
 
+    // Mouse and touchpad (design 1.9.3, M20): the scrolling switch, and Ctrl+wheel and the pinch from Layout and sorting, where
+    // people did not look for what a mouse does
     part_at(v.len(), Sub::Scrolling);
-    v.push(section(p, t!("Kaydırma")));
     v.push(card(p, L::ChevronsUpDown, t!("Akıcı kaydırma"), None, sw("smooth", p, s.smooth_scroll, |s, v| s.smooth_scroll = v)));
+    v.push(ctrl_wheel_card(p, s));
+    v.push(card(
+        p,
+        L::MousePointer,
+        t!("Dokunmatik yüzeyle sıkıştırınca boyut değişsin"),
+        Some(t!("Açıkken iki parmakla sıkıştırmak veya açmak öğe boyutunu değiştirir (Ctrl+tekerlek gibi). Kapalıyken hareket yoksayılır.")),
+        sw("pinch-zoom", p, s.pinch_zoom, |s, v| s.pinch_zoom = v),
+    ));
     // HyperMouse: the pointer's motion blur and shake to find, both drawn by the `--cursor-blur` helper (cursor_blur)
     part_at(v.len(), Sub::HyperMouse);
     v.push(cursor_blur_card(p, s, cx));
@@ -3162,29 +3128,6 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("Mac'teki gibi: fareyi hızlıca sağa sola sallayınca imleç büyür, kaybolduğunda kolayca bulunur; durunca eski boyutuna döner.")),
         sw("cursor-shake", p, s.cursor_shake, |s, v| s.cursor_shake = v),
     ));
-    part_at(v.len(), Sub::Shortcuts);
-    v.push(card(
-        p,
-        L::ClipboardPaste,
-        t!("Win+V ile rustyfiles pano geçmişini aç"),
-        Some(t!("rustyfiles çalışırken kopyaladıklarınızı yalnızca bellekte tutar. Kapatınca geçmiş silinir. rustyfiles kabuğunda Windows tuşunun Başlat’ı açması gerekir.")),
-        sw("clipboard-history", p, s.shell_clip_panel, |s, v| s.shell_clip_panel = v),
-    ));
-    v.push(card(
-        p,
-        L::Keyboard,
-        t!("Win+. ile rustyfiles emoji panelini aç"),
-        Some(t!("rustyfiles çalışırken Dosya Gezgini ile birlikte de kullanabilirsiniz. Pano geçmişini açmaz.")),
-        sw("emoji-panel", p, s.emoji_panel, |s, v| s.emoji_panel = v),
-    ));
-    v.push(card(
-        p,
-        L::Keyboard,
-        t!("Tab ile sekmeler, kenar çubuğu ve paneller arasında dolaş"),
-        Some(t!("Tab ve Shift+Tab sırayla sekme çubuğuna (Sol/Sağ sekme seçer, Enter getirir), kenar çubuğuna (klasör ağacı ya da yerler; oklar gezinir, Enter açar), sol ve sağ panele geçer. Odaklanan yer bir çerçeveyle gösterilir.")),
-        sw("tab-focus-cycle", p, s.tab_focus_cycle, |s, v| s.tab_focus_cycle = v),
-    ));
-    v.extend(crate::snip::settings_cards(p, s));
     // the season's decorations (seasonal.rs): the switch is always here; what it says follows the season an update turned on
     part_at(v.len(), Sub::GeneralSeasonal);
     v.push(card(
@@ -5479,6 +5422,63 @@ fn confirm_apply_layout(window: &mut Window, cx: &mut App) {
     );
 }
 
+/// What Ctrl+wheel does over the file list: one choice over the two switches it was (design 1.9.3, 4.7). WHY: with both on, the
+/// second ("only scrolls") won in folder_view.rs and the first did nothing, with nothing on the page to say so. Stored as before,
+/// in `ctrl_wheel_layouts` and `ctrl_wheel_scrolls`; nothing is migrated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CtrlWheel {
+    /// Both off: Ctrl+wheel zooms, as in File Explorer.
+    Zooms,
+    /// Ctrl+wheel steps through the layouts, Ctrl+Shift+wheel changes the size.
+    Layouts,
+    /// Ctrl+wheel scrolls like the wheel alone.
+    Scrolls,
+}
+
+impl CtrlWheel {
+    pub(crate) const ALL: [CtrlWheel; 3] = [CtrlWheel::Zooms, CtrlWheel::Layouts, CtrlWheel::Scrolls];
+
+    /// The choice the two switches make, read as the file list reads them: scrolling wins (the old both-on state reads so).
+    pub(crate) fn of(s: &Settings) -> Self {
+        if s.ctrl_wheel_scrolls {
+            CtrlWheel::Scrolls
+        } else if s.ctrl_wheel_layouts {
+            CtrlWheel::Layouts
+        } else {
+            CtrlWheel::Zooms
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            CtrlWheel::Zooms => t!("Yakınlaştırır (Dosya Gezgini gibi)"),
+            CtrlWheel::Layouts => t!("Düzeni değiştirir (Shift: boyutu)"),
+            CtrlWheel::Scrolls => t!("Yalnızca kaydırır"),
+        }
+    }
+}
+
+/// The Ctrl+wheel row of Mouse and touchpad.
+fn ctrl_wheel_card(p: &Palette, s: &Settings) -> AnyElement {
+    // (a file with both switches on matches no choice: it shows the one that wins, and says so)
+    let desc = if s.ctrl_wheel_layouts && s.ctrl_wheel_scrolls {
+        t!("Ayar dosyasında iki anahtar da açık: yalnızca kaydırma geçerli. Bir seçim yapınca düzelir.")
+    } else {
+        t!("Dosya listesinin üzerinde Ctrl basılıyken tekerleğin ne yapacağı. Düzeni değiştirirken Ctrl+Shift+tekerlek o düzenin boyutunu değiştirir.")
+    };
+    card(
+        p,
+        L::MousePointer,
+        t!("Ctrl+tekerlek"),
+        Some(desc),
+        // (written as the file list expects it: at most one of the two on)
+        dropdown("ctrl-wheel", p, CtrlWheel::of(s), CtrlWheel::ALL.iter().map(|c| (*c, c.name().to_string())).collect(), |s, v| {
+            s.ctrl_wheel_layouts = v == CtrlWheel::Layouts;
+            s.ctrl_wheel_scrolls = v == CtrlWheel::Scrolls;
+        }),
+    )
+}
+
 fn layout(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     use rf_core::SortKey;
     let mut v = vec![
@@ -5489,27 +5489,6 @@ fn layout(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             t!("Düzen ve sıralamayı tüm klasörlerde eşitle"),
             Some(t!("Kapalıyken her klasör kendi görünümünü ve sıralamasını hatırlar.")),
             sw("sync-layout", p, s.sync_layout, |s, v| s.sync_layout = v),
-        ),
-        card(
-            p,
-            L::MousePointer,
-            t!("Ctrl+tekerlek düzeni değiştirsin"),
-            Some(t!("Açıkken Ctrl+tekerlek düzenler arasında gezer (Ayrıntılar, Liste, Kartlar, Izgara, Sütunlar), Ctrl+Shift+tekerlek o düzenin boyutunu değiştirir. Kapalıyken Explorer'daki gibi yakınlaştırır.")),
-            sw("ctrl-wheel-layouts", p, s.ctrl_wheel_layouts, |s, v| s.ctrl_wheel_layouts = v),
-        ),
-        card(
-            p,
-            L::MousePointer,
-            t!("Ctrl+tekerlek yalnızca kaydırsın"),
-            Some(t!("Açıkken Ctrl basılıyken de tekerlek ve dokunmatik yüzey listeyi kaydırır; Ctrl+tıklamayla seçerken görünüm değişmez.")),
-            sw("ctrl-wheel-scrolls", p, s.ctrl_wheel_scrolls, |s, v| s.ctrl_wheel_scrolls = v),
-        ),
-        card(
-            p,
-            L::MousePointer,
-            t!("Dokunmatik yüzeyle sıkıştırınca boyut değişsin"),
-            Some(t!("Açıkken iki parmakla sıkıştırmak veya açmak öğe boyutunu değiştirir (Ctrl+tekerlek gibi). Kapalıyken hareket yoksayılır.")),
-            sw("pinch-zoom", p, s.pinch_zoom, |s, v| s.pinch_zoom = v),
         ),
         card(
             p,
@@ -5873,38 +5852,6 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         sw("details-name-only", p, s.details_name_only, |s, v| s.details_name_only = v),
     ));
     v.push(card(p, L::FolderUp, t!("Yukarı çıkınca önceki klasörü seç"), None, sw("prev-sel", p, s.select_previous_on_up, |s, v| s.select_previous_on_up = v)));
-    v.push(section(p, t!("Klavye ve fare")));
-    v.push(card(
-        p,
-        L::Keyboard,
-        t!("Backspace ile üst klasöre git"),
-        Some(t!("Kapalıyken Backspace dosya listesinde geçmişte geri gider. Açıkken filtre boşsa üst klasöre gider.")),
-        sw("backspace-to-parent", p, s.backspace_to_parent, |s, v| s.backspace_to_parent = v),
-    ));
-    // (Total Commander's function keys in the file list, off by default)
-    v.push(card(
-        p,
-        L::Keyboard,
-        t!("Total Commander tuşları (F5 kopyala, F6 taşı, F7 yeni klasör, Insert işaretle)"),
-        Some(t!("Dosya listesinde F5 ve F6 seçimi diğer panele kopyalar ve taşır (tek panelde bir klasör sorarlar), F7 yeni klasör açar, Insert imleçteki öğeyi işaretleyip bir alta geçer. Yenileme Ctrl+R ile yapılır; paneller arasında Tab ya da komut paletiyle geçilir.")),
-        sw("tc-keys", p, s.tc_keys, |s, v| s.tc_keys = v),
-    ));
-    // (F5, F6 and F8 ask first, as Total Commander does; off by default)
-    v.push(card(
-        p,
-        L::ListChecks,
-        t!("Total Commander tuşları önce sorsun (F5, F6, F8)"),
-        Some(t!("F5 kopyalamadan, F6 taşımadan ve F8 silmeden önce öğelerin listesini gösteren bir soru açılır; kopyalama ve taşımada hedef klasör düzenlenebilir. Tamam (Enter) yapar, İptal (Esc) yapmaz. Total Commander tuşları açıkken çalışır.")),
-        sw("tc-confirm-ops", p, s.tc_confirm_ops, |s, v| s.tc_confirm_ops = v),
-    ));
-    // (the arrows take the marks off as they move, as without the keys; off by default: the marks stay, as in Total Commander)
-    v.push(card(
-        p,
-        L::ListChecks,
-        t!("Total Commander tuşlarında oklar işaretleri kaldırsın"),
-        Some(t!("Ctrl basılı değilken oklar, Home/End ve Page Up/Down imleci taşırken tüm işaretleri ve seçimi kaldırır. Ctrl ile imleç işaretlere dokunmadan gider, Shift seçimi genişletir; Insert, Boşluk ve * işaretlemeye devam eder. Total Commander tuşları açıkken çalışır.")),
-        sw("tc-arrows-unmark", p, s.tc_arrows_unmark, |s, v| s.tc_arrows_unmark = v),
-    ));
     v.push(section(p, t!("Adres çubuğu")));
     v.push(card(
         p,
@@ -6310,8 +6257,16 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
 /// `capturing`: the command waiting for new keys. `user_keys`: the user's own keys of a command, in GPUI syntax.
 fn shortcut_grid(p: &Palette, entries: Vec<(&'static str, &'static str, String)>, capturing: Option<&str>, user_keys: &dyn Fn(&str) -> Option<String>) -> Div {
     let conflicts = crate::keymap_editor::conflicts(&entries, user_keys);
-    let mut grid = div().px_4().py_3().flex().flex_wrap().gap_x_6().gap_y_0p5();
+    // (design 1.9.1: the hundred commands were one unsorted grid; now one grid per group, and a clash is named on top, where it is
+    // seen without scrolling through them all)
+    let mut clashes: Vec<String> = entries
+        .iter()
+        .filter_map(|(label, _, action)| conflicts.get(action).map(|other| format!("{} = {}", crate::i18n::t(label), crate::i18n::t(other))))
+        .collect();
+    clashes.sort();
+    let mut groups: Vec<Vec<AnyElement>> = (0..SHORTCUT_GROUPS.len()).map(|_| Vec::new()).collect();
     for (i, (label, keys, action)) in entries.into_iter().enumerate() {
+        let group = shortcut_group(&action).unwrap_or(SHORTCUT_GROUPS.len() - 1);
         let custom = user_keys(&action);
         // another command has the same keys: both are marked, hovering says which
         let clash = conflicts.get(&action).map(|other| format!("{} {}", t!("Aynı kısayol:"), crate::i18n::t(other)));
@@ -6393,23 +6348,156 @@ fn shortcut_grid(p: &Palette, entries: Vec<(&'static str, &'static str, String)>
                             )
                         }),
                 );
-        grid = grid.child(found_mark(named, p, row));
+        groups[group].push(found_mark(named, p, row).into_any_element());
     }
-    grid
+    let mut out = v_flex().px_4().py_3().gap_2();
+    if !clashes.is_empty() {
+        out = out.child(
+            typography::CAPTION
+                .apply(div())
+                .whitespace_normal()
+                .text_color(p.danger)
+                .child(format!("{} {}", t!("Aynı kısayol:"), clashes.join(" · "))),
+        );
+    }
+    for (name, rows) in SHORTCUT_GROUPS.iter().zip(groups) {
+        if rows.is_empty() {
+            continue;
+        }
+        out = out
+            .child(typography::LABEL.apply(div()).pt_2().text_color(p.text_secondary).child(crate::i18n::t(name)))
+            .child(div().flex().flex_wrap().gap_x_6().gap_y_0p5().children(rows));
+    }
+    out
 }
 
+/// The groups of the shortcut grid, in their order (Turkish sources). The last one takes a command no group names yet.
+const SHORTCUT_GROUPS: [&str; 8] = ["Sekmeler", "Gezinme", "Görünüm", "Sıralama", "Bölmeler", "Seçim", "Dosya işlemleri", "Araçlar"];
+
+/// The group of a command of the palette, by its action's short name (`command_palette::shortcut_entries`). `None` for a command
+/// added since: the test below asks for it to be put in a group.
+fn shortcut_group(action: &str) -> Option<usize> {
+    Some(match action {
+        "NewTab" | "NewWindow" | "CloseTab" | "NextTab" | "PrevTab" | "DuplicateTab" | "CloseOtherTabs" | "CloseAllTabs" | "CloseTabsToRight"
+        | "CloseTabsToLeft" | "ReopenClosedTab" | "SearchTabs" | "OpenInNewWindow" | "SaveSession" => 0,
+        "GoBack" | "GoForward" | "GoUp" | "GoHome" | "GoSettings" | "GoRecycleBin" | "FocusAddress" | "FocusSearch" | "ToggleFilter"
+        | "GoToFolderAlias" | "SearchFolderHistory" | "QuickJump" | "Refresh" | "ShowContextMenu" => 1,
+        "ToggleHidden" | "ViewDetails" | "ViewGrid" | "ViewColumns" | "ViewCards" | "ViewList" | "ViewPhotos" | "ZoomIn" | "ZoomOut" | "ToggleShelf"
+        | "ToggleFullscreen" | "ToggleAlwaysOnTop" | "ToggleCompactOverlay" | "TogglePreview" | "ToggleSidebar" | "ToggleTheme"
+        | "ToggleAllGroups" | "ToggleSingleClick" => 2,
+        a if a.starts_with("Sort") => 3,
+        "ToggleDualPane" | "SwitchPane" | "ComparePanes" | "CompareContents" | "CompareSubfolders" | "SelectCompareDifferences"
+        | "SplitPaneSideBySide" | "SplitPaneStacked" | "CloseActivePane" | "CopyToOtherPane" | "MoveToOtherPane" => 4,
+        "SelectAll" | "InvertSelection" | "ToggleSelection" => 5,
+        "NewFolder" | "NewTextFile" | "DownloadFromLink" | "CopyItems" | "CutItems" | "PasteItems" | "PasteIntoSelected" | "PasteShortcut"
+        | "DeleteItems" | "DeletePermanently" | "RenameItem" | "DuplicateItems" | "Undo" | "CopyPath" | "CopyName" | "CopyNameWithoutExtension"
+        | "OpenWith" | "Properties" | "AddToShelf" | "RotateRight" | "RotateLeft" => 6,
+        "OpenTerminal" | "OpenTerminalAdmin" | "OpenInIde" | "EditFiles" | "OrganizeFolder" | "MapNetworkDrive" | "DisconnectNetworkDrive"
+        | "RestartApp" => 7,
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod input_tests {
+    // (explicit names: a glob would bring in the toolkit's `test` attribute)
+    use super::{CtrlWheel, SHORTCUT_GROUPS, Settings, shortcut_group};
+
+    /// Every command of the palette is in a group of the shortcut grid (a new one fails here until it is put in one).
+    #[test]
+    fn every_command_has_a_shortcut_group() {
+        let loose: Vec<String> = crate::command_palette::shortcut_entries().into_iter().map(|e| e.2).filter(|a| shortcut_group(a).is_none()).collect();
+        assert!(loose.is_empty(), "commands in no group of the shortcut grid: {loose:?}");
+        assert!(crate::i18n_en::EN.iter().filter(|(k, _)| SHORTCUT_GROUPS.contains(k)).count() == SHORTCUT_GROUPS.len(), "a group name has no English");
+    }
+
+    /// Guard 13 of the design (5.2) for Ctrl+wheel: each of the four states of its two switches reads as the choice the file list
+    /// acts on (scrolling wins, as in folder_view.rs), and each choice is a list entry.
+    #[test]
+    fn ctrl_wheel_reads_its_two_switches_as_the_file_list_does() {
+        let of = |layouts: bool, scrolls: bool| CtrlWheel::of(&Settings { ctrl_wheel_layouts: layouts, ctrl_wheel_scrolls: scrolls, ..Settings::default() });
+        assert_eq!(of(false, false), CtrlWheel::Zooms);
+        assert_eq!(of(true, false), CtrlWheel::Layouts);
+        assert_eq!(of(false, true), CtrlWheel::Scrolls);
+        assert_eq!(of(true, true), CtrlWheel::Scrolls, "the old both-on state reads as the one that wins");
+        assert_eq!(CtrlWheel::of(&Settings::default()), CtrlWheel::Zooms, "nothing changes for anyone by default");
+        // (the card writes the choice so that it reads back as itself: one switch on at most)
+        let src = include_str!("settings_view.rs");
+        let card = &src[src.find("fn ctrl_wheel_card(").unwrap()..];
+        let card = &card[..card.find("\n}\n").unwrap()];
+        assert!(card.contains("s.ctrl_wheel_layouts = v == CtrlWheel::Layouts;") && card.contains("s.ctrl_wheel_scrolls = v == CtrlWheel::Scrolls;"));
+    }
+}
+
+/// The USB drive's force-stop shortcut (design 1.9.2, M20): its switch heads an expander with the key under it. WHY here: it was the
+/// second shortcut row of HyperSearch's page, though it has nothing to do with search, and its page reset did not reach it.
+fn usb_hotkey_card(p: &Palette, s: &Settings, cx: &mut App) -> AnyElement {
+    let usb_capture = crate::usb_hotkey::CAPTURE_ACTION;
+    let usb_waiting = crate::keymap_editor::capturing(cx).as_deref() == Some(usb_capture);
+    let usb_shown: SharedString = if usb_waiting {
+        t!("Tuşlara basın…").into()
+    } else if s.usb_stop_hotkey_keys.trim().is_empty() {
+        t!("Kısayol seçin").into()
+    } else {
+        crate::keymap_editor::pretty(&s.usb_stop_hotkey_keys).into()
+    };
+    let usb_keys_desc = match crate::usb_hotkey::problem() {
+        Some(rf_win::hotkey::HotkeyError::Taken) if s.usb_stop_hotkey => t!("Bu kısayolu başka bir uygulama kullanıyor (ChatGPT, Gemini, PowerToys…): başka bir kısayol seçin"),
+        Some(rf_win::hotkey::HotkeyError::Invalid) if s.usb_stop_hotkey => t!("Bu kısayol kullanılamıyor: Ctrl, Alt, Shift ya da Win ile bir tuş seçin"),
+        _ => t!("Değiştirmek için tıklayıp yeni tuşlara basın"),
+    };
+    let usb_warn = s.usb_stop_hotkey && crate::usb_hotkey::problem().is_some();
+    let usb_pill = div()
+        .id("usb-keys")
+        .px_3()
+        .py_1()
+        .rounded(px(4.))
+        .border_1()
+        .border_color(if usb_warn { p.danger } else { p.border })
+        .text_sm()
+        .cursor_pointer()
+        .text_color(if usb_waiting { p.accent } else { p.text })
+        .hover(|d| d.bg(p.pressed))
+        .when(usb_waiting, |d| d.bg(p.selection))
+        .child(usb_shown)
+        .on_click(move |_, window, cx| {
+            crate::keymap_editor::start(usb_capture.to_string(), cx);
+            window.refresh();
+        })
+        .into_any_element();
+    toggle_expander(
+        "usb-stop-hotkey",
+        p,
+        L::Usb,
+        t!("USB sürücüsünü zorla durdur / yeniden bağla"),
+        Some(t!("Kısayol ilk çıkarılabilir USB sürücüsünü zorla durdurur; durdurulmuş bir sürücü varsa onu yeniden bağlar. Zorla durdurma yönetici yardımcısını ister")),
+        s.usb_stop_hotkey,
+        |s, v| s.usb_stop_hotkey = v,
+        || vec![Kid::of(sub(p, t!("USB sürücüsünü durdurma kısayolu"), Some(usb_keys_desc), usb_pill))],
+        cx,
+    )
+}
+
+/// A system-wide key that a rustyfiles process catches (design 1.0, "works only while rustyfiles runs"): beside Explorer with the
+/// Dock off, that is the window's own process, so with background mode off the row still works while a window is open. It stays
+/// live and says so, with a button that turns background mode on.
+fn while_running(p: &Palette, id: &'static str, s: &Settings, row: AnyElement) -> AnyElement {
+    // (with the Dock on, its process catches the keys: `keylayer::eligible`)
+    if s.run_in_background || crate::settings_spec::Needs::DockOn.met(s) {
+        return row;
+    }
+    let line = t!("Yalnızca rustyfiles çalışırken işe yarar. Pencere kapalıyken de işe yaraması için “{x}” ayarını açın.").replace("{x}", t!("Pencere kapatılınca arka planda çalışmaya devam et"));
+    v_flex().child(row).child(turn_on_line(p, id, 50., line, t!("Şimdi aç"), |_, cx| settings::update(cx, |s| s.run_in_background = true))).into_any_element()
+}
+
+/// Keyboard and mouse › Shortcuts in rustyfiles, and Shortcuts everywhere (design 1.9.1 and 1.9.2, M20). WHY two pages: the keys that
+/// work only in a rustyfiles window were one grid with the system-wide ones (Win+V, Win+., the USB key) beside it, and the
+/// system-wide ones were on three pages (General, HyperSearch, the add-ons); people could not see all their shortcuts in one place.
 fn actions(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     let capturing = crate::keymap_editor::capturing(cx);
     let entries = crate::command_palette::shortcut_entries();
     let grid = shortcut_grid(p, entries, capturing.as_deref(), &|a| crate::keymap_editor::custom_keys(a, cx));
-    vec![
-        card(
-            p,
-            L::Clock,
-            t!("Komut paletinde geçmiş klasörleri göster"),
-            Some(t!("Yazdıkça daha önce gidilen klasörler komutlarla birlikte listelenir. Ctrl+P her zaman yalnızca geçmiş klasörlerde arar.")),
-            sw("palette-folders", p, s.palette_folder_history, |s, v| s.palette_folder_history = v),
-        ),
+    let mut v = vec![
         shell(p)
             .child(card_body(
                 p,
@@ -6421,7 +6509,84 @@ fn actions(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             .child(div().h(px(1.)).bg(p.divider))
             .child(grid)
             .into_any_element(),
-    ]
+        section(p, t!("Komut paleti")),
+        card(
+            p,
+            L::Clock,
+            t!("Komut paletinde geçmiş klasörleri göster"),
+            Some(t!("Yazdıkça daha önce gidilen klasörler komutlarla birlikte listelenir. Ctrl+P her zaman yalnızca geçmiş klasörlerde arar.")),
+            sw("palette-folders", p, s.palette_folder_history, |s, v| s.palette_folder_history = v),
+        ),
+        section(p, t!("Gezinme")),
+        card(
+            p,
+            L::Keyboard,
+            t!("Tab ile sekmeler, kenar çubuğu ve paneller arasında dolaş"),
+            Some(t!("Tab ve Shift+Tab sırayla sekme çubuğuna (Sol/Sağ sekme seçer, Enter getirir), kenar çubuğuna (klasör ağacı ya da yerler; oklar gezinir, Enter açar), sol ve sağ panele geçer. Odaklanan yer bir çerçeveyle gösterilir.")),
+            sw("tab-focus-cycle", p, s.tab_focus_cycle, |s, v| s.tab_focus_cycle = v),
+        ),
+        // (from Clicking and selecting: a key, looked for among the keys)
+        card(
+            p,
+            L::Keyboard,
+            t!("Backspace ile üst klasöre git"),
+            Some(t!("Kapalıyken Backspace dosya listesinde geçmişte geri gider. Açıkken filtre boşsa üst klasöre gider.")),
+            sw("backspace-to-parent", p, s.backspace_to_parent, |s, v| s.backspace_to_parent = v),
+        ),
+        section(p, t!("Tuş düzenleri")),
+    ];
+    // (Total Commander's function keys in the file list, off by default; its two switches do something only with the keys on, so
+    // they are the expander's children, dimmed while it is off: they were live rows that did nothing then)
+    v.push(toggle_expander(
+        "tc-keys",
+        p,
+        L::Keyboard,
+        t!("Total Commander tuşları (F5 kopyala, F6 taşı, F7 yeni klasör, Insert işaretle)"),
+        Some(t!("Dosya listesinde F5 ve F6 seçimi diğer panele kopyalar ve taşır (tek panelde bir klasör sorarlar), F7 yeni klasör açar, Insert imleçteki öğeyi işaretleyip bir alta geçer. Yenileme Ctrl+R ile yapılır; paneller arasında Tab ya da komut paletiyle geçilir.")),
+        s.tc_keys,
+        |s, v| s.tc_keys = v,
+        || {
+            vec![
+                // (F5, F6 and F8 ask first, as Total Commander does; off by default)
+                Kid::of(sub(
+                    p,
+                    t!("Total Commander tuşları önce sorsun (F5, F6, F8)"),
+                    Some(t!("F5 kopyalamadan, F6 taşımadan ve F8 silmeden önce öğelerin listesini gösteren bir soru açılır; kopyalama ve taşımada hedef klasör düzenlenebilir. Tamam (Enter) yapar, İptal (Esc) yapmaz. Total Commander tuşları açıkken çalışır.")),
+                    sw("tc-confirm-ops", p, s.tc_confirm_ops, |s, v| s.tc_confirm_ops = v),
+                )),
+                // (the arrows take the marks off as they move, as without the keys; off by default: the marks stay, as in Total Commander)
+                Kid::of(sub(
+                    p,
+                    t!("Total Commander tuşlarında oklar işaretleri kaldırsın"),
+                    Some(t!("Ctrl basılı değilken oklar, Home/End ve Page Up/Down imleci taşırken tüm işaretleri ve seçimi kaldırır. Ctrl ile imleç işaretlere dokunmadan gider, Shift seçimi genişletir; Insert, Boşluk ve * işaretlemeye devam eder. Total Commander tuşları açıkken çalışır.")),
+                    sw("tc-arrows-unmark", p, s.tc_arrows_unmark, |s, v| s.tc_arrows_unmark = v),
+                )),
+            ]
+        },
+        cx,
+    ));
+    // Shortcuts everywhere: the keys that work outside rustyfiles' windows (the keys whose home is another page, Alt+Space and the
+    // like, are linked at its end: `settings_related`)
+    part_at(v.len(), Sub::ShortcutsGlobal);
+    let clip = card(
+        p,
+        L::ClipboardPaste,
+        t!("Win+V ile rustyfiles pano geçmişini aç"),
+        Some(t!("rustyfiles çalışırken kopyaladıklarınızı yalnızca bellekte tutar. Kapatınca geçmiş silinir. rustyfiles kabuğunda Windows tuşunun Başlat’ı açması gerekir.")),
+        sw("clipboard-history", p, s.shell_clip_panel, |s, v| s.shell_clip_panel = v),
+    );
+    v.push(while_running(p, "clipboard-history-background", s, clip));
+    let emoji = card(
+        p,
+        L::Keyboard,
+        t!("Win+. ile rustyfiles emoji panelini aç"),
+        Some(t!("rustyfiles çalışırken Dosya Gezgini ile birlikte de kullanabilirsiniz. Pano geçmişini açmaz.")),
+        sw("emoji-panel", p, s.emoji_panel, |s, v| s.emoji_panel = v),
+    );
+    v.push(while_running(p, "emoji-panel-background", s, emoji));
+    v.push(usb_hotkey_card(p, s, cx));
+    v.extend(crate::snip::settings_cards(p, s));
+    v
 }
 
 fn tags(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
@@ -8802,17 +8967,17 @@ mod search_tests {
     #[test]
     fn settings_are_found_by_the_name_of_their_page() {
         let f = |title: &str, sub: Sub| Found { title: title.into(), desc: None, sub, expander: None };
-        let all = vec![f("İmleç hareket bulanıklığı", Sub::HyperMouse), f("Sallayınca imleci büyüt", Sub::HyperMouse), f("Akıcı kaydırma", Sub::Scrolling), f("Kısayollar", Sub::Shortcuts)];
+        let all = vec![f("İmleç hareket bulanıklığı", Sub::HyperMouse), f("Sallayınca imleci büyüt", Sub::HyperMouse), f("Akıcı kaydırma", Sub::Scrolling), f("Klavye kısayolları", Sub::Shortcuts)];
         let titles = |q: &str| matching(all.clone(), q).into_iter().map(|f| f.title).collect::<Vec<_>>();
         assert_eq!(titles("HyperMouse"), vec!["İmleç hareket bulanıklığı", "Sallayınca imleci büyüt"]);
         assert_eq!(titles("hyper mouse"), vec!["İmleç hareket bulanıklığı", "Sallayınca imleci büyüt"]);
         // the blurb of the page counts: its words find the page's settings
         assert!(titles("sallayınca büyüyen").contains(&"İmleç hareket bulanıklığı".to_string()));
-        // "Scrolling and mouse" is the page's English name: the one setting on it is found by it and by "fare" in Turkish
-        assert_eq!(titles("kaydırma ve fare"), vec!["Akıcı kaydırma"]);
+        // "Mouse and touchpad" is the page's English name (M20): a setting on it is found by it and by "fare" in Turkish
+        assert_eq!(titles("fare ve dokunmatik yüzey"), vec!["Akıcı kaydırma"]);
         assert!(titles("mouse").contains(&"Akıcı kaydırma".to_string()));
         // a page name does not pull in settings from other pages
-        assert!(!titles("HyperMouse").contains(&"Kısayollar".to_string()));
+        assert!(!titles("HyperMouse").contains(&"Klavye kısayolları".to_string()));
     }
 
     /// Pull request 1103: "Klasöre taşı" is a new row of the item menu, so its switch is off by default, and the search finds it by
@@ -9433,8 +9598,10 @@ mod placement_tests {
     #[test]
     fn the_settings_people_looked_for_elsewhere_are_on_the_sub_page_they_belong_to() {
         let on = |func: &str, title: &str| sub_in_source(func, title);
-        assert_eq!(on("general", "Win+V ile rustyfiles pano geçmişini aç").as_deref(), Some("Shortcuts"));
-        assert_eq!(on("general", "Win+. ile rustyfiles emoji panelini aç").as_deref(), Some("Shortcuts"));
+        // (design 1.9, M20: the keys that work everywhere on a page of their own, a key of the file list with the keys)
+        assert_eq!(on("actions", "Win+V ile rustyfiles pano geçmişini aç").as_deref(), Some("ShortcutsGlobal"));
+        assert_eq!(on("actions", "Win+. ile rustyfiles emoji panelini aç").as_deref(), Some("ShortcutsGlobal"));
+        assert_eq!(on("actions", "Backspace ile üst klasöre git"), None, "a key of the file list stays on Shortcuts in rustyfiles");
         // Discord, Dugl: the context menu's switches are with the context menu now, not among the tabs
         assert_eq!(on("general", "Sağ tık menüsünde her zaman tüm komutlar").as_deref(), Some("ContextMenu"));
         assert_eq!(on("general", "Benzer komutlar satırın yanında düğme olarak").as_deref(), Some("ContextMenu"));

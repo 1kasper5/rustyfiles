@@ -61,6 +61,7 @@ pub enum Sub {
     FileTypes,
     ContextMenu,
     Shortcuts,
+    ShortcutsGlobal,
     Scrolling,
     HyperMouse,
     HyperSearch,
@@ -136,7 +137,7 @@ const fn s(sub: Sub, cat: Cat, icon: L, name: &'static str, blurb: &'static str,
 }
 
 /// Every sub-page, in the order its category lists them.
-pub static SUBS: [SubInfo; 51] = [
+pub static SUBS: [SubInfo; 52] = [
     s(Sub::GeneralLanguage, Cat::General, L::Languages, "Dil ve bölge", "Arayüzün dili, tarih ve boyut biçimi", true),
     s(Sub::GeneralStartup, Cat::General, L::Power, "Başlangıç", "Hızlı kurulum ve öneriler", true),
     s(Sub::GeneralBackup, Cat::General, L::Archive, "Ayarları yedekle", "Ayarları dışa ve içe aktarma, ayar dosyası", true),
@@ -171,8 +172,11 @@ pub static SUBS: [SubInfo; 51] = [
     s(Sub::Aliases, Cat::Files, L::Bookmark, "Takma adlar", "Klasörlere kısa adlar", true),
     s(Sub::FileTypes, Cat::Files, L::FileType, "Dosya türleri", "Hangi dosyanın hangi programla açılacağı", true),
     s(Sub::ContextMenu, Cat::ContextMenu, L::Menu, "Sağ tık menüsü", "Menüdeki komutlar ve menünün davranışı", true),
-    s(Sub::Shortcuts, Cat::Input, L::Keyboard, "Kısayollar", "Klavye kısayolları, komut paleti", true),
-    s(Sub::Scrolling, Cat::Input, L::Mouse, "Kaydırma ve fare", "Akıcı kaydırma", true),
+    // (design 1.9, M20: the keys of rustyfiles' windows apart from the ones that work everywhere, which were on three pages; and the
+    // mouse's page has what Ctrl+wheel and a pinch do, from Layout and sorting)
+    s(Sub::Shortcuts, Cat::Input, L::Keyboard, "rustyfiles'taki kısayollar", "Klavye kısayolları, komut paleti, Total Commander tuşları", true),
+    s(Sub::ShortcutsGlobal, Cat::Input, L::Globe, "Her yerdeki kısayollar", "Win+V, Win+., USB kısayolu, ekran alıntısı: rustyfiles'ın dışında da çalışan tuşlar", true),
+    s(Sub::Scrolling, Cat::Input, L::Mouse, "Fare ve dokunmatik yüzey", "Akıcı kaydırma, Ctrl+tekerlek, sıkıştırma", true),
     // the pointer's motion blur and shake to find (cursor_blur): named in the family of HyperGlass, HyperTask, HyperSearch, on its
     // own page, as the user and the main session agreed on 2026-12-13
     s(Sub::HyperMouse, Cat::Input, L::MousePointer, "HyperMouse", "İmleç hareket bulanıklığı, sallayınca büyüyen imleç", true),
@@ -396,7 +400,8 @@ pub fn drawn_on(page: crate::settings_spec::Page) -> Sub {
         P::DirectLookContent => Sub::LookContent,
         P::HyperSearch => Sub::HyperSearch,
         P::SearchFiles => Sub::FileSearch,
-        P::Shortcuts | P::ShortcutsGlobal => Sub::Shortcuts,
+        P::Shortcuts => Sub::Shortcuts,
+        P::ShortcutsGlobal => Sub::ShortcutsGlobal,
         P::Mouse => Sub::Scrolling,
         P::HyperMouse => Sub::HyperMouse,
         P::AddonStore | P::AddonHyperDownload | P::AddonHyperTask | P::AddonInalterm | P::AddonHypersnip | P::AddonHyperdrive => Sub::Addons,
@@ -462,6 +467,7 @@ pub fn arg_of(sub: Sub) -> &'static str {
         Sub::FileTypes => "filetypes",
         Sub::ContextMenu => "contextmenu",
         Sub::Shortcuts => "shortcuts",
+        Sub::ShortcutsGlobal => "global",
         Sub::Scrolling => "scrolling",
         Sub::HyperMouse => "hypermouse",
         Sub::HyperSearch => "hypersearch",
@@ -610,7 +616,7 @@ mod tests {
 
     /// The sub-pages the redesign made, or moved to a category it renamed (5.1, M14 on): their pair is their new address, no old
     /// argument (the old ones that named the moved pages are in `MOVED`).
-    const NEW_SUBS: [Sub; 10] = [
+    const NEW_SUBS: [Sub; 11] = [
         Sub::WindowsExplorer,
         Sub::WindowsStartup,
         Sub::WindowsDialogs,
@@ -621,6 +627,7 @@ mod tests {
         Sub::FilesPreview,
         Sub::LookWindow,
         Sub::LookContent,
+        Sub::ShortcutsGlobal,
     ];
     /// The categories it made, or gave a new address (`directlook` is `preview` since M19; the old name still opens DirectLook).
     const NEW_CATS: [Cat; 2] = [Cat::Windows, Cat::Look];

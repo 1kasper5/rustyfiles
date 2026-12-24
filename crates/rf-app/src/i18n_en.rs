@@ -3956,6 +3956,26 @@ pub const EN: &[(&str, &str)] = &[
     ("Boşlukla önizleme (DirectLook)", "Space preview (DirectLook)"),
     ("DirectLook'un gösterdikleri", "What DirectLook shows"),
     ("Resim zemini, videolar, metin, önizlenecek dosyalar", "Picture background, videos, text, files to preview"),
+    // Keyboard and mouse (M20)
+    ("rustyfiles'taki kısayollar", "Shortcuts in rustyfiles"),
+    ("Klavye kısayolları, komut paleti, Total Commander tuşları", "Keyboard shortcuts, command palette, Total Commander keys"),
+    ("Her yerdeki kısayollar", "Shortcuts everywhere"),
+    ("Win+V, Win+., USB kısayolu, ekran alıntısı: rustyfiles'ın dışında da çalışan tuşlar", "Win+V, Win+., the USB key, screen snip: keys that work outside rustyfiles too"),
+    ("Fare ve dokunmatik yüzey", "Mouse and touchpad"),
+    ("Akıcı kaydırma, Ctrl+tekerlek, sıkıştırma", "Smooth scrolling, Ctrl+wheel, pinch"),
+    ("Gezinme", "Moving around"),
+    ("Sıralama", "Sort"),
+    ("Bölmeler", "Panes"),
+    ("Dosya işlemleri", "File operations"),
+    ("Araçlar", "Tools"),
+    ("Komut paleti", "Command palette"),
+    ("Tuş düzenleri", "Key schemes"),
+    ("Ctrl+tekerlek", "Ctrl+wheel"),
+    ("Yakınlaştırır (Dosya Gezgini gibi)", "Zooms (as in File Explorer)"),
+    ("Düzeni değiştirir (Shift: boyutu)", "Changes the layout (Shift: the size)"),
+    ("Yalnızca kaydırır", "Only scrolls"),
+    ("Ayar dosyasında iki anahtar da açık: yalnızca kaydırma geçerli. Bir seçim yapınca düzelir.", "Both switches are on in the settings file: only scrolling applies. Choosing one sets it right."),
+    ("Dosya listesinin üzerinde Ctrl basılıyken tekerleğin ne yapacağı. Düzeni değiştirirken Ctrl+Shift+tekerlek o düzenin boyutunu değiştirir.", "What the wheel does over the file list while Ctrl is held. With Changes the layout, Ctrl+Shift+wheel changes that layout's size."),
 ];
 
 

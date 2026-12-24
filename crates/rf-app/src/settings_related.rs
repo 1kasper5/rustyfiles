@@ -29,6 +29,11 @@ pub fn related(sub: Sub) -> &'static [(Sub, &'static str)] {
         Sub::WindowsExplorer => &[(Sub::WindowsStartup, START_WITH_SYSTEM)],
         Sub::Tabs => &[(Sub::TwinPane, "Yeni sekmeleri çift bölmeyle aç")],
         Sub::TwinPane => &[(Sub::Tabs, "Yeni sekme şunu açar")],
+        // (design 1.13: what a click does is a mouse question too, but its home is Clicking and selecting)
+        Sub::Scrolling => &[(Sub::FilesBehaviour, "Öğeleri tek tıklamayla aç"), (Sub::FilesBehaviour, "Üzerine gelince seç")],
+        // (design 1.9.2: the keys whose home is another page, shown with the ones that work everywhere; links, not second switches,
+        // so one setting stays one row; the Windows key and Alt+Tab join when the Dock's parts get their switches, M28)
+        Sub::ShortcutsGlobal => &[(Sub::HyperSearch, "HyperSearch kısayolu"), (Sub::LookContent, "Metinde satır numaraları"), (Sub::LookContent, "Metinde sözcük kaydırma")],
         _ => &[],
     }
 }
@@ -57,6 +62,7 @@ mod tests {
             ("look", Sub::LookWindow),
             ("layout", Sub::FilesLayout),
             ("quick_search_cards", Sub::HyperSearch),
+            ("actions", Sub::Shortcuts),
         ] {
             let start = src.find(&format!("\nfn {func}(")).unwrap_or_else(|| panic!("fn {func}"));
             let end = src[start + 1..].find("\nfn ").map_or(src.len(), |e| start + 1 + e);
@@ -85,6 +91,25 @@ mod tests {
                 // (and its English is there: the link is drawn with the setting's own title)
                 assert!(crate::i18n_en::EN.iter().any(|(k, _)| *k == title), "{title} has no English");
             }
+        }
+    }
+
+    /// Guard 11 of the design (5.2) for Shortcuts everywhere, the mirror place of design 1.0 built so far (M20): the keys whose
+    /// home is another page are links to that home, not second controls. So its own fields are reset by no other page, and no
+    /// field of a linked key is reset (or drawn) here.
+    #[test]
+    fn the_shortcuts_everywhere_links_are_not_copies() {
+        use crate::settings_reset::FIELDS_ON;
+        let here = FIELDS_ON.iter().find(|(s, _)| *s == Sub::ShortcutsGlobal).expect("the page resets its fields").1;
+        for (sub, fields) in FIELDS_ON.iter().filter(|(s, _)| *s != Sub::ShortcutsGlobal) {
+            for f in here {
+                assert!(!fields.contains(f), "{f} is on Shortcuts everywhere and is reset by {sub:?} too");
+            }
+        }
+        assert!(!here.contains(&"quick_search_keys"), "HyperSearch's key has its home on HyperSearch's page");
+        for &(to, title) in related(Sub::ShortcutsGlobal) {
+            assert_ne!(sub_of_title(title), Some(Sub::ShortcutsGlobal), "{title} is drawn on Shortcuts everywhere: a copy");
+            assert_ne!(to, Sub::ShortcutsGlobal);
         }
     }
 }

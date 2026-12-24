@@ -79,7 +79,7 @@ pub(crate) const ONLY_RESET_ALL: &[&str] = &[
 
     "dock_hide_places", "drive_place_icons", "drive_places", "explorer_sidebar_width", 
     "hd_pinned_top", "own_thumbnails", "restore_session", "sidebar_bin_in_list", 
-    "accent_active_tab", "accent_address_bar", "accent_commandbar", "archive_choices", "dialog_placement", "dock_backdrop_hide_maximized", "dock_bar_app_theme", "dock_hyperisland", "dock_hyperisland_lock_keys", "dock_icon_shadow", "dock_keep_thin_on_hover", "dock_middle_low", "dock_language_hint", "dock_left_centre", "dock_left_centre_space", "dock_reveal_delay", "dock_show_task_manager", "dock_start_app_overview", "dock_start_icon", "dock_tray_all_icons", "dock_volume_mixer", "dock_win_search", "dock_window_titles", "double_click_closes_tab", "folder_animations", "heatmap_style", "hg_flat_maximized", "home_drives_list", "new_tabs_beside", "shell_volume_keys", "sidebar_groups_on", "sidebar_recent", "snip_sound", "usb_stop_hotkey", "usb_stop_hotkey_keys", "vertical_tabs", "vertical_tabs_collapsed", "vertical_tabs_width",
+    "accent_active_tab", "accent_address_bar", "accent_commandbar", "archive_choices", "dialog_placement", "dock_backdrop_hide_maximized", "dock_bar_app_theme", "dock_hyperisland", "dock_hyperisland_lock_keys", "dock_icon_shadow", "dock_keep_thin_on_hover", "dock_middle_low", "dock_language_hint", "dock_left_centre", "dock_left_centre_space", "dock_reveal_delay", "dock_show_task_manager", "dock_start_app_overview", "dock_start_icon", "dock_tray_all_icons", "dock_volume_mixer", "dock_win_search", "dock_window_titles", "double_click_closes_tab", "folder_animations", "heatmap_style", "hg_flat_maximized", "home_drives_list", "new_tabs_beside", "shell_volume_keys", "sidebar_groups_on", "sidebar_recent", "vertical_tabs", "vertical_tabs_collapsed", "vertical_tabs_width",
     // (the skipped update, HyperSearch's result cap and what a theme bundle replaced: no page resets them yet; the theme page's
     // reset also clears `before_bundle`, see `reset_fields`)
     "dismissed_update", "search_max_results", "before_bundle",
@@ -338,9 +338,9 @@ pub(crate) const FIELDS_ON: &[(Sub, &[&str])] = &[
     (Sub::Tabs, &["ctrl_9_last_tab", "ctrl_number_tabs", "focus_new_tab", "last_tab_close", "new_tab_address", "new_tab_folder", "new_tab_opens", "tab_close_buttons", "tab_shows_path", "tab_terminal_button", "tabs_fit_names", "tabs_reach_top"]),
     (Sub::TwinPane, &["dual_pane_close", "dual_pane_new_tabs", "dual_pane_paths", "pane_nav_buttons", "dual_pane_split", "dual_pane_tab_card", "dual_pane_tab_titles", "dual_pane_vertical", "reveal_single_pane"]),
     (Sub::FilesView, &["alternating_rows", "columns", "compact_items", "files_first", "heatmap", "hide_shortcut_arrows", "hide_shortcut_extensions", "list_columns_first", "list_item_width", "list_thumbnails", "parent_row", "show_checkboxes", "show_dot_files", "show_extensions", "show_hidden", "show_overlays", "show_system_files", "show_thumbnails", "thumb_app_badge", "tile_name_lines", "tile_size_line", "video_badge", "video_badge_corner", "windows_placeholder_icons", "windows_preview_icons"]),
-    (Sub::FilesLayout, &["columns", "ctrl_wheel_layouts", "ctrl_wheel_scrolls", "pinch_zoom", "default_grid_size", "default_group", "default_row_size", "default_sort", "default_sort_desc", "default_sort_then", "default_view", "files_first", "folders_first", "list_columns_first", "list_item_width", "sync_layout"]),
+    (Sub::FilesLayout, &["columns", "default_grid_size", "default_group", "default_row_size", "default_sort", "default_sort_desc", "default_sort_then", "default_view", "files_first", "folders_first", "list_columns_first", "list_item_width", "sync_layout"]),
     // (show_hidden is What the list shows' alone now, one home per setting; details_name_only is drawn here, design 1.4.3)
-    (Sub::FilesBehaviour, &["address_commands", "address_real_names", "backspace_to_parent", "ctrl_double_new_tab", "details_name_only", "double_click_up", "filter_arrow_navigation", "item_hover_details", "row_selection_box", "select_on_hover", "select_previous_on_up", "single_click", "tc_keys", "tc_confirm_ops", "tc_arrows_unmark", "this_pc_opens_home", "type_to_filter", "type_to_search"]),
+    (Sub::FilesBehaviour, &["address_commands", "address_real_names", "ctrl_double_new_tab", "details_name_only", "double_click_up", "filter_arrow_navigation", "item_hover_details", "row_selection_box", "select_on_hover", "select_previous_on_up", "single_click", "this_pc_opens_home", "type_to_filter", "type_to_search"]),
     (Sub::FilesDelete, &["confirm_delete", "delete_to_bin", "fast_recycle", "fix_name_characters", "rename_new_item", "rename_several_in_place", "warn_extension_change"]),
     // (with General's operations and notifications, and the pasted picture's format from Behaviour: design 1.4.5)
     (Sub::FilesCopy, &["copy_disk_kinds", "copy_queue_one", "copy_speed_limit", "copy_verify", "fast_file_ops", "notify_long_ops", "paste_image_format", "plain_drag", "sound_long_ops", "spring_folders", "status_clear_hours", "transfer_progress", "wsl_drop_zone"]),
@@ -353,8 +353,11 @@ pub(crate) const FIELDS_ON: &[(Sub, &[&str])] = &[
     (Sub::Aliases, &["folder_aliases"]),
     (Sub::FileTypes, &["open_packaged_alone", "open_rules"]),
     (Sub::ContextMenu, &["menu", "menu_show_all", "menu_side_buttons", "menu_windows_icons", "show_flatten"]),
-    (Sub::Shortcuts, &["shell_clip_panel", "emoji_panel", "keybindings", "palette_folder_history", "snip_autosave", "tab_focus_cycle"]),
-    (Sub::Scrolling, &["smooth_scroll"]),
+    // (design 1.9, M20: Backspace and the Total Commander keys from Clicking and selecting; the keys that work everywhere on their own
+    // page, with the snip's sound and the USB key, which no page reset reached; Ctrl+wheel and the pinch from Layout and sorting)
+    (Sub::Shortcuts, &["backspace_to_parent", "keybindings", "palette_folder_history", "tab_focus_cycle", "tc_arrows_unmark", "tc_confirm_ops", "tc_keys"]),
+    (Sub::ShortcutsGlobal, &["emoji_panel", "shell_clip_panel", "snip_autosave", "snip_sound", "usb_stop_hotkey", "usb_stop_hotkey_keys"]),
+    (Sub::Scrolling, &["ctrl_wheel_layouts", "ctrl_wheel_scrolls", "pinch_zoom", "smooth_scroll"]),
     // (the HyperMouse page had no row here: its "Reset to defaults" changed nothing, reported on Discord for 1.3.0)
     (Sub::HyperMouse, &["cursor_blur", "cursor_blur_hide", "cursor_blur_length", "cursor_blur_opacity", "cursor_blur_speed", "cursor_shake"]),
     (Sub::HyperSearch, &["quick_search", "quick_search_bar", "quick_search_bar_moved", "quick_search_bookmarks", "quick_search_file_limit", "quick_search_keys", "quick_search_recent", "web_search"]),
