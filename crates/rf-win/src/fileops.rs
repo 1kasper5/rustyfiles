@@ -12,9 +12,9 @@ use std::path::{Path, PathBuf};
 use windows::Win32::Foundation::ERROR_CANCELLED;
 use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
 use windows::Win32::UI::Shell::{
-    COPYENGINE_E_ACCESS_DENIED_DEST, COPYENGINE_E_ACCESS_DENIED_SRC, COPYENGINE_E_USER_CANCELLED, FILEOPERATION_FLAGS, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOCONFIRMMKDIR, FOF_NOERRORUI,
+    COPYENGINE_E_ACCESS_DENIED_DEST, COPYENGINE_E_ACCESS_DENIED_SRC, COPYENGINE_E_REQUIRES_ELEVATION, COPYENGINE_E_USER_CANCELLED, FILEOPERATION_FLAGS, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_NOCONFIRMMKDIR, FOF_NOERRORUI,
     FOF_RENAMEONCOLLISION, FOFX_ADDUNDORECORD, FOFX_RECYCLEONDELETE, FOFX_SHOWELEVATIONPROMPT, FileOperation, IFileOperation,
-    IShellItem, SHCreateItemFromParsingName,
+    IShellItem, IShellItemArray, SHCreateItemFromParsingName,
 };
 use windows::core::PCWSTR;
 
@@ -38,16 +38,21 @@ fn item(p: &Path) -> anyhow::Result<IShellItem> {
     }
 }
 
+pub(crate) fn dialog_owner() -> Option<windows::Win32::Foundation::HWND> {
+    let owner = DIALOG_OWNER.load(std::sync::atomic::Ordering::Relaxed);
+    if owner == 0 {
+        return None;
+    }
+    let hwnd = windows::Win32::Foundation::HWND(owner as *mut _);
+    unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindow(Some(hwnd)) }.as_bool().then_some(hwnd)
+}
+
 pub(crate) fn new_op(flags: u32) -> anyhow::Result<IFileOperation> {
     ensure_com();
     let op: IFileOperation = unsafe { CoCreateInstance(&FileOperation, None, CLSCTX_ALL)? };
     unsafe { op.SetOperationFlags(FILEOPERATION_FLAGS(flags))? };
-    let owner = DIALOG_OWNER.load(std::sync::atomic::Ordering::Relaxed);
-    if owner != 0 {
-        let hwnd = windows::Win32::Foundation::HWND(owner as *mut _);
-        if unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindow(Some(hwnd)) }.as_bool() {
-            let _ = unsafe { op.SetOwnerWindow(hwnd) };
-        }
+    if let Some(hwnd) = dialog_owner() {
+        let _ = unsafe { op.SetOwnerWindow(hwnd) };
     }
     Ok(op)
 }
@@ -163,44 +168,23 @@ pub fn transfer(kind: Transfer, sources: &[PathBuf], dest_dir: &Path) -> anyhow:
 
 /// The engine part of every transfer: `flags` as the caller wants them, `tracker` the one the sink reports to.
 fn transfer_through_engine(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, flags: u32, tracker: Arc<Tracker>) -> anyhow::Result<bool> {
-    transfer_named_through_engine(kind, sources, dest_dir, None, flags, tracker)
-}
-
-/// [`transfer_through_engine`] with an optional new name for the item in `dest_dir` (a
-/// conflict-renamed folder whose own folder could not be made, issue 3637).
-fn transfer_named_through_engine(
-    kind: Transfer,
-    sources: &[PathBuf],
-    dest_dir: &Path,
-    new_name: Option<&str>,
-    flags: u32,
-    tracker: Arc<Tracker>,
-) -> anyhow::Result<bool> {
-    if let Some(name) = new_name {
-        if sources.len() > 1 {
-            anyhow::bail!("a new name can only be given for one source");
-        }
-        if name.is_empty() || matches!(name, "." | "..") || name.chars().any(|c| matches!(c, '\\' | '/' | ':' | '\0')) {
-            anyhow::bail!("invalid new name {name:?}");
-        }
-    }
     let op_kind = if kind == Transfer::Copy { Op::Copy } else { Op::Move };
     needs_shell(op_kind)?;
-    let new_name = new_name.map(str::to_string);
+    // (taken here: a quiet pass runs with a tracker of its own)
+    let names = tracker.names.lock().unwrap().clone();
     let run = move |sources: &[PathBuf], extra: u32, tracker: Arc<Tracker>| {
-        let (sources, dest_dir) = (sources.to_vec(), dest_dir.to_path_buf());
-        let new_name = new_name.clone();
+        let (sources, dest_dir, names) = (sources.to_vec(), dest_dir.to_path_buf(), names.clone());
         engine(op_kind, move |life| {
             let op = new_op(flags | extra)?;
             let dest = item(&dest_dir)?;
-            let new_name_w = new_name.as_deref().map(wide);
             for s in &sources {
                 if stopped_while_preparing(&tracker, &life) {
                     return Ok(false);
                 }
                 let it = item(s)?;
                 life.beat();
-                let name = new_name_w.as_ref().map_or(PCWSTR::null(), |w| PCWSTR(w.as_ptr()));
+                let name = names.get(s).map(|n| windows::core::HSTRING::from(n.as_os_str()));
+                let name = name.as_ref().map_or(PCWSTR::null(), |n| PCWSTR(n.as_ptr()));
                 unsafe {
                     match kind {
                         Transfer::Copy => op.CopyItem(&it, &dest, name, None)?,
@@ -211,13 +195,10 @@ fn transfer_named_through_engine(
             perform_tracked(&op, tracker, life)
         })
     };
-    // The pass that needs administrator rights asks for them (as delete_through_engine does):
-    // FOF_SILENT hides only the progress window, not the elevation prompt.
-    let retry = FOFX_SHOWELEVATIONPROMPT.0;
     // (a copy leaves its sources where they are, so what is left to do cannot be told from them: copies as before)
     match kind {
-        Transfer::Move if tracker.in_use.is_some() => quietly(sources.to_vec(), Held::Move, retry, tracker, run),
-        _ => run(sources, retry, tracker),
+        Transfer::Move if tracker.in_use.is_some() => quietly(sources.to_vec(), Held::Move, 0, tracker, run),
+        _ => run(sources, 0, tracker),
     }
 }
 
@@ -241,9 +222,52 @@ fn declined(hr: HRESULT) -> bool {
 }
 
 /// The item needs rights this process does not have: the pass with the engine's own windows asks for them (the administrator
-/// window, then UAC). `COPYENGINE_E_ACCESS_DENIED_SRC` is what a file in Program Files gets in the quiet pass.
-fn needs_rights(hr: HRESULT) -> bool {
-    hr == COPYENGINE_E_ACCESS_DENIED_SRC || hr == COPYENGINE_E_ACCESS_DENIED_DEST || hr == HRESULT(0x80070005_u32 as i32) || hr == HRESULT(0x800702E4_u32 as i32)
+/// window, then UAC). `COPYENGINE_E_ACCESS_DENIED_SRC` is what a file in Program Files gets in the quiet pass;
+/// `COPYENGINE_E_REQUIRES_ELEVATION` is returned when elevation is explicitly required.
+pub(crate) fn needs_rights(hr: HRESULT) -> bool {
+    hr == COPYENGINE_E_ACCESS_DENIED_SRC
+        || hr == COPYENGINE_E_ACCESS_DENIED_DEST
+        || hr == COPYENGINE_E_REQUIRES_ELEVATION
+        || hr == HRESULT(0x80070005_u32 as i32)
+        || hr == HRESULT(0x800702E4_u32 as i32)
+}
+
+/// Outcome of one `IFileOperation::DeleteItems` pass over an `IShellItemArray` (used by `recycle::delete_by_keys`).
+pub(crate) struct DeleteArrayPass {
+    pub aborted: bool,
+    pub failures: Vec<HRESULT>,
+    pub perform_err: Option<windows::core::Error>,
+}
+
+/// Runs one `IFileOperation::DeleteItems` pass on `items` with `flags`, capturing per-item `PostDeleteItem` failure
+/// `HRESULT`s alongside any top-level `PerformOperations` error so callers can detect elevation-required failures
+/// suppressed by `FOF_NOERRORUI` (issue #4819).
+pub(crate) fn delete_array_pass(items: &IShellItemArray, flags: u32) -> anyhow::Result<DeleteArrayPass> {
+    let op = new_op(flags)?;
+    let tracker = quiet_tracker();
+    let life = Life::new();
+    let sink: IFileOperationProgressSink = Sink { tracker: tracker.clone(), last: std::sync::Mutex::new((0, 0)), life }.into();
+    let cookie = unsafe { op.Advise(&sink)? };
+    let res = (|| -> anyhow::Result<DeleteArrayPass> {
+        unsafe { op.DeleteItems(items)? };
+        let perform_res = unsafe { op.PerformOperations() };
+        let aborted = unsafe { op.GetAnyOperationsAborted() }.map(|b| b.as_bool()).unwrap_or(false);
+        let mut failures: Vec<HRESULT> = tracker.failures.lock().unwrap().iter().map(|(h, _)| *h).collect();
+        let perform_err = match perform_res {
+            Ok(()) => None,
+            Err(e) => {
+                if !failures.contains(&e.code()) {
+                    failures.push(e.code());
+                }
+                Some(e)
+            }
+        };
+        Ok(DeleteArrayPass { aborted, failures, perform_err })
+    })();
+    unsafe {
+        let _ = op.Unadvise(cookie);
+    }
+    res
 }
 
 /// Whether the quiet pass's outcome is final, so that nothing is tried again: the user declined a question of the engine's, or
@@ -284,6 +308,17 @@ fn quietly(
         // `final_after_quiet`).
         let codes: Vec<HRESULT> = failures.iter().map(|(h, _)| *h).collect();
         if final_after_quiet(matches!(&r, Ok(false)), &codes) {
+            // Nobody said no: the engine gave up by itself, and with its error windows off only we can say so (a move into a
+            // place that refuses it ended as "Cancelled", with nothing moved and nothing in the log, as issue 5084 tells of a phone).
+            if matches!(&r, Ok(false)) && !codes.iter().any(|h| declined(*h)) {
+                let (hr, item) = &failures[0];
+                log::warn!("{held:?}: the engine gave up: {} failure(s) {:?}", failures.len(), codes);
+                let e = anyhow::Error::from(windows::core::Error::from_hresult(*hr));
+                return Err(match item.as_ref().and_then(|p| p.file_name()) {
+                    Some(name) => e.context(name.to_string_lossy().into_owned()),
+                    None => e,
+                });
+            }
             return r;
         }
         let left: Vec<PathBuf> = items.iter().filter(|p| std::fs::symlink_metadata(p).is_ok()).cloned().collect();
@@ -704,6 +739,9 @@ impl ByteProgress {
     }
 }
 
+/// New names for some items of a transfer, by their path before it (see [`Tracker::names`]).
+pub type Names = std::collections::HashMap<PathBuf, std::ffi::OsString>;
+
 /// Progress reporting for one operation. `on_progress(total, done, current_item)`;
 /// `total`/`done` are the shell's abstract work units (use done/total as a fraction).
 pub struct Tracker {
@@ -741,6 +779,9 @@ pub struct Tracker {
     /// stopped at.
     pub spare_unrecyclable: AtomicBool,
     pub unrecyclable: std::sync::Mutex<Vec<PathBuf>>,
+    /// The names items arrive under when that is not the name they have now, by where they are now (issue 5266: Undo of a move that
+    /// kept both). A name that is taken is a conflict like any other.
+    pub names: std::sync::Mutex<Names>,
 }
 
 /// A delete or a move whose items another program held were skipped in the app's "in use" window: everything else was done.
@@ -805,6 +846,7 @@ impl Tracker {
             retitle: None,
             spare_unrecyclable: AtomicBool::new(false),
             unrecyclable: Default::default(),
+            names: Default::default(),
         }
     }
 }
@@ -1011,14 +1053,8 @@ pub fn refuse_into_own_folder(sources: &[PathBuf], dest_dir: &Path) -> anyhow::R
 
 /// `transfer` with in-app progress (no shell progress window).
 pub fn transfer_tracked(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, tracker: Arc<Tracker>) -> anyhow::Result<bool> {
-    transfer_named_tracked(kind, sources, dest_dir, None, tracker)
-}
-
-/// [`transfer_tracked`] for an item that goes into `dest_dir` under `new_name` when given (a
-/// folder the conflict answer renamed, whose own folder could not be made, issue 3637).
-pub(crate) fn transfer_named_tracked(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, new_name: Option<&str>, tracker: Arc<Tracker>) -> anyhow::Result<bool> {
     refuse_into_own_folder(sources, dest_dir)?;
-    let same_dir = new_name.is_none() && sources.iter().all(|s| s.parent() == Some(dest_dir));
+    let same_dir = sources.iter().all(|s| s.parent() == Some(dest_dir));
     if kind == Transfer::Move && same_dir {
         return Ok(true);
     }
@@ -1026,7 +1062,7 @@ pub(crate) fn transfer_named_tracked(kind: Transfer, sources: &[PathBuf], dest_d
     if same_dir {
         flags |= FOF_RENAMEONCOLLISION.0 as u32;
     }
-    transfer_named_through_engine(kind, sources, dest_dir, new_name, flags, tracker)
+    transfer_through_engine(kind, sources, dest_dir, flags, tracker)
 }
 
 /// `delete` with in-app progress. The app asks its own question before a permanent delete (Settings › "Confirm before deleting"),
@@ -1190,6 +1226,23 @@ mod tests {
         assert!(!final_after_quiet(false, &[HRESULT(0x80004005_u32 as i32)]));
     }
 
+    /// A move the engine gave up on ended as "Cancelled", with nothing moved, no error and no log line (see issue 5084).
+    #[test]
+    fn a_move_the_engine_gave_up_on_is_an_error_and_a_decline_is_not() {
+        use windows::Win32::Foundation::E_FAIL;
+        let ends_with = |hr: HRESULT| {
+            let t = Arc::new(Tracker::new(Box::new(|_, _, _| {}), Arc::new(AtomicBool::new(false))));
+            quietly(vec![r"C:\music\a.mp3".into()], Held::Move, 0, t, |items, _, t| {
+                t.failures.lock().unwrap().push((hr, Some(items[0].clone())));
+                Ok(false)
+            })
+        };
+        let e = ends_with(E_FAIL).unwrap_err();
+        assert_eq!(e.downcast_ref::<windows::core::Error>().map(|e| e.code()), Some(E_FAIL));
+        assert!(format!("{e:#}").contains("a.mp3"), "{e:#}");
+        assert!(!ends_with(COPYENGINE_E_USER_CANCELLED).unwrap(), "the user said No");
+    }
+
     /// Issue 2832: the engine's "permanently delete?" answered "No" must be known from a failure worth retrying (an item another
     /// program holds, one that needs administrator rights), or the retry deleted the file for good.
     #[test]
@@ -1244,54 +1297,6 @@ mod tests {
         std::fs::remove_dir_all(&d).unwrap();
     }
 
-    /// Issue 3637: a folder handed to the shell under a conflict-chosen name is made under that
-    /// name, not the source's own.
-    #[test]
-    fn a_named_transfer_uses_the_given_name() {
-        if guard::not_run_without_shell("fileops::tests::a_named_transfer_uses_the_given_name") {
-            return;
-        }
-        let d = scratch("named");
-        let src = d.join("kaynak");
-        std::fs::create_dir_all(&src).unwrap();
-        std::fs::write(src.join("a.txt"), b"a").unwrap();
-        let dst = d.join("dst");
-        std::fs::create_dir_all(&dst).unwrap();
-        let t = quiet_tracker();
-        assert!(transfer_named_tracked(Transfer::Copy, std::slice::from_ref(&src), &dst, Some("kaynak (2)"), t.clone()).unwrap());
-        assert_eq!(std::fs::read(dst.join("kaynak (2)/a.txt")).unwrap(), b"a");
-        assert!(!dst.join("kaynak").exists(), "the source name must not be used");
-        let res = t.results.lock().unwrap().clone();
-        assert!(!res.is_empty());
-        assert!(res.iter().all(|(_, made)| made.to_string_lossy().contains("kaynak (2)")), "{res:?}");
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    /// Issue 3637: the Move branch of a named hand-off also makes the target name, removes the
-    /// source, and records the moved item's undo pair.
-    #[test]
-    fn a_named_move_uses_the_given_name_removes_the_source_and_records_undo() {
-        if guard::not_run_without_shell("fileops::tests::a_named_move_uses_the_given_name_removes_the_source_and_records_undo") {
-            return;
-        }
-        let d = scratch("named-move");
-        let src = d.join("kaynak");
-        std::fs::create_dir_all(&src).unwrap();
-        std::fs::write(src.join("a.txt"), b"a").unwrap();
-        let dst = d.join("dst");
-        std::fs::create_dir_all(&dst).unwrap();
-        let t = quiet_tracker();
-        assert!(transfer_named_tracked(Transfer::Move, std::slice::from_ref(&src), &dst, Some("kaynak (3)"), t.clone()).unwrap());
-        assert_eq!(std::fs::read(dst.join("kaynak (3)/a.txt")).unwrap(), b"a");
-        assert!(!dst.join("kaynak").exists(), "the source name must not be used");
-        assert!(!src.exists(), "a move removes its source after the shell reports it moved");
-        let res = t.results.lock().unwrap().clone();
-        assert!(!res.is_empty(), "the move records its undo pair");
-        assert!(res.iter().any(|(from, made)| from.ends_with("kaynak") && made.ends_with("kaynak (3)")), "{res:?}");
-        assert!(res.iter().all(|(_, made)| made.to_string_lossy().contains("kaynak (3)")), "{res:?}");
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
     fn scratch(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("rf-noshell-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
@@ -1299,47 +1304,25 @@ mod tests {
         d
     }
 
-    /// Issue 3637: a new name is a single plain name, never a path; it cannot apply to more
-    /// than one source. Refused before the shell engine is even looked for.
+    /// Issue 5266: Windows' engine too gives an item the name asked for, by a copy as by a move, and leaves the others theirs.
     #[test]
-    fn a_named_transfer_rejects_paths_and_multiple_sources() {
-        let d = scratch("named-invalid");
-        let a = d.join("a");
-        let b = d.join("b");
-        std::fs::create_dir_all(&a).unwrap();
-        std::fs::create_dir_all(&b).unwrap();
-        let t = quiet_tracker();
-        for bad in ["", ".", "..", "../escape", r"a\b", "a/b", "a:b", "a\0b"] {
-            let e = guard::with_no_shell(|| transfer_named_tracked(Transfer::Copy, std::slice::from_ref(&a), &d, Some(bad), t.clone()))
-                .expect_err("an invalid new name is refused");
-            assert!(e.to_string().contains("invalid new name"), "{bad:?}: {e}");
+    fn the_shell_engine_gives_an_item_the_name_asked_for() {
+        let d = scratch("names");
+        std::fs::create_dir_all(d.join("dst")).unwrap();
+        std::fs::write(d.join("photo (2).jpg"), b"mine").unwrap();
+        std::fs::write(d.join("other.jpg"), b"other").unwrap();
+        for kind in [Transfer::Copy, Transfer::Move] {
+            let t = quiet_tracker();
+            t.names.lock().unwrap().insert(d.join("photo (2).jpg"), "photo.jpg".into());
+            assert!(transfer_tracked(kind, &[d.join("photo (2).jpg"), d.join("other.jpg")], &d.join("dst"), t.clone()).unwrap());
+            assert_eq!(std::fs::read(d.join("dst").join("photo.jpg")).unwrap(), b"mine", "{kind:?}");
+            assert!(d.join("dst").join("other.jpg").exists() && !d.join("dst").join("photo (2).jpg").exists(), "{kind:?}");
+            assert!(t.results.lock().unwrap().iter().any(|(_, made)| made.ends_with("photo.jpg")), "{kind:?}");
+            assert_eq!(d.join("photo (2).jpg").exists(), kind == Transfer::Copy);
+            std::fs::remove_dir_all(d.join("dst")).unwrap();
+            std::fs::create_dir_all(d.join("dst")).unwrap();
         }
-        let e = guard::with_no_shell(|| transfer_named_tracked(Transfer::Copy, &[a.clone(), b.clone()], &d, Some("ok"), t.clone()))
-            .expect_err("one new name cannot name more than one source");
-        assert!(e.to_string().contains("one source"), "{e}");
-        assert!(a.exists() && b.exists() && !d.join("ok").exists());
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    /// Issue 3637: a named hand-off of a Move is not the "moving onto itself" no-op: the name is
-    /// what the shell's `MoveItem` gives the item, so the Move branch has to be taken. Without a
-    /// shell the engine refuses, and that refusal is the proof (the no-op answers `Ok` and
-    /// changes nothing). This runs everywhere, with or without a shell window.
-    #[test]
-    fn a_named_move_goes_to_the_engine_instead_of_being_a_no_op() {
-        let d = scratch("named-move-branch");
-        let src = d.join("kaynak");
-        std::fs::create_dir_all(&src).unwrap();
-        let t = quiet_tracker();
-        // the same folder and no name: moving onto itself is a no-op
-        assert!(transfer_named_tracked(Transfer::Move, std::slice::from_ref(&src), &d, None, t.clone()).unwrap());
-        assert!(src.exists(), "the no-op changed nothing");
-        // with a name it has to go to the engine, which is what renames the item
-        let r = guard::with_no_shell(|| transfer_named_tracked(Transfer::Move, std::slice::from_ref(&src), &d, Some("yeni ad"), t.clone()));
-        let e = r.expect_err("the shell's engine is needed for the new name");
-        assert_eq!(e.downcast_ref::<NoShellEngine>().map(|n| n.op), Some(Op::Move), "{e}");
-        assert!(src.exists(), "nothing was moved");
-        let _ = std::fs::remove_dir_all(&d);
+        std::fs::remove_dir_all(&d).unwrap();
     }
 
     /// A file called `nul` (made by its `\\?\` name) was listed and could not be deleted: its plain path means the NUL device.
