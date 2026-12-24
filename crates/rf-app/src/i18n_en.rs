@@ -1011,6 +1011,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Bağlantıyı kopyala", "Copy link"),
     ("Bağlantı kopyalandı", "Link copied"),
     ("rustyfiles'ın ad dizini (hızlı)", "rustyfiles' name index (fast)"),
+    ("Genel aramalar varsa KDE Baloo dizinini kullanır. Klasör içi aramalar dizine bağlı değildir.", "Global searches use the KDE Baloo index when available. Searches within a folder work without the index."),
     ("Yerel sürücülerdeki dosya adları bir dizinde tutulur: alt klasörlerde arama milisaniyeler sürer. Dizin arka planda hazırlanır ve güncel tutulur.", "File names on the local drives are kept in an index, so searching subfolders takes milliseconds. The index is built in the background and kept up to date."),
     ("hazırlanıyor…", "indexing…"),
     ("Sabit diskleri de dizinle", "Index hard drives too"),

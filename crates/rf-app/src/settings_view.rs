@@ -5,6 +5,7 @@
 
 use crate::settings_find::{FIND_PEAK, FIND_PULSES, FIND_PULSE_MS, find_mark_for, pulse_opacity};
 use std::collections::{HashMap, HashSet};
+#[cfg(not(target_os = "linux"))]
 use std::path::PathBuf;
 
 use rf_ui::scrollbar::{Scrollbar, ScrollbarMode};
@@ -9534,6 +9535,12 @@ fn index_drives_card(p: &Palette, s: &Settings, cx: &mut App) -> AnyElement {
         .into_any_element()
 }
 
+#[cfg(target_os = "linux")]
+fn name_index_status() -> String {
+    t!("Genel aramalar varsa KDE Baloo dizinini kullanır. Klasör içi aramalar dizine bağlı değildir.").to_string()
+}
+
+#[cfg(not(target_os = "linux"))]
 /// "Local drives' file names are kept in an index … · C:\ 2.1 million entries, 84 MB · E:\ indexing…"
 fn name_index_status() -> String {
     let mut s = t!("Yerel sürücülerdeki dosya adları bir dizinde tutulur: alt klasörlerde arama milisaniyeler sürer. Dizin arka planda hazırlanır ve güncel tutulur.").to_string();
