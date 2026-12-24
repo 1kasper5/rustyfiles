@@ -190,7 +190,8 @@ fn heading(p: &Palette, title: &str) -> AnyElement {
     typography::LABEL.apply(div()).pt_5().pb(space::XS).text_color(p.text).child(title.to_string()).into_any_element()
 }
 
-/// The Overview's rows (its title, line and the search box above them are drawn by `settings_view::render`).
+/// The Overview's rows (its title and line are drawn by `settings_view::render`; the search box is at the top of the list of pages,
+/// above them only when that list is a strip of icons).
 pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     let mut out = Vec::new();
     // Most asked: two columns, one in a narrow pane (design 4.10)

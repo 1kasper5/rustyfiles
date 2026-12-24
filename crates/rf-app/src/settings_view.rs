@@ -139,6 +139,13 @@ const NAV_STRIP_BELOW: f32 = 640.0;
 const NAV_W: f32 = 232.0;
 const NAV_STRIP_W: f32 = 60.0;
 
+/// Where the search box is drawn: (at the top of the list of pages, in the page). It stands at the top of the list on every page,
+/// so that moving between pages does not move it (the owner, 2026-12-25: on the Overview it was the page's own, and it jumped out of
+/// the list and back with every click). The strip of icons has no room for it: there the Overview draws it itself.
+fn search_box_places(strip: bool, sub: Option<Sub>) -> (bool, bool) {
+    (!strip, strip && sub == Some(Sub::Overview))
+}
+
 /// Whether the list of pages is drawn as a strip of icons: the pane is narrow, and the full list (232 px) would leave the settings
 /// themselves a column too thin to read (the user's pictures: the app's sidebar and this list took 464 px of a 736 px window, and the
 /// settings had 200). A pane that has not been measured yet gets the full list.
@@ -1825,13 +1832,12 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
     // (no gap between the rows, or the pointer moving from one to the next is over neither: each row's hit area takes half of the
     // 2 px on either side. What stands above them gives the first row's half back, so that nothing moves)
     nav = if strip { nav.pt(rems(1.1875)) } else { nav.pt_5() };
-    // On the Overview the box is the page's own, at its full width (design 4.10), and stays there for the results typed into it
-    let box_in_page = at.sub == Some(Sub::Overview);
+    let (box_in_nav, box_in_page) = search_box_places(strip, at.sub);
     if !strip {
         nav = nav.child(typography::TITLE.apply(div()).px(space::SM).pb(space::MD).child(t!("Ayarlar")));
-        if !box_in_page {
-            nav = nav.child(crate::text_menu::search(&search, p).mt_0p5().mb(rems(0.5625)));
-        }
+    }
+    if box_in_nav {
+        nav = nav.child(crate::text_menu::search(&search, p).mt_0p5().mb(rems(0.5625)));
     }
     // Over glass the selected entry is a lens the engine draws behind the scene (slot 1): no fill and no accent bar, a probe that
     // reports the row's place on every paint instead. The page is only built for the active tab; the workspace names the one pane that
@@ -1985,7 +1991,9 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
                 }
                 if sub == Sub::Overview {
                     // (no setting of its own: nothing to relate or to reset, design 4.10)
-                    body.push(crate::text_menu::search(&search, p).w_full().into_any_element());
+                    if box_in_page {
+                        body.push(crate::text_menu::search(&search, p).w_full().into_any_element());
+                    }
                     // (the search's filter chips, M29: here too, so the lists they make are a click away without typing)
                     body.push(crate::settings_changed::chips(p, None, None));
                     body.extend(crate::settings_overview::page(p, &s, cx));
@@ -9983,6 +9991,16 @@ mod hyperglass_tests {
     fn a_tag_colour_that_is_not_a_ready_one_is_the_users_own() {
         assert!(crate::tags::COLORS.iter().all(|(_, c)| !crate::tags::own_tag_color(*c)));
         assert!(crate::tags::own_tag_color(0xF7630C));
+    }
+
+    #[test]
+    fn the_search_box_stays_at_the_top_of_the_list_on_every_page() {
+        use crate::settings_nav::Sub;
+        for sub in [Some(Sub::Overview), Some(Sub::DockGeneral), Some(Sub::Shortcuts), None] {
+            assert_eq!(super::search_box_places(false, sub), (true, false), "{sub:?}");
+        }
+        assert_eq!(super::search_box_places(true, Some(Sub::Overview)), (false, true), "the strip has no room: the Overview draws it");
+        assert_eq!(super::search_box_places(true, Some(Sub::DockGeneral)), (false, false));
     }
 
     #[test]
