@@ -289,7 +289,10 @@ impl KeyLayer {
                 }
                 WinOutcome::Combo(c) if left(c) => {}
                 WinOutcome::Combo(c)
-                    if own_panel || (shell_combos && !matches!(c, super::machine::Combo::Search | super::machine::Combo::ControlCentre | super::machine::Combo::Notifications))
+                    if own_panel
+                        || (shell_combos
+                            && !matches!(c, super::machine::Combo::Search | super::machine::Combo::ControlCentre | super::machine::Combo::Notifications)
+)
                         || (c == super::machine::Combo::Explorer && self.shared.win_e_on())
                         || (matches!(c, super::machine::Combo::App(_)) && win_key && self.shared.digits_on())
                         || (c == super::machine::Combo::Search && win_key && self.shared.search_on())

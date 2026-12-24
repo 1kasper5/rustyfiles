@@ -814,11 +814,15 @@ struct Tab {
     name: Option<String>,
     /// The tab (its left pane) this one was opened from in the background, until it is looked at: see `open_tab_beside`.
     opener: Option<EntityId>,
+    /// The tab (its left pane) Settings or the Recycle Bin was opened from into this tab of its own (Settings › "Settings and the
+    /// Recycle Bin open in a new tab"): closing this one brings that one back to the front (design 4.15, D1532, I1286: the folder tab
+    /// was kept, but the close put whatever tab was next in front).
+    back_to: Option<EntityId>,
 }
 
 impl Tab {
     fn new(left: Entity<FolderView>) -> Self {
-        Self { left, right: None, right_active: false, pinned: false, name: None, opener: None }
+        Self { left, right: None, right_active: false, pinned: false, name: None, opener: None, back_to: None }
     }
 
     /// The pane that has focus (toolbar, sidebar and status bar act on it).
@@ -1642,6 +1646,16 @@ fn beside_slot<K: PartialEq>(pinned: &[bool], openers: &[Option<K>], from: usize
     start + openers.iter().skip(start).take_while(|o| o.as_ref() == Some(me)).count()
 }
 
+/// The tab in front after tab `ix` was closed, with `active` in front before and `left` tabs left: `back`, the tab a page tab of its
+/// own was opened from (design 4.15), else the one that took the closed tab's place, else the one before it.
+fn tab_after_close(active: usize, ix: usize, left: usize, back: Option<usize>) -> usize {
+    if let Some(b) = back.filter(|b| *b < left) {
+        return b;
+    }
+    let next = if active > ix || active >= left { active.saturating_sub(1) } else { active };
+    next.min(left.saturating_sub(1))
+}
+
 /// The tabs "Close other tabs" closes with `keep` in front: all but `keep`, and pinned tabs stay.
 fn others_to_close(pinned: &[bool], keep: usize) -> Vec<usize> {
     (0..pinned.len()).filter(|i| *i != keep && !pinned[*i]).collect()
@@ -2227,7 +2241,7 @@ pub fn route_ipc_shown(msg: String, cx: &mut App) -> bool {
     }
     // `rustyfiles --settings=<page>` while rustyfiles runs (the Dock's "Dock settings", its control centre)
     if let Some(page) = msg.strip_prefix(crate::settings_view::OPEN_PAGE_PREFIX) {
-        crate::settings_view::open_place(crate::settings_nav::place_from_arg(page.trim()), cx);
+        crate::settings_view::open_link(page.trim(), cx);
         return show_settings(cx);
     }
     if let Some(file) = msg.strip_prefix(SELECT_HERE_PREFIX) {
@@ -4206,12 +4220,12 @@ impl Workspace {
         }
         let tab = self.tabs.remove(ix);
         self.closed.push(tab.view().read(cx).location().clone());
-        let next = if self.active > ix || self.active >= self.tabs.len() {
-            self.active.saturating_sub(1)
-        } else {
-            self.active
-        };
-        self.activate(next.min(self.tabs.len() - 1), window, cx);
+        // a Settings or Recycle Bin tab of its own, closed while it is in front and still shows that page: the tab it was opened from
+        let back = tab
+            .back_to
+            .filter(|_| ix == self.active && matches!(tab.left.read(cx).location(), Location::Settings | Location::RecycleBin))
+            .and_then(|id| self.tabs.iter().position(|t| t.left.entity_id() == id));
+        self.activate(tab_after_close(self.active, ix, self.tabs.len(), back), window, cx);
     }
 
     /// A press on tab `ix`: it comes to the front, and with Settings › "Double click closes a tab" on, a second press at once closes
@@ -5260,7 +5274,12 @@ impl Workspace {
             && cx.global::<crate::settings::Settings>().pages_in_new_tab
             && !matches!(self.active_tab().read(cx).location(), Location::Home | Location::Settings | Location::RecycleBin)
         {
+            let (from, count) = (self.tabs[self.active].left.entity_id(), self.tabs.len());
             self.open_tab_beside(loc, None, true, window, cx);
+            // (only a tab made for it: a page that is open once per window may have come to the front instead)
+            if self.tabs.len() > count {
+                self.tabs[self.active].back_to = Some(from);
+            }
             return;
         }
         // Settings always gets a single pane: asked for from a split tab, it opens in a tab of its own (issue 281).
@@ -14433,7 +14452,7 @@ pub(crate) fn visible_places(places: Vec<crate::places::Pinned>, hidden: &[Strin
 
 #[cfg(test)]
 mod pinned_tab_tests {
-    use super::{beside_slot, drag_destination, marks_to_restore, others_to_close, pin_destination, side_to_close, tab_marks};
+    use super::{beside_slot, drag_destination, marks_to_restore, others_to_close, pin_destination, side_to_close, tab_after_close, tab_marks};
     use crate::settings::{SessionTabMark, Settings};
 
     /// Applies what `set_tab_pinned` does to a list of flags (the tab at `ix` moves to its destination with the flag flipped).
@@ -14481,6 +14500,19 @@ mod pinned_tab_tests {
         assert_eq!(beside_slot(&[false; 4], &[None, None, Some(8), None], 1, &7), 2, "opened from another tab");
         assert_eq!(beside_slot(&[true, true, true, false], &none, 0, &7), 3, "after the pinned tabs");
         assert_eq!(beside_slot(&[true, true, false, false], &[None, None, Some(7), None], 0, &7), 3);
+    }
+
+    #[test]
+    fn closing_a_page_tab_of_its_own_brings_back_the_tab_it_came_from() {
+        // (as before: the tab that took its place, the one before it at the end, the one in front when another closed)
+        assert_eq!(tab_after_close(1, 1, 3, None), 1);
+        assert_eq!(tab_after_close(3, 3, 3, None), 2, "the last tab closed: the one before it");
+        assert_eq!(tab_after_close(2, 0, 3, None), 1, "a tab before the one in front closed: the same tab stays in front");
+        assert_eq!(tab_after_close(0, 2, 3, None), 0);
+        // Settings opened at the end from tab 0 (design 4.15): closing it brings tab 0 back, not its neighbour
+        assert_eq!(tab_after_close(4, 4, 4, Some(0)), 0);
+        assert_eq!(tab_after_close(2, 2, 4, Some(1)), 1);
+        assert_eq!(tab_after_close(1, 1, 1, Some(5)), 0, "a tab that is gone is not asked for");
     }
 
     #[test]
