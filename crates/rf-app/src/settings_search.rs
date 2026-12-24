@@ -425,7 +425,13 @@ pub(crate) const WORDS: &[(&str, &str)] = &[
     ("rustyfiles Başlat menüsünü kullan", "start11 open-shell startallback other start menu windows start menu windows key win key lmeta two start menus başlat menüsü windows tuşu iki başlat"),
     ("Tüm tepsi simgeleri adada (^ paneli olmadan)", "tray system tray notification area hidden icons overflow ^ chevron pin tray icon eartrumpet show all tray icons tepsi bildirim alanı gizli simgeler"),
     ("Tepsi iki satırda", "tray system tray notification area tepsi"),
-    ("rustyfiles Dock'unu kullan", "alt+tab switcher task switcher window switcher win+tab tray system tray taskbar pencere değiştirici görev çubuğu tepsi"),
+    ("rustyfiles Dock'unu kullan", "tray system tray taskbar görev çubuğu tepsi"),
+    // (design 3.4, M28: the parts' own switches)
+    ("Alt+Tab rustyfiles'ın pencere değiştiricisini açsın", "alt tab alt+tab switcher task switcher window switcher win+tab panels so small windows' own alt+tab pencere değiştirici"),
+    ("Windows tuşu rustyfiles Başlat'ını açsın", "start11 open-shell startallback other start menu windows start menu windows key win key lmeta two start menus win+d win+r başlat menüsü windows tuşu iki başlat"),
+    ("Programların tepsi simgeleri Dock'ta", "tray system tray notification area hidden icons tray icons tepsi bildirim alanı gizli simgeler"),
+    ("Dock çalışırken Windows görev çubuğunu gizle", "taskbar windows taskbar shows two bars hide taskbar görev çubuğu görev çubuğunu gizle"),
+    ("Ses ve medya tuşları rustyfiles'ın açılır penceresini göstersin", "volume keys media keys volume pop up osd ses tuşları medya tuşları"),
     ("Hareketli duvar kâğıtlarıyla çalış (Wallpaper Engine, Lively)", "wallpaper engine lively live wallpaper animated wallpaper interactive wallpaper gif wallpaper rainmeter duplicate icons double icons black desktop fences stardock hareketli duvar kâğıdı çift simge siyah masaüstü"),
     ("rustyfiles masaüstü (duvar kâğıdı ve simgeler)", "duplicate icons double icons black desktop fences çift simge siyah masaüstü"),
     ("Her zaman klasik Windows menüsü", "old context menu classic menu win11 menu windows 10 menu show more options nanazip eski sağ tık klasik menü"),
@@ -456,8 +462,7 @@ pub(crate) const WORDS: &[(&str, &str)] = &[
     ("Ayarlar ve Geri Dönüşüm Kutusu yeni sekmede açılsın", "settings in new tab keep my folder tab ayarlar yeni sekmede"),
     ("Çizim", "high cpu gpu slow lag performance yüksek cpu yavaş"),
     ("Total Commander tuşları", "total commander f5 copy f6 move orthodox"),
-    // (design 3.4, M24: the Alt+Tab page's rows lost "Alt+Tab" from their titles; the switcher's words are theirs until M28 gives
-    // the switcher its own switch)
+    // (design 3.4, M24: the Alt+Tab page's rows lost "Alt+Tab" from their titles; the page's words are theirs too)
     ("Kartı fare seçsin", "alt tab alt+tab switcher task switcher window switcher pencere değiştirici"),
     ("Değiştiricinin arkasında cam", "alt tab alt+tab switcher task switcher window switcher pencere değiştirici glass transparent cam"),
 ];
@@ -466,6 +471,8 @@ pub(crate) const WORDS: &[(&str, &str)] = &[
 /// says "Renamed from …" (for two versions after a rename, 4.14). A name the setting still has is no news and is not said.
 const OLD_NAMES: &[(&str, &[&str])] = &[
     ("Güncelleme kanalı", &["Take beta versions too"]),
+    ("Programların tepsi simgeleri Dock'ta", &["Let rustyfiles collect tray icons too"]),
+    ("Alt+Tab rustyfiles'ın pencere değiştiricisini açsın", &["Alt+Tab opens rustyfiles' window switcher (experimental)"]),
     ("Explorer pencereleri rustyfiles'a taşınsın", &["Catch Explorer windows", "Explorer windows other programs open", "Folder windows opened in File Explorer", "Explorer'da açılan klasör pencereleri"]),
     ("Klasörler, Win+E ve Dosya Gezgini rustyfiles'ta açılsın", &["Make rustyfiles the default file manager", "Default file manager (experimental)", "Folders and Win+E open in rustyfiles", "Set as default file manager", "Varsayılan dosya yöneticisi olarak ayarla"]),
     ("Win+V ile rustyfiles pano geçmişini aç", &["Own clipboard history (experimental)"]),
@@ -546,9 +553,8 @@ const OLD_NAMES: &[(&str, &[&str])] = &[
 /// whatever else it holds, the setting comes first with the sentence under it. Built from the support history: "How to disable
 /// media pop up?" holds "media pop up". The sentences are Turkish sources with their English in `i18n_en.rs`.
 ///
-/// Keyed by today's titles; two point elsewhere than the design until their settings exist: the Alt+Tab ones at the Dock's own
-/// switch (Alt+Tab comes with the Dock until M28 gives it a switch), "two start menus" at the Start menu's switch (no
-/// `shell_win_key` row yet). "columns come back" names Layout and sorting's first row since M17 made it. "auto hide", "free
+/// Keyed by today's titles (since M28 the Alt+Tab ones and "two start menus" point at the parts' own switches, as the design
+/// has them). "columns come back" names Layout and sorting's first row since M17 made it. "auto hide", "free
 /// space", "cam" and "dock bigger" are added for the golden queries of 3.9 that the words alone ranked below a title match or a
 /// more asked setting.
 const PHRASES: &[(&str, &[&str], &str)] = &[
@@ -562,8 +568,8 @@ const PHRASES: &[(&str, &[&str], &str)] = &[
     ("rustyfiles nasıl çalışsın", &["i want file explorer back", "disable rustyfiles explorer", "use the default explorer", "explorer back"], "“Explorer'ın yanında” seçeneğini seçin."),
     ("Windows başladığında rustyfiles'ı aç", &["stop opening", "opens when windows starts", "starts with windows"], "“Windows başladığında rustyfiles'ı aç” ayarını kapatın."),
     ("Hareketli duvar kâğıtlarıyla çalış (Wallpaper Engine, Lively)", &["wallpaper engine not working", "duplicate desktop icons", "black desktop"], ""),
-    ("rustyfiles Başlat menüsünü kullan", &["two start menus", "windows start menu opens"], ""),
-    ("rustyfiles Dock'unu kullan", &["disable alt tab", "alt tab small", "turn off rustyfiles alt tab"], "Alt+Tab Dock'la birlikte gelir: Dock kapalıyken Windows'un kendi Alt+Tab'ı açılır."),
+    ("Windows tuşu rustyfiles Başlat'ını açsın", &["two start menus", "windows start menu opens"], ""),
+    ("Alt+Tab rustyfiles'ın pencere değiştiricisini açsın", &["disable alt tab", "alt tab small", "turn off rustyfiles alt tab"], "Kapalıyken Windows'un kendi Alt+Tab'ı gelir; Dock çalışmaya devam eder."),
     ("HyperIsland: ses, medya ve aygıtlar için açılan ada (deneysel)", &["media pop up", "volume pop up", "media popup"], ""),
     ("Tüm tepsi simgeleri adada (^ paneli olmadan)", &["tray icons hidden", "icons in ^", "not hidden in the ^"], ""),
     ("Güncelleme kanalı", &["stayed on the beta", "switching to stable"], "Kararlı'ya dönünce bir sonraki kararlı sürüm çıkana kadar bu sürüm kalır."),
@@ -1094,11 +1100,10 @@ mod tests {
             for (q, want) in [("transparancy", "Dock saydamlığı"), ("explroer", "Explorer pencereleri rustyfiles'a taşınsın")] {
                 assert!(search(docs, q).iter().any(|h| docs[h.index].title == t(want)), "{q:?}");
             }
-            // Alt+Tab has no switch of its own until M28 (design 6.1): the Dock's switch, which brings it, or one of its rows comes
-            // first, and its page's rows are near the top (their titles lost the "Alt+Tab:" in M24, the page says it)
+            // Alt+Tab has its own switch since M28 (design 6.1): it comes first, and its page's rows are near the top
             let hits = search(docs, "alt tab");
             let top = &docs[hits[0].index];
-            assert!(top.title.contains("Alt+Tab") || top.page.contains("Alt+Tab") || top.title == t("rustyfiles Dock'unu kullan"), "{:?}", top.title);
+            assert_eq!(top.title, t("Alt+Tab rustyfiles'ın pencere değiştiricisini açsın"));
             assert!(hits.iter().take(5).any(|h| docs[h.index].page.contains("Alt+Tab")), "no row of the Alt+Tab page");
         });
     }
@@ -1109,8 +1114,8 @@ mod tests {
         let faq: &[(&str, &str)] = &[
             ("How to disable media pop up?", "HyperIsland: ses, medya ve aygıtlar için açılan ada (deneysel)"),
             ("So how do I turn off this damn glass effect on the dock", "Düz Dock (camsız)"),
-            // (until M28 Alt+Tab comes with the Dock's switch; the line under the result says so)
-            ("Are there any way to disable alt tab from rusty files? i want to keep the dock", "rustyfiles Dock'unu kullan"),
+            // (Alt+Tab's own switch since M28; the line under the result says the Dock stays)
+            ("Are there any way to disable alt tab from rusty files? i want to keep the dock", "Alt+Tab rustyfiles'ın pencere değiştiricisini açsın"),
             ("how can i make the tray icons show the the control center, not hidden in the ^", "Tüm tepsi simgeleri adada (^ paneli olmadan)"),
             ("how can i disable animations entirely? so it doesnt go magnify the icons", "Simge büyütme"),
             ("One bar setting does not work", "Dock için ekranda yer ayır"),

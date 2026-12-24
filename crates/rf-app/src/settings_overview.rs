@@ -43,8 +43,8 @@ pub(crate) const MOST_ASKED: [Tile; 12] = [
     tile("beta_updates", Some("Güncelleme kanalı"), None),
     tile("shell_taskbar_fully_hidden", None, None),
     tile("dock_hyperisland", None, None),
-    // (the switcher is one of the Dock's parts, which have no switch of their own until M28: the tile says whose it is and goes there)
-    tile("shell_own_switcher", Some("Alt+Tab"), None),
+    // (the switcher's own switch since M28, the Alt+Tab page's hero)
+    tile("shell_own_switcher", None, None),
     tile("desktop_live_wallpaper", None, None),
     tile("menu_show_all", Some("Tüm komutları göster"), None),
     tile("dock_tray_all_icons", None, None),
@@ -81,9 +81,7 @@ fn target(t: &Tile) -> (Sub, String, Option<String>) {
     }
     let sub = t.home.or_else(|| crate::settings_reset::sub_of_field(t.id)).unwrap_or(Sub::Overview);
     let title = crate::i18n::t(t.title.unwrap_or(t.id)).to_string();
-    // (a part with no switch has no row to mark)
-    let mark = (t.id != "shell_own_switcher").then(|| title.clone());
-    (sub, title, mark)
+    (sub, title.clone(), Some(title))
 }
 
 fn on_off(on: bool) -> &'static str {
@@ -99,10 +97,6 @@ fn value_and_control(id: &'static str, p: &Palette, s: &Settings, cx: &mut App) 
         "beta_updates" => (update_channels().into_iter().find(|(c, _)| *c == s.beta_updates).map(|(_, l)| l).unwrap_or_default(), Some(update_channel_control(p, s))),
         "menu_show_all" => (on_off(s.menu_show_all).to_string(), Some(sw("menu-all", p, s.menu_show_all, |s, v| s.menu_show_all = v))),
         "launch_in_new_window" => (launch_window_choices().into_iter().find(|(c, _)| *c == s.launch_in_new_window).map(|(_, l)| l).unwrap_or_default(), Some(launch_window_control(p, s))),
-        "shell_own_switcher" => {
-            let ours = crate::dock::parts::runs(s, crate::dock::parts::Part::Switcher);
-            ((if ours { t!("rustyfiles'ın değiştiricisi") } else { t!("Windows'un değiştiricisi") }).to_string(), None)
-        }
         "desktop_live_wallpaper" => match crate::desktop_page::switch_of(s, id) {
             Some((on, set)) => (on_off(on).to_string(), Some(crate::settings_view::switch("desktop-live-wallpaper", p, on, move |_, cx| settings::update(cx, |s| set(s, !on))))),
             None => (String::new(), None),
@@ -124,7 +118,7 @@ fn go(sub: Sub, mark: Option<String>, window: &mut Window, cx: &mut App) {
 }
 
 /// The chevron that goes to a setting's home, with the home's path as its tip.
-fn go_button(p: &Palette, id: (&'static str, usize), sub: Sub, mark: Option<String>) -> AnyElement {
+pub(crate) fn go_button(p: &Palette, id: (&'static str, usize), sub: Sub, mark: Option<String>) -> AnyElement {
     let pp = *p;
     div()
         .id(id)
@@ -455,7 +449,7 @@ mod tests {
             let (sub, _, _) = target(t);
             if let Some(title) = t.title {
                 assert!(en.contains(title), "{title} has no English");
-                assert!(include_str!("settings_view.rs").contains(&format!("t!(\"{title}\")")) || t.id == "shell_own_switcher", "{title} is the title of no row");
+                assert!(include_str!("settings_view.rs").contains(&format!("t!(\"{title}\")")), "{title} is the title of no row");
             }
             if t.id.starts_with("preset:") {
                 assert!(t.home.is_some() && t.title.is_some(), "{}: a preset names its page and its card", t.id);

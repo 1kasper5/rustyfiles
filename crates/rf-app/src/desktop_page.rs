@@ -432,8 +432,6 @@ mod tests {
         for p in [parts::Part::Taskbar, parts::Part::WinKey, parts::Part::Switcher, parts::Part::TrayHost] {
             assert!(parts::runs(&kept, p), "{p:?}");
         }
-        // it is a choice, not a fault: with nothing else held off the Dock page reports nothing (and so shows no "Hepsini aç")
-        assert_eq!(parts::held_off_line(&kept), None);
         set(&mut kept, true);
         assert!(parts::runs(&kept, parts::Part::Desktop), "and on again brings our desktop back");
     }

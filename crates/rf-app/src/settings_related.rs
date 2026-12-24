@@ -35,7 +35,7 @@ pub fn related(sub: Sub) -> &'static [(Sub, &'static str)] {
         // (design 1.13: what a click does is a mouse question too, but its home is Clicking and selecting)
         Sub::Scrolling => &[(Sub::FilesBehaviour, "Öğeleri tek tıklamayla aç"), (Sub::FilesBehaviour, "Üzerine gelince seç")],
         // (design 1.9.2: the keys whose home is another page, shown with the ones that work everywhere; links, not second switches,
-        // so one setting stays one row; the Windows key and Alt+Tab join when the Dock's parts get their switches, M28)
+        // so one setting stays one row; the Windows key and Alt+Tab joined when the Dock's parts got their switches, M28)
         // (design 1.12: the update rows went to System › Updates, M21; people looked for them on About)
         Sub::About => &[(Sub::Updates, "Güncelleme kanalı")],
         // (design 1.13: the Dock has a performance mode of its own, on the Glass page)
@@ -43,6 +43,8 @@ pub fn related(sub: Sub) -> &'static [(Sub, &'static str)] {
         // (HyperTask's key is on its add-on's page, M23: the link shows only while HyperTask is installed, `related_rows`)
         Sub::ShortcutsGlobal => &[
             (Sub::HyperSearch, "HyperSearch kısayolu"),
+            (Sub::DockLeft, "Windows tuşu rustyfiles Başlat'ını açsın"),
+            (Sub::DockAltTab, "Alt+Tab rustyfiles'ın pencere değiştiricisini açsın"),
             (Sub::AddonHyperTask, "Ctrl+Shift+Esc HyperTask'i açsın"),
             (Sub::LookContent, "Metinde satır numaraları"),
             (Sub::LookContent, "Metinde sözcük kaydırma"),

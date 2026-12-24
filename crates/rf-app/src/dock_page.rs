@@ -1,9 +1,9 @@
 //! Settings → Dock: the dock's settings on a page of their own.
 //!
 //! THE ONE SWITCH. `dock_enabled` starts the dock with everything it needs: Start, search and the control centre, our desktop, the
-//! programs' tray icons, Windows' taskbar hidden while it runs, the Windows key and Alt+Tab (`dock/parts.rs` is the rule). The parts
-//! have no switches here any more; their old settings stay in the file as overrides, and the page says in one line which of them the
-//! file holds off, with a button that clears them. A part that could not start is told under the switch (`dock/parts_status.rs`).
+//! programs' tray icons, Windows' taskbar hidden while it runs, the Windows key and Alt+Tab (`dock/parts.rs` is the rule). Since M28
+//! (design 6.1) each part has its own switch on the page of what it replaces, on by default, and "What the Dock takes over" under the
+//! one switch mirrors all six. A part that could not start is told under the switch (`dock/parts_status.rs`).
 //!
 //! The page is built from ONE list, [`entries`]:
 //! every `dock_*` setting that has a control, with the section it sits in, what it needs, and the texts. The page
@@ -335,11 +335,23 @@ pub(crate) fn entries() -> Vec<Entry> {
             None,
             Control::Apps(|s| s.dock_fullscreen_ignored_apps.as_str(), |s, v| s.dock_fullscreen_ignored_apps = v),
         ),
+        // (one of the parts the one switch brings, a switch of its own since M28: design 6.1, the owner's decision. On by default as it
+        // always was; off, Windows' taskbar stays beside the Dock)
+        e(
+            "dock-hide-taskbar",
+            "shell_hide_taskbar",
+            Dock,
+            dock,
+            L::PanelBottom,
+            t!("Dock çalışırken Windows görev çubuğunu gizle"),
+            Some(t!("Windows'un görev çubuğu Dock çalışırken gizlenir ve Dock durunca geri gelir. Kapalıyken iki çubuk birden görünür.")),
+            Control::Switch(|s| s.shell_hide_taskbar, |s, v| s.shell_hide_taskbar = v),
+        ),
         e(
             "dock-taskbar-fully-hidden",
             "shell_taskbar_fully_hidden",
             Dock,
-            dock,
+            Needs::Taskbar,
             L::PanelBottom,
             t!("Windows görev çubuğu hiç kayarak çıkmasın"),
             Some(t!("Windows'un otomatik gizlenen görev çubuğu yolda durmaz, ekranın alt kenarında Dock'un üstüne kayarak çıkmaz.")),
@@ -349,7 +361,7 @@ pub(crate) fn entries() -> Vec<Entry> {
             "dock-minimize-flight",
             "dock_minimize_flight",
             Dock,
-            dock,
+            Needs::Taskbar,
             L::Minimize2,
             t!("Küçültülen pencereler Dock'a doğru uçsun"),
             Some(t!("Açıkken Windows küçültme ve geri getirme hareketini yine yapar: pencere, gizli görev çubuğundaki düğmesinin yerine doğru uçar. Kapalıyken bu hareket yapılmaz, çünkü varacağı yer ekranda görünmez.")),
@@ -623,11 +635,23 @@ pub(crate) fn entries() -> Vec<Entry> {
             Some(t!("Başlat panelinin ya da Dock menüsünün güç menüsünde Yeniden başlat ya da Kapat seçilince onay adımı atlanır")),
             Control::Switch(|s| s.dock_power_skip_confirmation, |s, v| s.dock_power_skip_confirmation = v),
         ),
+        // (a part of the one switch, a switch of its own since M28, design 6.1: the one value that takes Win, Win+E/D/R and Space,
+        // I4296, D3801. It does nothing with Windows' Start chosen: `keylayer::wanted` asks for our Start too, issue 155)
+        e(
+            "dock-win-key",
+            "shell_win_key",
+            Start,
+            Needs::OwnStart,
+            L::Command,
+            t!("Windows tuşu rustyfiles Başlat'ını açsın"),
+            Some(t!("Windows tuşuna tek başına basınca Windows'unki yerine rustyfiles'ın Başlat'ı açılır; rustyfiles Windows kabuğuyken Win+E, Win+D ve Win+R de onundur. Kapalıyken tuş Windows'undur.")),
+            Control::Switch(|s| s.shell_win_key, |s, v| s.shell_win_key = v),
+        ),
         e(
             "dock-win-search",
             "dock_win_search",
             Start,
-            dock,
+            Needs::OwnStart,
             L::Search,
             t!("Win+S ve Win+Q Dock'un aramasını açsın"),
             Some(t!("Bu tuşlar Windows'un araması yerine, ona tıklamak gibi Dock'un aramasını açar. Windows tuşu rustyfiles Başlat'ını açarken çalışır.")),
@@ -740,7 +764,7 @@ pub(crate) fn entries() -> Vec<Entry> {
             "dock-app-badges",
             "dock_app_badges",
             Apps,
-            dock,
+            Needs::TrayHost,
             L::Bell,
             t!("Uygulamaların düğmelerine koyduğu rozetler"),
             Some(t!("Örneğin bir sohbetin okunmamış ileti sayısı Dock'taki simgesinde görünür. Tepsi simgeleri gerekir; zaten çalışan bir uygulama rozetini yeniden başlatılınca gösterir.")),
@@ -818,11 +842,22 @@ pub(crate) fn entries() -> Vec<Entry> {
             Control::Apps(|s| s.dock_ignored_apps.as_str(), |s, v| s.dock_ignored_apps = v),
         ),
         // ---- TEPSİ, SAAT VE DENETİM MERKEZİ
+        // (a part of the one switch, a switch of its own since M28, design 6.1)
+        e(
+            "dock-tray-host",
+            "shell_tray_host",
+            Tray,
+            dock,
+            L::Inbox,
+            t!("Programların tepsi simgeleri Dock'ta"),
+            Some(t!("Programların bildirim alanına koyduğu simgeler Dock'un sağ adasında durur. Kapalıyken Windows'un görev çubuğunda kalırlar; görev çubuğu gizliyse hiçbir yerde görünmezler.")),
+            Control::Switch(|s| s.shell_tray_host, |s, v| s.shell_tray_host = v),
+        ),
         e(
             "dock-tray-all-icons",
             "dock_tray_all_icons",
             Tray,
-            dock,
+            Needs::TrayHost,
             L::Grid2x2,
             t!("Tüm tepsi simgeleri adada (^ paneli olmadan)"),
             Some(t!("Her programın simgesi adada durur; ^ paneline hiçbiri gitmez. Windows'un kendi “Diğer sistem tepsisi simgeleri” anahtarlarına uyulmaz.")),
@@ -832,7 +867,7 @@ pub(crate) fn entries() -> Vec<Entry> {
             "dock-tray-compact",
             "dock_tray_compact",
             Tray,
-            dock,
+            Needs::TrayHost,
             L::LayoutGrid,
             t!("Tepsi simgeleri sık dursun"),
             Some(t!("Tepsi simgelerinin arası daralır. ^ paneli yerine her simgeyi göstermek için yukarıdaki anahtarı kullanın.")),
@@ -842,7 +877,7 @@ pub(crate) fn entries() -> Vec<Entry> {
             "dock-tray-two-rows",
             "dock_tray_two_rows",
             Tray,
-            dock,
+            Needs::TrayHost,
             L::Rows2,
             t!("Tepsi iki satırda"),
             Some(t!("Sağ adadaki tepsi simgeleri olağan boylarında, iki satır halinde dizilir; aynı genişliğe iki kat simge sığar. Yalnızca adada gösterilen program simgelerine uygulanır: ^ panelindekilere ve Windows'un kendi göstergelerine (ağ, ses, güvenlik) uygulanmaz.")),
@@ -907,6 +942,17 @@ pub(crate) fn entries() -> Vec<Entry> {
             t!("Ses simgesine sağ tık menüyü açsın"),
             Some(t!("Dock'taki ses simgesine sağ tıklayınca ağ simgesindeki gibi bir menü açılır: ses ayarları, ses düzeyi karıştırıcısı, bu simgeyi gizle, dock ayarları. Kapalıyken sağ tık çıkış aygıtlarını hemen açar. Sol tık iki durumda da aynıdır.")),
             Control::Switch(|s| s.dock_volume_right_click_menu, |s, v| s.dock_volume_right_click_menu = v),
+        ),
+        // (a part of the one switch, a switch of its own since M28, design 6.1; issue 2761)
+        e(
+            "dock-volume-keys",
+            "shell_volume_keys",
+            Tray,
+            dock,
+            L::Volume2,
+            t!("Ses ve medya tuşları rustyfiles'ın açılır penceresini göstersin"),
+            Some(t!("Kabuk modunda klavyenin ses ve medya tuşları rustyfiles'ın açılır penceresiyle çalışır; onsuz bu tuşlar hiçbir şey yapmaz. Explorer'ın yanında bir şey değiştirmez.")),
+            Control::Switch(|s| s.shell_volume_keys, |s, v| s.shell_volume_keys = v),
         ),
         e(
             "dock-own-cal",
@@ -990,11 +1036,23 @@ pub(crate) fn entries() -> Vec<Entry> {
             Control::Switch(|s| s.dock_language_hint, |s, v| s.dock_language_hint = v),
         ),
         // ---- ALT+TAB
+        // (the page's hero, a part of the one switch with a switch of its own since M28: about twenty people looked for a way to keep
+        // the Dock and have Windows' own Alt+Tab, design 6.1, FAQ #7, D4131)
+        e(
+            "dock-own-switcher",
+            "shell_own_switcher",
+            AltTab,
+            dock,
+            L::ArrowLeftRight,
+            t!("Alt+Tab rustyfiles'ın pencere değiştiricisini açsın"),
+            Some(t!("Kapalıyken Alt+Tab Windows'un kendi pencere değiştiricisini açar; Dock çalışmaya devam eder.")),
+            Control::Switch(|s| s.shell_own_switcher, |s, v| s.shell_own_switcher = v),
+        ),
         e(
             "dock-switcher-hover-selects",
             "dock_switcher_hover_selects",
             AltTab,
-            dock,
+            Needs::Switcher,
             L::MousePointer,
             t!("Kartı fare seçsin"),
             Some(t!("Alt+Tab açıkken fareyle üzerine gelinen kart seçilir ve Alt bırakılınca o pencereye geçilir. Kapalıyken fare kartı yalnızca aydınlatır, seçim tuşlarda kalır.")),
@@ -1004,7 +1062,7 @@ pub(crate) fn entries() -> Vec<Entry> {
             "dock-switcher-glass",
             "dock_switcher_glass",
             AltTab,
-            dock,
+            Needs::Switcher,
             L::Layers,
             t!("Değiştiricinin arkasında cam"),
             Some(t!("Açıkken Alt+Tab paneli sıvı camla açılır. Kapalıyken panel düz ve opak bir zeminle açılır: cam da yok, saydamlık da yok.")),
@@ -1015,7 +1073,7 @@ pub(crate) fn entries() -> Vec<Entry> {
             "dock-switcher-leave-grave",
             "dock_switcher_leave_grave",
             AltTab,
-            dock,
+            Needs::Switcher,
             L::Keyboard,
             t!("Alt+` diğer programlara kalsın"),
             Some(t!("Açıkken Alt+` (Tab'ın üstündeki tuş) yalnızca öndeki uygulamanın pencerelerini gösteren değiştiriciyi açmaz: tuş öndeki programa ve diğer kısayollara gider. Alt+Tab değişmez.")),
@@ -1188,9 +1246,10 @@ pub(crate) fn page(p: &Palette, s: &Settings, size_slider: Option<AnyElement>, s
             {
                 out.push(card);
             }
-            // the parts the file holds off, in one line with its button, right under the one switch
+            // what the one switch brings, each part with its own switch mirrored from its home (design 1.3.1, 6.1, M28): where the
+            // file holds a part off, its switch shows it off (the "Turn all on" line these replace)
             if e.field == "dock_enabled" {
-                out.extend(held_off_card(p, s));
+                out.extend(takes_over(p, s, shell_holds_dock));
             }
             // the weather from the PC's position belongs with the weather city: its card (`dock/weather_card.rs`, a switch and Windows' own
             // permission, which an entry cannot show) follows that row directly instead of standing at the end of the page
@@ -1303,6 +1362,9 @@ fn row(p: &Palette, s: &Settings, e: &Entry, slider: Option<AnyElement>, shell_h
             if why == Needs::DockOn && e.section.sub() != crate::settings_nav::Sub::DockGeneral {
                 let line = t!("Dock kapalı: bu ayar yalnızca Dock çalışırken işe yarar.");
                 d.child(crate::settings_view::turn_on_line(p, SharedString::from(format!("{}-dock-on", e.id)), 50., line, t!("Şimdi aç"), |_, cx| settings::update(cx, |s| s.dock_enabled = true)))
+            } else if let Some(fix) = why.fix() {
+                // (a part that is off, or Windows' Start chosen: one press turns on what the row needs, design 4.5)
+                d.child(crate::settings_view::turn_on_line(p, SharedString::from(format!("{}-need-on", e.id)), 50., why.reason(), t!("Şimdi aç"), move |_, cx| settings::update(cx, fix)))
             } else {
                 d.child(reason_line(p, why))
             }
@@ -1422,23 +1484,47 @@ fn reset_entry(e: &Entry, s: &mut Settings) {
     }
 }
 
-/// The card with the one line that names the parts the file holds off and the button that clears them (`None`: it holds none, or the
-/// switch is off). Plain elements that note nothing for the search: the switch above it is what the search finds.
-fn held_off_card(p: &Palette, s: &Settings) -> Option<AnyElement> {
-    let line = parts::held_off_line(s)?;
-    Some(
-        shell(p)
-            .child(
+/// The fields of what the Dock takes over, in the design's order (1.3.1): Windows' taskbar, the Windows key, Alt+Tab, the tray
+/// icons, the volume keys, the desktop. Each has its home on the page of what it replaces (`Part::field`).
+pub(crate) const TAKES_OVER: [&str; 6] = ["shell_hide_taskbar", "shell_win_key", "shell_own_switcher", "shell_tray_host", "shell_volume_keys", "shell_desktop_cover"];
+
+/// "What the Dock takes over" under the one switch (design 1.3.1, decided 6.1, M28): a mirror of each part's switch, written through
+/// the home's own setter, with a chevron to its home. One of the three places a setting may be drawn twice (design 1.0, 6.10); the
+/// rows are plain elements, so the search finds each part at its home only.
+fn takes_over(p: &Palette, s: &Settings, shell_holds_dock: bool) -> Vec<AnyElement> {
+    let rows: Vec<AnyElement> = TAKES_OVER
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &field)| {
+            let (sub, title) = crate::settings_view::row_of_id(field)?;
+            let title = title?;
+            let control = if field == "shell_desktop_cover" {
+                // (the desktop's home is the Desktop page's hero; it needs the Dock like the rest, and the shell holds it on)
+                let (on, set) = crate::desktop_page::switch_of(s, field)?;
+                if s.dock_enabled && !shell_holds_dock {
+                    crate::settings_view::switch("dock-takes-desktop", p, on, move |_, cx| settings::update(cx, |s| set(s, !on)))
+                } else {
+                    dimmed(div().child(inert_switch("dock-takes-desktop", p, on)), RowState::Inert).into_any_element()
+                }
+            } else {
+                mirror(p, s, field)?.0
+            };
+            Some(
                 h_flex()
-                    .px_4()
-                    .py_3()
-                    .gap_4()
+                    .min_h(px(48.))
+                    .pl_4()
+                    .pr_2()
+                    .gap_3()
                     .items_center()
-                    .child(div().flex_1().min_w_0().text_sm().text_color(p.text_secondary).child(line))
-                    .child(button("dock-parts-all-on", p, parts::clear_button(), |_, cx| settings::update(cx, parts::clear_overrides))),
+                    .when(i > 0, |d| d.border_t_1().border_color(p.border))
+                    .child(div().flex_1().min_w_0().text_sm().whitespace_normal().child(title.clone()))
+                    .child(div().flex_shrink_0().child(control))
+                    .child(crate::settings_overview::go_button(p, ("dock-takes-go", i), sub, Some(title)))
+                    .into_any_element(),
             )
-            .into_any_element(),
-    )
+        })
+        .collect();
+    vec![section(p, t!("Dock'un devraldıkları")), shell(p).children(rows).into_any_element()]
 }
 
 /// A small line under a card's text (aligned with it: past the icon).
@@ -1912,17 +1998,17 @@ mod tests {
         assert_eq!(fields.len(), all.len(), "a setting is on the page twice");
     }
 
-    /// The `dock_*` fields the settings struct has (and the `shell_*` ones that are not the five parts' overrides), read from its source,
-    /// so a setting added later without a place on the page fails here instead of being lost again.
+    /// The `dock_*` and `shell_*` fields the settings struct has (the parts' own values too, since M28: five are rows here, the
+    /// desktop's is the Desktop page's), read from its source, so a setting added later without a place on the page fails here
+    /// instead of being lost again.
     fn struct_fields() -> HashSet<String> {
-        let overrides: Vec<&str> = Part::ALL.iter().map(|p| p.field()).collect();
         include_str!("../../rf-settings/src/lib.rs")
             .lines()
             .filter_map(|l| {
                 let rest = l.trim_start().strip_prefix("pub ")?;
                 let name = rest.split(':').next()?.trim();
                 // (`shell_submenu` is the context menu's "Show more options" switch, nothing to do with the shell host)
-                // (the five parts' own values are overrides in the file: no switch on any page, the one switch brings them: `dock/parts.rs`)
+                // (the desktop's own value is the Desktop page's hero: `desktop_page.rs`)
                 // (`dock_one_switch` is the marker that the one switch's migration ran: written by the program, never shown: `settings.rs`)
                 // (`dock_hide_places` is the legacy combined switch migrated into `dock_hide_recycle_bin` and `dock_hide_downloads` on load: `settings.rs`)
                 // (`dock_weather_location` is on this page too, drawn by a card of its own right after the weather city's row: `dock/weather_card.rs`,
@@ -1937,7 +2023,7 @@ mod tests {
                     assert!(uses_field(include_str!("settings_view.rs"), name));
                     return None;
                 }
-                let ours = (name.starts_with("dock_") || name.starts_with("shell_")) && name != "shell_submenu" && !overrides.contains(&name) && !own_cards.contains(&name) && name != "dock_one_switch" && name != "dock_hide_places";
+                let ours = (name.starts_with("dock_") || name.starts_with("shell_")) && name != "shell_submenu" && name != Part::Desktop.field() && !own_cards.contains(&name) && name != "dock_one_switch" && name != "dock_hide_places";
                 (ours && rest.contains(':') && !rest.contains('(')).then(|| name.to_string())
             })
             .collect()
@@ -1957,16 +2043,57 @@ mod tests {
         assert!(unknown.is_empty(), "entries for a setting that does not exist: {unknown:?}");
     }
 
+    /// Guard 14 of the design (5.2) in its M28 form (decided 6.1): each part has exactly one home, on the page of what it replaces,
+    /// and one mirror, under the Dock's switch, and its default is on (the one switch still brings everything).
     #[test]
-    fn the_parts_have_no_switch_on_any_page_only_the_one_switch_does() {
-        let on_page: HashSet<&str> = entries().iter().map(|e| e.field).collect();
+    fn each_part_has_one_home_and_one_mirror_and_its_default_is_on() {
+        use crate::settings_spec::{Page, place_of};
+        let d = Settings::default();
+        let dock: Vec<&str> = entries().iter().map(|e| e.field).collect();
+        let desktop: Vec<&str> = crate::desktop_page::entries().iter().map(|e| e.field).collect();
         for p in Part::ALL {
-            assert!(!on_page.contains(p.field()), "{p:?} must not have a switch of its own any more");
+            let f = p.field();
+            let homes = dock.iter().filter(|x| **x == f).count() + desktop.iter().filter(|x| **x == f).count();
+            assert_eq!(homes, 1, "{p:?} has {homes} homes");
+            assert_eq!(super::TAKES_OVER.iter().filter(|x| **x == f).count(), 1, "{p:?} is mirrored once under the Dock switch");
+            assert!(p.own_value(&d), "{p:?}: on by default");
+            let want = match p {
+                Part::Taskbar => Page::Dock,
+                Part::WinKey => Page::DockStart,
+                Part::Switcher => Page::DockAltTab,
+                Part::TrayHost | Part::VolumeKeys => Page::DockTray,
+                Part::Desktop => Page::DockDesktop,
+            };
+            assert_eq!(place_of(f).and_then(|pl| pl.page), Some(want), "{p:?} is not on the page of what it replaces");
+            // (the home's switch writes the part's own value and nothing else)
+            let Some((on, _, set)) = super::switch_of(&Settings { dock_enabled: true, ..d.clone() }, f).or_else(|| crate::desktop_page::switch_of(&d, f).map(|(on, set)| (on, true, set))) else { panic!("{p:?} has no switch") };
+            assert!(on);
+            let mut s = Settings { dock_enabled: true, ..Default::default() };
+            set(&mut s, false);
+            assert!(!p.own_value(&s) && !parts::runs(&s, p) && s.dock_enabled, "{p:?}");
         }
-        // the one exception is on the Masaüstü page: Windows' own desktop can be kept (`dock/parts.rs`)
-        let on_desktop_page: Vec<&str> = crate::desktop_page::entries().iter().map(|e| e.field).filter(|f| Part::ALL.iter().any(|p| p.field() == *f)).collect();
-        assert_eq!(on_desktop_page, ["shell_desktop_cover"]);
-        assert!(on_page.contains("dock_enabled"));
+        assert_eq!(super::TAKES_OVER.len(), Part::ALL.len());
+        // the Alt+Tab page's hero is its part: its rows need it, and Turn on brings it back
+        let off = Settings { dock_enabled: true, shell_own_switcher: false, ..Default::default() };
+        for e in entries().iter().filter(|e| e.section == Section::AltTab && e.field != "shell_own_switcher") {
+            assert_eq!(e.state(&off), RowState::Inert, "{}", e.field);
+            let mut fixed = off.clone();
+            (e.needs.fix().expect("a Turn on"))(&mut fixed);
+            assert_eq!(e.state(&fixed), RowState::Live, "{}", e.field);
+        }
+    }
+
+    /// Design 5.2 #3 (F8): the Windows key's switch does nothing with Windows' Start chosen, so its row is inert then, with a Turn on
+    /// that chooses ours.
+    #[test]
+    fn the_windows_key_row_is_inert_with_windows_start_chosen() {
+        let e = entries().into_iter().find(|e| e.field == "shell_win_key").unwrap();
+        let theirs = Settings { dock_enabled: true, dock_own_start: false, ..Default::default() };
+        assert_eq!(e.state(&theirs), RowState::Inert);
+        assert_eq!(e.state(&Settings { dock_enabled: true, ..Default::default() }), RowState::Live);
+        let mut fixed = theirs.clone();
+        (e.needs.fix().unwrap())(&mut fixed);
+        assert!(fixed.dock_own_start);
     }
 
     /// No page but this table's rows draws a `dock_*` setting or a part, wherever those rows are drawn.
@@ -1980,7 +2107,7 @@ mod tests {
         }
         for p in Part::ALL {
             assert!(!uses_field(other, p.field()), "settings_view.rs still uses {}", p.field());
-            // (the Masaüstü page has the one exception, the desktop's own switch)
+            // (the Masaüstü page draws the desktop's own switch, its hero)
             assert!(p == Part::Desktop || !uses_field(include_str!("desktop_page.rs"), p.field()), "desktop_page.rs still uses {}", p.field());
         }
     }
@@ -2055,14 +2182,14 @@ mod tests {
         assert_eq!(secs, Section::ALL.to_vec(), "an empty section would be a heading with nothing under it");
         // the sections hold what the page promises
         let ids = |sec: Section| g.iter().find(|(s, _)| *s == sec).map(|(_, v)| v.iter().map(|e| e.field).collect::<Vec<_>>()).unwrap();
-        assert_eq!(ids(Section::Dock), ["dock_enabled", "dock_size", "dock_side_tall", "dock_position", "dock_edge_gap", "dock_all_monitors", "dock_apps_where", "dock_pins_main_only", "dock_start_main_only", "dock_autohide", "dock_autohide_windows", "dock_autohide_delay", "dock_autohide_slide", "dock_reveal_delay", "dock_reserve", "dock_fullscreen_ignored_apps", "shell_taskbar_fully_hidden", "dock_minimize_flight", "dock_gap_menu"]);
+        assert_eq!(ids(Section::Dock), ["dock_enabled", "dock_size", "dock_side_tall", "dock_position", "dock_edge_gap", "dock_all_monitors", "dock_apps_where", "dock_pins_main_only", "dock_start_main_only", "dock_autohide", "dock_autohide_windows", "dock_autohide_delay", "dock_autohide_slide", "dock_reveal_delay", "dock_reserve", "dock_fullscreen_ignored_apps", "shell_hide_taskbar", "shell_taskbar_fully_hidden", "dock_minimize_flight", "dock_gap_menu"]);
         assert_eq!(ids(Section::Look), ["dock_backdrop_always", "dock_maximized_backdrop", "dock_bar_app_theme", "dock_window_titles", "dock_window_title_size", "dock_backdrop_hide_maximized", "dock_magnify", "dock_thin_when_maximized", "dock_keep_thin_on_hover", "dock_compact_when_thin", "dock_middle_low", "dock_corner_radius", "dock_labels", "dock_text_color", "dock_lively", "dock_start_grow", "dock_lock_icons"]);
         assert_eq!(ids(Section::Glass), ["dock_opaque", "dock_opacity", "dock_adaptive_tone", "dock_icon_shadow", "dock_performance"]);
-        assert_eq!(ids(Section::Start), ["dock_apps_left", "dock_left_centre_space", "dock_own_start", "dock_start_icon", "dock_start_app_overview", "dock_start_recommended", "dock_start_size", "dock_power_skip_confirmation", "dock_win_search", "dock_search", "dock_search_hypersearch", "dock_weather_city"]);
+        assert_eq!(ids(Section::Start), ["dock_apps_left", "dock_left_centre_space", "dock_own_start", "dock_start_icon", "dock_start_app_overview", "dock_start_recommended", "dock_start_size", "dock_power_skip_confirmation", "shell_win_key", "dock_win_search", "dock_search", "dock_search_hypersearch", "dock_weather_city"]);
         assert_eq!(ids(Section::Apps), ["dock_hyperisland", "dock_hyperisland_lock_keys", "dock_hover_previews", "dock_preview_size", "dock_preview_middle_close", "dock_app_menu", "dock_scroll_volume", "dock_attention_bounce", "dock_app_badges", "dock_pins_left", "dock_running_divider", "dock_recent_apps", "dock_hide_recycle_bin", "dock_hide_downloads", "dock_show_task_manager", "dock_ignored_apps"]);
-        assert_eq!(ids(Section::AltTab), ["dock_switcher_hover_selects", "dock_switcher_glass", "dock_switcher_leave_grave"]);
+        assert_eq!(ids(Section::AltTab), ["shell_own_switcher", "dock_switcher_hover_selects", "dock_switcher_glass", "dock_switcher_leave_grave"]);
         assert_eq!(ids(Section::HyperTask), ["dock_hypertask"]);
-        assert_eq!(ids(Section::Tray), ["dock_tray_all_icons", "dock_tray_compact", "dock_tray_two_rows", "dock_show_desktop", "dock_own_control_centre", "dock_monitor_brightness", "dock_volume_preview_sound", "dock_volume_mixer", "dock_volume_right_click_menu", "dock_own_calendar", "dock_calendar_url", "dock_clock_seconds", "dock_clock_hide_date", "dock_own_notifications", "dock_battery_level", "dock_battery_block", "dock_language_hint"]);
+        assert_eq!(ids(Section::Tray), ["shell_tray_host", "dock_tray_all_icons", "dock_tray_compact", "dock_tray_two_rows", "dock_show_desktop", "dock_own_control_centre", "dock_monitor_brightness", "dock_volume_preview_sound", "dock_volume_mixer", "dock_volume_right_click_menu", "shell_volume_keys", "dock_own_calendar", "dock_calendar_url", "dock_clock_seconds", "dock_clock_hide_date", "dock_own_notifications", "dock_battery_level", "dock_battery_block", "dock_language_hint"]);
     }
 
     #[test]
@@ -2112,7 +2239,7 @@ mod tests {
                 assert!(e.needs.met(&off), "the switch that starts the dock must work while the dock is off");
                 assert_eq!(e.state(&off), RowState::Live);
             } else {
-                assert!(matches!(e.needs, Needs::DockOn | Needs::AutoHide | Needs::HyperIsland | Needs::Glass), "{}", e.field);
+                assert!(matches!(e.needs, Needs::DockOn | Needs::AutoHide | Needs::HyperIsland | Needs::Glass | Needs::Taskbar | Needs::OwnStart | Needs::Switcher | Needs::TrayHost), "{}", e.field);
                 assert!(!e.needs.met(&off), "{} must not be usable while the dock is off", e.field);
                 assert!(e.needs.met(&on));
                 assert!(!e.needs.reason().is_empty());
@@ -2451,12 +2578,13 @@ mod tests {
         // (the HyperTask add-on's row and its heading are drawn on its add-on page, not on the Dock's)
         let sections = grouped(&all).len() - 1;
         let all: Vec<Entry> = all.into_iter().filter(|e| e.section != Section::HyperTask).collect();
-        // (+ the Glass section's line under its heading)
-        let extras = usize::from(parts::held_off_line(&s).is_some()) + crate::dock::weather_card::cards(&p, &s).len() + 2 + 1;
+        // (+ "What the Dock takes over": its heading and its card under the one switch, M28; + the Glass section's line under its
+        // heading)
+        let extras = 2 + crate::dock::weather_card::cards(&p, &s).len() + 2 + 1;
         let ungrouped = 1 + sections + all.len() + extras;
         assert_eq!(page(&p, &s, None, None, None).len(), ungrouped, "every entry is a row of its own: the style is no longer drawn inside the backdrop's card");
         let off = Settings { dock_enabled: false, ..Default::default() };
-        let off_extras = usize::from(parts::held_off_line(&off).is_some()) + crate::dock::weather_card::cards(&p, &off).len() + 2 + 1;
+        let off_extras = 2 + crate::dock::weather_card::cards(&p, &off).len() + 2 + 1;
         assert_eq!(page(&p, &off, None, None, None).len(), 1 + sections + all.len() + off_extras);
     }
 }
