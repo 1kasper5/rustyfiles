@@ -553,11 +553,11 @@ const OLD_NAMES: &[(&str, &[&str])] = &[
 /// more asked setting.
 const PHRASES: &[(&str, &[&str], &str)] = &[
     ("Pencere arka planı", &["black in screenshot", "invisible in obs", "not in screen share", "friend can't see my dock", "can't record", "cam"], "HyperGlass ekran görüntülerine ve kayıtlara girmez: başka bir malzeme seçin, örneğin Düz."),
-    ("Düz Dock (camsız)", &["glass dock", "glass effect dock", "dock transparent"], "Düz arka plan, Dock'un camını kapatır."),
+    ("Düz Dock (camsız)", &["glass dock", "glass effect dock", "dock transparent"], "Düz Dock, Dock'un camını kapatır."),
     ("Windows görev çubuğu hiç kayarak çıkmasın", &["taskbar slides up", "taskbar pops up", "windows taskbar shows over the dock", "görev çubuğu çıkıyor"], "Windows'un kendi görev çubuğunun yukarı kaymasını önler."),
     ("Pencere büyütülünce Dock küçülsün", &["icons still grow", "dock grows with magnification off", "zero growth", "fixed size dock"], "Dock, bir pencere büyütülmüşken inceldiği boyuttan yeniden büyür."),
     ("Simge büyütme", &["animations magnify", "animation dock", "no magnify"], "Animasyonlar ayarı yalnızca yumuşak geçişleri kaldırır; büyümeyi durdurmak için burada Kapalı'yı seçin."),
-    ("Dock için ekranda yer ayır", &["one bar does not work", "one bar not working", "islands come back"], "Tek çubuk için “Pencereler dock'un altına girmesin” açık olmalı; otomatik gizleme açık kalabilir."),
+    ("Dock için ekranda yer ayır", &["one bar does not work", "one bar not working", "islands come back"], "Tek çubuk için “Dock için ekranda yer ayır” açık olmalı; otomatik gizleme açık kalabilir."),
     ("Klasörler, Win+E ve Dosya Gezgini rustyfiles'ta açılsın", &["folders open in explorer", "explorer opens instead", "win+e opens this pc", "replace file explorer", "default manager", "default file manager", "disable file explorer"], "Klasörler ve Win+E rustyfiles'ta açılır."),
     ("rustyfiles nasıl çalışsın", &["i want file explorer back", "disable rustyfiles explorer", "use the default explorer", "explorer back"], "“Explorer'ın yanında” seçeneğini seçin."),
     ("Windows başladığında rustyfiles'ı aç", &["stop opening", "opens when windows starts", "starts with windows"], "“Windows başladığında rustyfiles'ı aç” ayarını kapatın."),

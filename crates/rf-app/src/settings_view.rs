@@ -2314,9 +2314,9 @@ fn quick_search_cards(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement
             // (a brand name alone said nothing of what the switch does: design 2.1 rule 3)
             t!("HyperSearch: tek kısayolla her şeyi ara"),
             Some(if s.run_in_background {
-                t!("Her yerden kısayolla: uygulamalar, dosyalar, klasörler, yer imleri ve web")
+                t!("Her yerden uygulamalar, dosyalar, klasörler, yer imleri ve web.")
             } else {
-                t!("Her yerden kısayolla: uygulamalar, dosyalar, klasörler, yer imleri ve web. Pencere kapalıyken de çalışması için Gelişmiş'te arka planda çalışmayı açın")
+                t!("Her yerden uygulamalar, dosyalar, klasörler, yer imleri ve web. Pencere kapalıyken “Pencere kapatılınca arka planda çalışmaya devam et” gerekir.")
             }),
             sw("quick-search", p, s.quick_search, |s, v| s.quick_search = v),
         ),
@@ -2469,7 +2469,7 @@ fn launch_window_card(p: &Palette, s: &Settings) -> AnyElement {
         p,
         L::AppWindow,
         t!("Başka programlardan açılan klasörler şurada açılsın"),
-        Some(t!("Win+E, masaüstü, Explorer'ın yerine açılan klasörler ve diğer programlar: açık pencerede yeni bir sekmede ya da kendi penceresinde açılır.")),
+        Some(t!("Win+E, masaüstü, bağlantılar ve diğer programlar. Yeni sekme tek pencerede tutar; yeni pencere her klasöre kendi penceresini verir.")),
         dropdown(
             "launch-newwin",
             p,
@@ -3011,7 +3011,7 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         p,
         L::ListPlus,
         t!("Tüm komutları göster"),
-        Some(t!("Kapalıyken seyrek kullanılan komutlar (Çoğalt, Kullanan programlar, Kalıcı olarak sil, Kısayol oluştur, takma ad, disk kullanımı…) menüde gösterilmez; Shift+sağ tık hepsini gösterir.")),
+        Some(t!("Kapalıyken seyrek kullanılan komutlar (Kısayol oluştur, Yolu kopyala, Disk kullanımı…) Shift+sağ tıkla ya da Shift+F10 ile gelir.")),
         sw("menu-all", p, s.menu_show_all, |s, v| s.menu_show_all = v),
     ));
     let m = s.menu.clone();
@@ -3640,7 +3640,7 @@ fn backdrop_card(p: &Palette, s: &Settings) -> AnyElement {
     let mut notes: Vec<String> = Vec::new();
     if s.backdrop == BackdropPref::Glass {
         match crate::settings::glass_gpu_block() {
-            Some(true) => notes.push(t!("HyperGlass yalnızca ekran kartıyla çizilir. Arayüz işlemciyle çizilirken (Gelişmiş › Performans › Çizim yöntemi) yerine Akrilik kullanılır.").to_string()),
+            Some(true) => notes.push(t!("HyperGlass yalnızca ekran kartıyla çizilir. Arayüz işlemciyle çizilirken (Sistem › Performans › Çizim) yerine Akrilik kullanılır.").to_string()),
             Some(false) => notes.push(t!("Bu bilgisayarın ekran kartı HyperGlass'ı çizemiyor (Direct3D 11 gerekir); yerine Akrilik kullanılıyor. HyperGlass'ı yeniden seçmek bir kez daha dener.").to_string()),
             None => {}
         }
@@ -3666,7 +3666,7 @@ fn backdrop_card(p: &Palette, s: &Settings) -> AnyElement {
             p,
             L::Layers,
             t!("Pencere arka planı").into(),
-            crate::settings::materials_available().then(|| t!("Mica masaüstü renginden ton alır; Mica Alt daha renklidir.").into()),
+            crate::settings::materials_available().then(|| t!("Mica duvar kâğıdınızdan ton alır; HyperGlass pencerenin arkasındakini gösterir ve ekran görüntülerinde görünmez.").into()),
             Some(control),
         ))
         .children(notes.into_iter().map(|n| div().pl(px(56.)).pr_4().pb_3().text_xs().text_color(p.text_secondary).child(n)))
@@ -3745,7 +3745,7 @@ fn glass_preset_card(p: &Palette, s: &Settings) -> AnyElement {
     shell(p)
         .child(card_body(p, L::Sparkles, t!("Cam").into(), Some(desc.into()), None))
         .child(div().grid().grid_cols(if tiles.len() > 3 { 2 } else { 3 }).gap_2().px_4().pb_3().children(tiles))
-        .child(div().pl(px(56.)).pr_4().pb_3().text_xs().text_color(p.text_secondary).child(t!("HyperGlass olan pencereler ekran görüntülerinde, kayıtlarda ve ekran paylaşımında (OBS, Discord aramaları) görünmeyebilir. Bunlar için “Cam yok”u seçin.")))
+        .child(div().pl(px(56.)).pr_4().pb_3().text_xs().text_color(p.text_secondary).child(t!("HyperGlass ekran görüntülerine, kayıtlara ve ekran paylaşımına (OBS, Discord aramaları) girmez. Bunlar için “Cam yok”u seçin.")))
         .into_any_element()
 }
 
@@ -4397,7 +4397,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             p,
             L::Activity,
             t!("Animasyonlar"),
-            Some(t!("Sekme açılırken ve kapanırken kısa geçişler. Hiçbir işi geciktirmez.")),
+            Some(t!("Dock'un simgeleri işaretçinin altında yine büyür, yalnızca yumuşak geçiş olmadan. Büyümeyi durdurmak için: Dock'un görünüşü › Simge büyütme › Kapalı.")),
             dropdown(
                 "animations",
                 p,
@@ -5557,7 +5557,7 @@ fn layout(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             p,
             L::FolderSync,
             t!("Her klasörde aynı düzen ve sıralama"),
-            Some(t!("Kapalıyken her klasör kendi görünümünü ve sıralamasını hatırlar.")),
+            Some(t!("Aşağıdaki varsayılanlar her klasörün düzeni olur. Düzenini değiştirdiğiniz klasörler, bunu açana ya da “Bunları şimdi her klasöre uygula”yı kullanana kadar kendi düzenini korur.")),
             sw("sync-layout", p, s.sync_layout, |s, v| s.sync_layout = v),
         ),
         card(
@@ -6649,7 +6649,7 @@ fn actions(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         p,
         L::ClipboardPaste,
         t!("Win+V ile rustyfiles pano geçmişini aç"),
-        Some(t!("rustyfiles çalışırken kopyaladıklarınızı yalnızca bellekte tutar. Kapatınca geçmiş silinir. rustyfiles kabuğunda Windows tuşunun Başlat’ı açması gerekir.")),
+        Some(t!("Dosya Gezgini'nin yanında Win+V'yi yalnızca bu anahtar alır; Windows kabuğuyken “Windows tuşu rustyfiles Başlat'ını açsın” da gerekir. rustyfiles çalışırken işe yarar.")),
         sw("clipboard-history", p, s.shell_clip_panel, |s, v| s.shell_clip_panel = v),
     );
     v.push(while_running(p, "clipboard-history-background", s, clip));
@@ -7321,7 +7321,7 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         p,
         L::Monitor,
         t!("Explorer ve masaüstünde de Boşluk ile önizle"),
-        Some(t!("DirectLook arka planda çalışır ve Windows başladığında açılır (bildirim alanında simge); rustyfiles kapalıyken de")),
+        Some(t!("Boşluk, Dosya Gezgini'nde ve masaüstünde de önizler. rustyfiles bunun için klavyeyi her yerde dinler ve Windows ile başlar.")),
         switch("look-wide", p, l.look_system_wide, {
             let on = l.look_system_wide;
             move |_, cx| {
@@ -7784,7 +7784,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 p,
                 L::Activity,
                 t!("Çizim").into(),
-                Some(t!("Otomatik: açılışta ekran kartı denetlenir, sorun yoksa arayüz GPU ile çizilir. GPU doluyken (oyun, render) CPU'ya geçer, boşalınca geri döner. Geçiş fark edilmez.").into()),
+                Some(t!("Otomatik ekran kartıyla çizer, bir oyun onu meşgul ederken işlemciye geçer. rustyfiles çok CPU kullanıyorsa Ekran kartı'nı deneyin.").into()),
                 Some(dropdown(
                     "renderer",
                     p,
@@ -7804,7 +7804,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         p,
         L::ExternalLink,
         t!("Explorer pencereleri rustyfiles'a taşınsın"),
-        Some(t!("Diskteki bir klasörü gösteren yeni bir Explorer penceresi, onu kim açmış olursa olsun (bir program ya da siz) kapanır ve aynı yer rustyfiles'ta açılır. Bu Bilgisayar ve Denetim Masası gibi disk dışı yerler Explorer'da kalır. rustyfiles çalışırken geçerlidir.")),
+        Some(t!("Bir program bir klasörü Explorer'da açınca pencere kapanır ve klasör burada açılır. Bu Bilgisayar ve Denetim Masası Explorer'da kalır.")),
         sw("catch-explorer", p, s.catch_explorer_windows, |s, v| s.catch_explorer_windows = v),
     );
     let catch_explorer = if s.run_in_background {
@@ -7822,7 +7822,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             p,
             L::AppWindow,
             t!("Klasörler, Win+E ve Dosya Gezgini rustyfiles'ta açılsın"),
-            Some(t!("Klasörler, Win+E ve Dosya Gezgini'nin kendisi (aramadan ya da kısayolundan açılsa da) rustyfiles ile açılır. Yalnızca bu kullanıcı için; istediğiniz an geri alınır.")),
+            Some(t!("Klasörler, Win+E ve Dosya Gezgini'nin kendisi rustyfiles'ta açılır, yalnızca bu Windows kullanıcısı için. Dosya Gezgini'ni geri almak için kapatın.")),
             switch("dfm", p, dfm_on, move |window, _| {
                 let exe = std::env::current_exe().map(|e| rf_win::package::launch_path(&e).display().to_string()).unwrap_or_default();
                 std::thread::spawn(move || {
@@ -8558,7 +8558,7 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
             Some(if crate::installer::is_beta(env!("CARGO_PKG_VERSION")) && s.beta_updates == crate::settings::UpdateChannel::Stable {
                 t!("Bu kopya bir test sürümüdür: kanal Kararlı olsa da kendi kanalının sonraki sürümlerini alır, kararlı sürüm çıkınca ona geçer.")
             } else {
-                t!("Kararlı yalnızca yayınlanan sürümleri alır. Canary yayın öncesi betaları da alır. Nightly ana daldan günlük yapıları da alır, bozulabilir.")
+                t!("Kararlı yalnızca yayınlanan sürümleri alır, Canary betaları da, Nightly günlük yapıları da (bozulabilirler). Kararlı'ya dönünce bu sürüm, bir sonraki kararlı sürüm çıkana kadar kalır.")
             }),
             dropdown(
                 "update-channel",

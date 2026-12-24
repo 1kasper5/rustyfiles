@@ -321,7 +321,7 @@ pub(crate) fn entries() -> Vec<Entry> {
             dock,
             L::AppWindow,
             t!("Dock için ekranda yer ayır"),
-            Some(t!("Büyütülmüş pencereler dock'un üstünde durur. Kapalıyken dock yalnızca pencerelerin üstünde yüzer.")),
+            Some(t!("Büyütülmüş pencereler Dock'un üstünde durur. Tek çubuk tarzları için gerekir, otomatik gizleme açıkken de.")),
             Control::Switch(|s| s.dock_reserve, |s, v| s.dock_reserve = v),
         ),
         e(
@@ -342,7 +342,7 @@ pub(crate) fn entries() -> Vec<Entry> {
             dock,
             L::PanelBottom,
             t!("Windows görev çubuğu hiç kayarak çıkmasın"),
-            Some(t!("İmleç ekranın kenarına gelince Windows görev çubuğu çıkmaz. Kapalıyken Windows'un otomatik gizlemesi açılır ve görev çubuğu kenarda belirebilir.")),
+            Some(t!("Windows'un otomatik gizlenen görev çubuğu yolda durmaz, ekranın alt kenarında Dock'un üstüne kayarak çıkmaz.")),
             Control::Switch(|s| s.shell_taskbar_fully_hidden, |s, v| s.shell_taskbar_fully_hidden = v),
         ),
         e(
@@ -375,7 +375,7 @@ pub(crate) fn entries() -> Vec<Entry> {
             dock,
             L::PanelBottom,
             t!("Dock tarzı"),
-            Some(t!("Tek çubukta üç ada, ekranın tüm genişliğinde tek bir çubukta birleşir: yalnızca bir pencere büyütülmüşken ya da her zaman. Çubuğun görünüşü \"Büyütülmüş pencerede dock arka planı\" seçiminden gelir. Tek çubuk seçilince \"Pencereler dock'un altına girmesin\" açılır. Otomatik gizleme açıkken çubuk dock ile birlikte gizlenir. Tam ekranda da gizlenir.")),
+            Some(t!("Üç ada ya da ekran boyunca tek bir çubuk; çubuğun görünüşü aşağıda seçilir. Tek çubuk tarzı “Dock için ekranda yer ayır”ı da açar; otomatik gizleme açık kalabilir.")),
             Control::Pick(style_of, set_style, style_choices),
         ),
         e(
@@ -385,7 +385,7 @@ pub(crate) fn entries() -> Vec<Entry> {
             dock,
             L::Layers,
             t!("Tek çubuğun görünüşü"),
-            Some(t!("Pencereler dock'un altına girmediğinde büyütülmüş bir pencere varken dock adalarının arkasına tam genişlikte bir şerit koyar.")),
+            Some(t!("Tek çubuk tarzlarında, bir pencere büyütülmüşken Dock'un adalarının arkasındaki tam genişlikte çubuğun görünüşü.")),
             Control::MaximizedBackdrop(|s| s.dock_maximized_backdrop, |s, v| s.dock_maximized_backdrop = v),
         ),
         e(
@@ -435,7 +435,7 @@ pub(crate) fn entries() -> Vec<Entry> {
             dock,
             L::ZoomIn,
             t!("Simge büyütme"),
-            Some(t!("Fare dock'un üzerindeyken simgeler Mac'teki gibi büyür: Hafif 1,25 katına, Tam 1,55 katına kadar.")),
+            Some(t!("Simgeler işaretçinin altında Mac'in Dock'undaki gibi büyür: Hafif 1,25 katına, Tam 1,55 katına kadar.")),
             Control::Magnify(|s| s.dock_magnify, |s, v| s.dock_magnify = v),
         ),
         e(
@@ -445,7 +445,7 @@ pub(crate) fn entries() -> Vec<Entry> {
             dock,
             L::PanelBottom,
             t!("Pencere büyütülünce Dock küçülsün"),
-            Some(t!("Ekranda büyütülmüş bir pencere varken orta ada yan adalar kadar inceleşir ve pencere o kadar yer kazanır; fareyi yaklaştırınca eski boyutuna döner.")),
+            Some(t!("Simgeler işaretçinin altında yeniden tam boyuna büyür. Hep aynı boyda kalan bir Dock için bunu kapatın.")),
             Control::Switch(|s| s.dock_thin_when_maximized, |s, v| s.dock_thin_when_maximized = v),
         ),
         e(
@@ -670,7 +670,7 @@ pub(crate) fn entries() -> Vec<Entry> {
             dock,
             L::Sparkles,
             t!("HyperIsland: ses, medya ve aygıtlar için açılan ada (deneysel)"),
-            Some(t!("Ses, parlaklık, kulaklık, şarj, klavye dili ya da bir USB sürücü değişince orta ada yukarı doğru büyüyüp bunu kısa bir süre gösterir. Tıklayınca ayrıntılar açılır, çift tıklayınca ötekilere geçer.")),
+            Some(t!("Ses, parlaklık, kulaklık, şarj aleti, klavye dili ya da bir USB sürücü değişince orta ada büyüyüp bunu gösterir.")),
             Control::Switch(|s| s.dock_hyperisland, |s, v| s.dock_hyperisland = v),
         ),
         e(
@@ -842,7 +842,7 @@ pub(crate) fn entries() -> Vec<Entry> {
             dock,
             L::Grid2x2,
             t!("Tüm tepsi simgeleri adada (^ paneli olmadan)"),
-            Some(t!("Sağ adadaki tepsi simgelerinin tümü, sığmayan bir simge kalmadan, adada her zaman görünür: ne bir sınıra takılırlar ne de ^ panelinde beklerler. Şerit, simgeler gerektirdiği kadar sola doğru büyür ve ada bununla genişler. Kapalıyken simgeler adaya sığdıkları kadar yerde durur, sığmayanın hepsi ^ panelindedir.")),
+            Some(t!("Her programın simgesi adada durur; ^ paneline hiçbiri gitmez. Windows'un kendi “Diğer sistem tepsisi simgeleri” anahtarlarına uyulmaz.")),
             Control::Switch(|s| s.dock_tray_all_icons, |s, v| s.dock_tray_all_icons = v),
         ),
         e(
@@ -852,7 +852,7 @@ pub(crate) fn entries() -> Vec<Entry> {
             dock,
             L::LayoutGrid,
             t!("Tepsi simgeleri sık dursun"),
-            Some(t!("Sağ adadaki tepsi simgeleri birbirine daha yakın durur; aynı yere daha çok simge sığar. Yalnızca adada gösterilen program simgelerine uygulanır: ^ panelindekilere ve Windows'un kendi göstergelerine (ağ, ses, güvenlik) uygulanmaz.")),
+            Some(t!("Tepsi simgelerinin arası daralır. ^ paneli yerine her simgeyi göstermek için yukarıdaki anahtarı kullanın.")),
             Control::Switch(|s| s.dock_tray_compact, |s, v| s.dock_tray_compact = v),
         ),
         e(
@@ -1185,7 +1185,7 @@ pub(crate) fn page(p: &Palette, s: &Settings, size_slider: Option<AnyElement>, s
         out.push(section(p, sec.title()));
         // (FAQ D2, "dock from glass to acrylic": the islands have no Acrylic of their own, the one bar has)
         if sec == Section::Glass {
-            out.push(div().pb_1().text_sm().text_color(p.text_secondary).child(t!("Dock'un adaları cam ya da düz olur. Akrilik, tek çubuğun bir görünüşüdür: “Büyütülmüş pencerede dock arka planı” içinde “Bulanık (Acrylic)” (Dock'un görünüşü).")).into_any_element());
+            out.push(div().pb_1().text_sm().text_color(p.text_secondary).child(t!("Dock'un adaları cam ya da düz olur. Akrilik, tek çubuğun bir görünüşüdür: “Tek çubuğun görünüşü” içinde “Bulanık (Akrilik)” (Dock'un görünüşü).")).into_any_element());
         }
         let mut rows = rows.into_iter().peekable();
         while let Some(e) = rows.next() {
@@ -1300,6 +1300,9 @@ fn row(p: &Palette, s: &Settings, e: &Entry, slider: Option<AnyElement>, shell_h
     card_for(p, menu, changed, body)
         // (tokume_, Discord 2026-12-07: switched on to make a 4K screen's dock bigger, which is the size slider's job)
         .when(e.id == "dock-side-tall", |d| d.child(note_line(p, t!("Dock'un tamamını büyütmek için Dock boyutu'nu kullanın."), false)))
+        // (auto-hide alone does not keep maximized windows off the Dock's room, band_backdrop.rs; nothing in Settings said so plainly,
+        // I2508: design 2.4)
+        .when(e.field == "dock_reserve" && s.dock_autohide, |d| d.child(note_line(p, t!("Dock kendiliğinden gizlenirken pencereler yine altına girer; tek çubuk tarzı bunu yine de ister."), false)))
         // (with the Dock off that is the reason, whatever else the row needs; away from the Dock's own page, where its switch is not at
         // the top, the line has the button that turns it on: design 4.5)
         .when(state == RowState::Inert && !(shell_holds_dock && e.field == "dock_enabled"), |d| {

@@ -75,7 +75,7 @@ impl Notice {
             ),
             Notice::LiveWallpaper => (
                 L::Layers,
-                t!("Canlı duvar kâğıdı programı çalıştığı için canlı duvar kâğıdı desteği açıldı: duvar kâğıdı simgelerin arkasında görünür."),
+                t!("Hareketli bir duvar kâğıdı programı çalıştığı için “Hareketli duvar kâğıtlarıyla çalış” açıldı: duvar kâğıdı simgelerin arkasında görünür."),
                 t!("Desteği kapat"),
             ),
         }

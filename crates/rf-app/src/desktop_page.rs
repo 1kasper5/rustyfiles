@@ -156,7 +156,7 @@ pub(crate) fn entries() -> Vec<Entry> {
             General,
             L::Layers,
             t!("Hareketli duvar kâğıtlarıyla çalış (Wallpaper Engine, Lively)"),
-            t!("Masaüstünün arka planını saydam bırakır ve kabuk modunda duvar kâğıdı katmanı sağlar; Wallpaper Engine, Lively ve Rainmeter gibi uygulamalar simgelerinizin arkasında çalışabilir."),
+            t!("Wallpaper Engine, Lively ve Rainmeter için: masaüstü saydam kalır, böylece simgelerin arkasına çizebilirler."),
             None,
             Control::Switch(|s| s.desktop_live_wallpaper, |s, v| s.desktop_live_wallpaper = v),
         ),
