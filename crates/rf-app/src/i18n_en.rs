@@ -3945,6 +3945,12 @@ pub const EN: &[(&str, &str)] = &[
     ("Her klasöre uygula", "Apply to every folder"),
     ("Kendi düzenini hatırlayan bir klasör yok: her klasör buradaki varsayılanlarla açılıyor.", "No folder remembers a layout of its own: every folder opens with the defaults set here."),
     ("Kendi düzenini hatırlayan {n} klasör onu unutur ve yeniden açılınca buradaki düzeni, boyutları, sıralamayı ve gruplamayı alır. Sütunları kalır.", "{n} folders that remember their own layout forget it and, when opened again, take the layout, sizes, sorting and grouping set here. Their columns stay."),
+    // Tabs and windows › Opening folders and windows (M18)
+    ("Sekmeler ve pencereler", "Tabs and windows"),
+    ("Klasör ve pencere açma", "Opening folders and windows"),
+    ("Yeni sekme mi yeni pencere mi, açılışta ne açılır", "New tab or new window, what opens at the start"),
+    ("Hızlı kurulum ve öneriler", "Quick setup and tips"),
+    ("Açılışta", "At the start"),
 ];
 
 

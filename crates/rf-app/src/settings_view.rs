@@ -663,10 +663,10 @@ pub(crate) fn note_as(sub: Sub) {
 /// The old pages that give rows to sub-pages, and to which (in the order a sub-page shows rows from several pages). A page not in
 /// the list gives all its rows to its own sub-page (`nav::from_old`).
 const SOURCES: &[(Page, &[Sub])] = &[
-    (Page::General, &[Sub::GeneralLanguage, Sub::GeneralStartup, Sub::Tabs, Sub::ContextMenu, Sub::TwinPane, Sub::Scrolling, Sub::HyperMouse, Sub::Shortcuts, Sub::GeneralSeasonal]),
+    (Page::General, &[Sub::GeneralLanguage, Sub::TabsOpening, Sub::GeneralStartup, Sub::Tabs, Sub::ContextMenu, Sub::TwinPane, Sub::Scrolling, Sub::HyperMouse, Sub::Shortcuts, Sub::GeneralSeasonal]),
     (Page::Files, &[Sub::FilesView, Sub::FilesBehaviour, Sub::FilesDelete, Sub::FilesArchives, Sub::FilesCopy, Sub::FileSearch, Sub::GeneralLanguage, Sub::FilesSizes, Sub::AppearanceSidebar, Sub::Aliases]),
     (Page::Appearance, &[Sub::AppearanceTheme, Sub::AppearanceGlass, Sub::AppearanceWindow, Sub::Tabs, Sub::AppearanceBars, Sub::AppearanceSidebar, Sub::FilesView, Sub::FilesPreview, Sub::AppearanceHome]),
-    (Page::Advanced, &[Sub::FilesArchives, Sub::GeneralBackup, Sub::GeneralStartup, Sub::WindowsStartup, Sub::FilesCopy, Sub::FilesDelete, Sub::Performance, Sub::WindowsExplorer, Sub::Admin, Sub::WindowsDialogs, Sub::ContextMenu, Sub::Diagnostics, Sub::Developer]),
+    (Page::Advanced, &[Sub::FilesArchives, Sub::GeneralBackup, Sub::WindowsStartup, Sub::FilesCopy, Sub::FilesDelete, Sub::Performance, Sub::WindowsExplorer, Sub::Admin, Sub::WindowsDialogs, Sub::ContextMenu, Sub::Diagnostics, Sub::Developer]),
     (Page::Look, &[Sub::LookWindow, Sub::LookContent, Sub::LookTypes]),
     (Page::Dock, &[Sub::DockGeneral, Sub::DockLook, Sub::AppearanceGlass, Sub::DockLeft, Sub::DockMiddle, Sub::DockAltTab, Sub::DockRight]),
 ];
@@ -2456,8 +2456,9 @@ fn ask_shell_on(guard: std::path::PathBuf, window: &mut Window, cx: &mut App, th
     .detach();
 }
 
-/// Where a folder opened from outside goes (`launch_in_new_window`), under "How rustyfiles runs" at the top of General. It was a switch
-/// in the Tabs part ("Open folders from other programs in a new window") that people asking on Discord and GitHub could not find.
+/// Where a folder opened from outside goes (`launch_in_new_window`), first on Tabs and windows › Opening folders and windows (design
+/// 1.5.1). It was a switch in the Tabs part ("Open folders from other programs in a new window") that people asking on Discord and
+/// GitHub could not find, then a card at the top of General.
 fn launch_window_card(p: &Palette, s: &Settings) -> AnyElement {
     card(
         p,
@@ -2679,7 +2680,35 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     );
     let pages = s.startup_pages.clone();
     let pp = *p;
-    part_at(v.len(), Sub::GeneralStartup);
+    // Tabs and windows › Opening folders and windows (design 1.5.1, M18): new tab or new window, and what opens at the start. FAQ #13
+    // (about fifteen people: "disable tabs", "separate windows"); the rows were on General's startup page, Behaviour and Tabs, and the
+    // window rows were drawn twice.
+    part_at(v.len(), Sub::TabsOpening);
+    v.push(launch_window_card(p, s));
+    v.push(reuse_window_card(p, s));
+    v.push(card(
+        p,
+        L::ArrowRight,
+        t!("Klasör zaten bir sekmede açıksa yenisini açmak yerine o sekmeye geç"),
+        None,
+        sw("reuse-tab", p, s.reuse_existing_tab, |s, v| s.reuse_existing_tab = v),
+    ));
+    v.push(card(p, L::SquarePlus, t!("Klasörleri yeni sekmede aç"), None, sw("dir-newtab", p, s.open_folders_in_new_tab, |s, v| s.open_folders_in_new_tab = v)));
+    v.push(card(
+        p,
+        L::Settings,
+        t!("Ayarlar ve Geri Dönüşüm Kutusu yeni sekmede açılsın"),
+        Some(t!("Açık klasör yerinde kalır. Giriş sayfasından ya da bu iki sayfadan birinden açılınca aynı sekmede açılırlar.")),
+        sw("pages-new-tab", p, s.pages_in_new_tab, |s, v| s.pages_in_new_tab = v),
+    ));
+    v.push(card(
+        p,
+        L::Save,
+        t!("Kayıtlı oturumlar bu pencerede açılsın"),
+        Some(t!("Sekme menüsünden açılan oturum, yeni pencere yerine bu penceredeki sekmelerin yerini alır (kapanan sekmeler Ctrl+Shift+T ile geri gelir).")),
+        sw("session-here", p, s.sessions_in_this_window, |s, v| s.sessions_in_this_window = v),
+    ));
+    v.push(section(p, t!("Açılışta")));
     v.push(expander(
         "startup",
         p,
@@ -2720,7 +2749,8 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         },
         cx,
     ));
-    // the suggestions (suggest.rs): Quick setup on Home, the tips' strip
+    // the suggestions (suggest.rs): Quick setup on Home, the tips' strip (Help and tips, at M21)
+    part_at(v.len(), Sub::GeneralStartup);
     v.push(card(
         p,
         L::Wand,
@@ -2877,27 +2907,6 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             ))]
         },
         cx,
-    ));
-    v.push(card(
-        p,
-        L::Settings,
-        t!("Ayarlar ve Geri Dönüşüm Kutusu yeni sekmede açılsın"),
-        Some(t!("Açık klasör yerinde kalır. Giriş sayfasından ya da bu iki sayfadan birinden açılınca aynı sekmede açılırlar.")),
-        sw("pages-new-tab", p, s.pages_in_new_tab, |s, v| s.pages_in_new_tab = v),
-    ));
-    v.push(card(
-        p,
-        L::Save,
-        t!("Kayıtlı oturumlar bu pencerede açılsın"),
-        Some(t!("Sekme menüsünden açılan oturum, yeni pencere yerine bu penceredeki sekmelerin yerini alır (kapanan sekmeler Ctrl+Shift+T ile geri gelir).")),
-        sw("session-here", p, s.sessions_in_this_window, |s, v| s.sessions_in_this_window = v),
-    ));
-    v.push(card(
-        p,
-        L::ArrowRight,
-        t!("Klasör zaten bir sekmede açıksa yenisini açmak yerine o sekmeye geç"),
-        None,
-        sw("reuse-tab", p, s.reuse_existing_tab, |s, v| s.reuse_existing_tab = v),
     ));
 
     part_at(v.len(), Sub::TwinPane);
@@ -5755,7 +5764,7 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     ));
 
     // Files and folders › Clicking and selecting (design 1.4.3, M17): its rows in three groups; the folder size on hover went to
-    // Folder sizes and the pasted picture's format to Copy and move. The keys of Total Commander and the address bar's rows stay
+    // Folder sizes, the pasted picture's format to Copy and move, and "Open folders in a new tab" to Opening folders and windows (M18). The keys of Total Commander and the address bar's rows stay
     // here until their pages take them (Keyboard and mouse, Toolbar and address bar).
     part_at(v.len(), Sub::FilesBehaviour);
     v.push(section(p, t!("Açma")));
@@ -5795,7 +5804,6 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("İşaretçi bir öğenin üzerinde durunca boyutu, tarihleri ve resmin boyutlarını gösteren kutu")),
         sw("hover-details", p, s.item_hover_details, |s, v| s.item_hover_details = v),
     ));
-    v.push(card(p, L::SquarePlus, t!("Klasörleri yeni sekmede aç"), None, sw("dir-newtab", p, s.open_folders_in_new_tab, |s, v| s.open_folders_in_new_tab = v)));
     v.push(section(p, t!("Klasörde yazmak")));
     // what typing in a folder's list does: select (Explorer), filter (issue 106), or the search box (Discord, 2026-11-30)
     let typing = |s: &Settings| if s.type_to_search { 2 } else if s.type_to_filter && s.filter_arrow_navigation { 3 } else if s.type_to_filter { 1 } else { 0 };
@@ -7345,13 +7353,6 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         }),
     ]);
     out.push(reset_all_card(p));
-    part_at(out.len(), Sub::GeneralStartup);
-    out.extend(vec![
-        // (these two stood above General's list of cards too, until the lists went: design 6.5; they go to Tabs and windows ›
-        // Opening folders and windows at M18)
-        launch_window_card(p, s),
-        reuse_window_card(p, s),
-    ]);
     // rustyfiles and Windows › Startup and background (design 1.1.2, M14): the two switches people looked for under General
     part_at(out.len(), Sub::WindowsStartup);
     let hide_tray = s.hide_tray_icon;
@@ -9664,6 +9665,25 @@ mod no_value_hides_tests {
         let copy = parts_of(files, "FilesCopy").concat();
         assert!(copy.contains("\"paste-image-format\""), "the pasted picture's format is a Copy and move row");
         assert!(fn_body(VIEW, "layout").contains("apply_layout_card(p)"), "Layout and sorting starts with the apply row");
+    }
+
+    /// Tabs and windows › Opening folders and windows (M18): every row in one part of `general`, in the design's order, and no other
+    /// page function draws them (the window rows were on General's page and its startup part both).
+    #[test]
+    fn the_opening_page_holds_its_rows_once_in_order() {
+        let parts = parts_of(fn_body(VIEW, "general"), "TabsOpening");
+        assert_eq!(parts.len(), 1);
+        assert_eq!(value_hidden_rows(parts[0]), Vec::<String>::new());
+        let order: Vec<usize> = ["launch_window_card(p, s)", "reuse_window_card(p, s)", "\"reuse-tab\"", "\"dir-newtab\"", "\"pages-new-tab\"", "\"session-here\"", "t!(\"Açılışta\")", "expander(\n        \"startup\""]
+            .iter()
+            .map(|r| parts[0].find(r).unwrap_or_else(|| panic!("{r}")))
+            .collect();
+        assert!(order.windows(2).all(|w| w[0] < w[1]), "the page's order: {order:?}");
+        for func in ["files", "advanced", "appearance"] {
+            for row in ["launch_window_card(p, s)", "reuse_window_card(p, s)", "\"dir-newtab\""] {
+                assert!(!fn_body(VIEW, func).contains(row), "{func} draws {row} too");
+            }
+        }
     }
 
     /// Tabs and windows › Dual pane (M4).

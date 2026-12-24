@@ -45,6 +45,7 @@ pub enum Sub {
     AppearanceBars,
     AppearanceSidebar,
     AppearanceHome,
+    TabsOpening,
     Tabs,
     TwinPane,
     FilesView,
@@ -95,7 +96,8 @@ pub const CATS: [(Cat, L, &str); 13] = [
     // first and most, R1, and the old page was named after the Dock and shell, not after Explorer, I1537)
     (Cat::Windows, L::AppWindow, "rustyfiles ve Windows"),
     (Cat::Appearance, L::Palette, "Görünüm"),
-    (Cat::Tabs, L::PanelTop, "Sekmeler"),
+    // (design 2.2: FAQ #13, people asked for "new window" and "separate windows", and looked for them under General)
+    (Cat::Tabs, L::PanelTop, "Sekmeler ve pencereler"),
     (Cat::Files, L::Folder, "Dosyalar"),
     (Cat::ContextMenu, L::Menu, "Sağ tık menüsü"),
     (Cat::Input, L::Keyboard, "Klavye ve fare"),
@@ -134,9 +136,9 @@ const fn s(sub: Sub, cat: Cat, icon: L, name: &'static str, blurb: &'static str,
 }
 
 /// Every sub-page, in the order its category lists them.
-pub static SUBS: [SubInfo; 51] = [
+pub static SUBS: [SubInfo; 52] = [
     s(Sub::GeneralLanguage, Cat::General, L::Languages, "Dil ve bölge", "Arayüzün dili, tarih ve boyut biçimi", true),
-    s(Sub::GeneralStartup, Cat::General, L::Power, "Başlangıç", "Açılışta ne açılır, Hızlı kurulum ve öneriler", true),
+    s(Sub::GeneralStartup, Cat::General, L::Power, "Başlangıç", "Hızlı kurulum ve öneriler", true),
     s(Sub::GeneralBackup, Cat::General, L::Archive, "Ayarları yedekle", "Ayarları dışa ve içe aktarma, ayar dosyası", true),
     s(Sub::GeneralSeasonal, Cat::General, L::Snowflake, "Sezonsal", "Yılbaşı gibi dönemlerin süsleri", true),
     s(Sub::WindowsExplorer, Cat::Windows, L::FolderOpen, "Dosya Gezgini'nin yerine", "Klasörler, Win+E ve Dosya Gezgini rustyfiles'ta açılsın ya da Explorer kalsın", true),
@@ -150,6 +152,8 @@ pub static SUBS: [SubInfo; 51] = [
     s(Sub::AppearanceBars, Cat::Appearance, L::PanelTop, "Araç ve adres çubuğu", "Araç çubuğunun düğmeleri ve sırası, adres çubuğu", true),
     s(Sub::AppearanceSidebar, Cat::Appearance, L::PanelLeft, "Kenar çubuğu", "Bölümler, sürücüler, klasör ağacı, satır yoğunluğu", true),
     s(Sub::AppearanceHome, Cat::Appearance, L::House, "Ana Sayfa", "Ana Sayfa'nın bölümleri", true),
+    // (design 1.5.1, M18: what opens where, from General's startup page, Behaviour and the Tabs page; FAQ #13, about fifteen people)
+    s(Sub::TabsOpening, Cat::Tabs, L::AppWindow, "Klasör ve pencere açma", "Yeni sekme mi yeni pencere mi, açılışta ne açılır", true),
     s(Sub::Tabs, Cat::Tabs, L::PanelTop, "Sekmeler", "Yeni sekme, son sekme kapanınca, sekme görünümü", true),
     s(Sub::TwinPane, Cat::Tabs, L::Columns2, "Çift bölme", "İki bölme, yönü ve kapanınca ne olacağı", true),
     // (design 2.2: "Display" was one word with its own "Appearance" heading and the Appearance category, and "Behaviour" said
@@ -335,9 +339,9 @@ fn place_of_name(name: &str) -> Place {
 }
 
 /// Old `category/sub` pairs that open another sub-page now (design 4.13): `shell/integration` was split into the Windows category's
-/// pages, and `general/startup`'s start and background switches went to "Açılış ve arka plan" (M14); what is left on General's
-/// startup page (what opens at the start, the tips) has its own address, `tabs/opening`, until it moves too (M18). General's
-/// "İşlemler ve bildirimler" is a group of Copy and move now (M17).
+/// pages, and `general/startup`'s start and background switches went to "Açılış ve arka plan" (M14); what opens at the start went
+/// to Tabs and windows › "Klasör ve pencere açma" (`tabs/opening`, M18), and only the tips are left on General's startup page.
+/// General's "İşlemler ve bildirimler" is a group of Copy and move now (M17).
 pub(crate) const MOVED: &[(&str, Sub)] = &[
     ("shell/integration", Sub::WindowsExplorer),
     ("general/startup", Sub::WindowsStartup),
@@ -354,7 +358,7 @@ pub fn drawn_on(page: crate::settings_spec::Page) -> Sub {
         P::WindowsExplorer => Sub::WindowsExplorer,
         P::WindowsStartup => Sub::WindowsStartup,
         P::WindowsDialogs => Sub::WindowsDialogs,
-        P::TabsOpening => Sub::GeneralStartup,
+        P::TabsOpening => Sub::TabsOpening,
         P::AppearanceTheme | P::AppearanceText => Sub::AppearanceTheme,
         P::AppearanceGlass => Sub::AppearanceGlass,
         P::AppearanceWindow => Sub::AppearanceWindow,
@@ -393,7 +397,9 @@ pub fn drawn_on(page: crate::settings_spec::Page) -> Sub {
         P::AddonStore | P::AddonHyperDownload | P::AddonHyperTask | P::AddonInalterm | P::AddonHypersnip | P::AddonHyperdrive => Sub::Addons,
         P::Ferry => Sub::Ferry,
         P::Organizer => Sub::Organizer,
-        P::Language | P::Privacy | P::Help => Sub::GeneralLanguage,
+        P::Language | P::Privacy => Sub::GeneralLanguage,
+        // (Quick setup and the tips: what General's startup page has left since M18)
+        P::Help => Sub::GeneralStartup,
         P::Updates | P::About => Sub::About,
         P::Backup => Sub::GeneralBackup,
         P::Performance => Sub::Performance,
@@ -435,6 +441,7 @@ pub fn arg_of(sub: Sub) -> &'static str {
         Sub::AppearanceBars => "bars",
         Sub::AppearanceSidebar => "sidebar",
         Sub::AppearanceHome => "home",
+        Sub::TabsOpening => "opening",
         Sub::Tabs => "tabs",
         Sub::TwinPane => "twinpane",
         Sub::FilesView => "view",
@@ -586,7 +593,7 @@ mod tests {
     }
 
     /// The sub-pages the redesign made (5.1, M14 on): no old argument named them.
-    const NEW_SUBS: [Sub; 6] = [Sub::WindowsExplorer, Sub::WindowsStartup, Sub::WindowsDialogs, Sub::AppearanceGlass, Sub::DockLook, Sub::DockAltTab];
+    const NEW_SUBS: [Sub; 7] = [Sub::WindowsExplorer, Sub::WindowsStartup, Sub::WindowsDialogs, Sub::AppearanceGlass, Sub::DockLook, Sub::DockAltTab, Sub::TabsOpening];
     /// The categories it made.
     const NEW_CATS: [Cat; 1] = [Cat::Windows];
 
@@ -606,7 +613,7 @@ mod tests {
         ("appearance/bars", "appearance/bars", Sub::AppearanceBars, false),
         ("appearance/sidebar", "appearance/sidebar", Sub::AppearanceSidebar, false),
         ("appearance/home", "appearance/home", Sub::AppearanceHome, false),
-        ("tabs", "tabs/opening", Sub::Tabs, true),
+        ("tabs", "tabs/opening", Sub::TabsOpening, true),
         ("tabs/tabs", "tabs/tabs", Sub::Tabs, false),
         ("tabs/twinpane", "tabs/dualpane", Sub::TwinPane, false),
         ("files", "files/view", Sub::FilesView, true),

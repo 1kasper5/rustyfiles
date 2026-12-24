@@ -1389,9 +1389,9 @@ pub(crate) mod tests {
         use crate::settings_nav::Sub as S;
         use Page::*;
         match sub {
-            // quick_setup_closed and tips_off (the first-run card and the tips) move to Help, startup to TabsOpening
-            S::GeneralLanguage => &[Language, Help, TabsOpening],
-            S::GeneralStartup => &[Help, TabsOpening],
+            // quick_setup_closed and tips_off (the first-run card and the tips) move to Help
+            S::GeneralLanguage => &[Language, Help],
+            S::GeneralStartup => &[Help],
             S::WindowsExplorer => &[WindowsExplorer],
             S::WindowsStartup => &[WindowsStartup],
             S::WindowsDialogs => &[WindowsDialogs],
@@ -1403,11 +1403,12 @@ pub(crate) mod tests {
             S::AppearanceBars => &[AppearanceBars, AppearanceWindow, AppearanceTheme],
             S::AppearanceSidebar => &[AppearanceSidebar, AppearanceText, AppearanceWindow],
             S::AppearanceHome => &[AppearanceHome],
-            S::Tabs => &[Tabs, TabsOpening],
+            S::TabsOpening => &[TabsOpening],
+            S::Tabs => &[Tabs],
             S::TwinPane => &[DualPane],
             S::FilesView => &[FilesView, FilesLayout],
             S::FilesLayout => &[FilesLayout, Mouse],
-            S::FilesBehaviour => &[FilesBehaviour, AppearanceBars, Shortcuts, TabsOpening],
+            S::FilesBehaviour => &[FilesBehaviour, AppearanceBars, Shortcuts],
             S::FilesDelete => &[FilesDelete],
             S::FilesCopy => &[FilesCopy],
             S::FilesArchives => &[FilesArchives],

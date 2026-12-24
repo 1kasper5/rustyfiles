@@ -272,8 +272,8 @@ const FIELD_NAMES: &[&str] = &[
 /// reset-all alone) or kept ([`KEEP_ALWAYS`] / [`KEEP_PRIVATE`]).
 pub(crate) const FIELDS_ON: &[(Sub, &[&str])] = &[
 
-    (Sub::GeneralLanguage, &["binary_prefixes", "date_format", "decimal_sizes", "language", "quick_setup_closed", "startup", "tips_off"]),
-    (Sub::GeneralStartup, &["quick_setup_closed", "startup", "startup_pages", "tips_off"]),
+    (Sub::GeneralLanguage, &["binary_prefixes", "date_format", "decimal_sizes", "language", "quick_setup_closed", "tips_off"]),
+    (Sub::GeneralStartup, &["quick_setup_closed", "tips_off"]),
     (Sub::WindowsExplorer, &["catch_explorer_windows"]),
     (Sub::WindowsStartup, &["hide_tray_icon", "run_in_background"]),
     (Sub::WindowsDialogs, &["dialog_windows_apps", "picker_see_through", "picker_sidebar_rail"]),
@@ -285,12 +285,14 @@ pub(crate) const FIELDS_ON: &[(Sub, &[&str])] = &[
     (Sub::AppearanceBars, &["bookmarks_bar", "bookmarks_bar_tab_height", "bookmarks_live_drag", "command_bar_height", "commandbar_on_home", "commandbar_on_home_explorer_look", "commandbar_over_list", "show_toolbar", "toolbar_accent_icons", "toolbar_commands", "toolbar_extra", "toolbar_hidden", "toolbar_icon_size", "toolbar_look", "toolbar_order", "toolbar_right_order", "toolbar_windows_icons"]),
     (Sub::AppearanceSidebar, &["hidden_drives", "hidden_places", "pinned", "recycle_pin_position", "show_libraries", "sidebar_compact", "sidebar_drive_bars", "sidebar_drive_free", "sidebar_drive_space", "sidebar_extra_compact", "sidebar_hidden", "sidebar_medium", "sidebar_network_drives_apart", "sidebar_open", "sidebar_rail", "sidebar_recycle_place", "sidebar_text_percent", "sidebar_tree", "sidebar_tree_follow", "sidebar_user_folders", "sidebar_width", "sidebar_windows_icons"]),
     (Sub::AppearanceHome, &["home_hidden", "home_split_drives", "recent_arrivals"]),
-    (Sub::Tabs, &["ctrl_9_last_tab", "ctrl_number_tabs", "focus_new_tab", "last_tab_close", "launch_in_new_window", "reuse_window_on_launch", "new_tab_address", "new_tab_folder", "new_tab_opens", "pages_in_new_tab", "reuse_existing_tab", "sessions_in_this_window", "tab_close_buttons", "tab_shows_path", "tab_terminal_button", "tabs_fit_names", "tabs_reach_top"]),
+    // (what opens where and at the start, design 1.5.1: one home each; the start was reset by the Language page too)
+    (Sub::TabsOpening, &["launch_in_new_window", "open_folders_in_new_tab", "pages_in_new_tab", "reuse_existing_tab", "reuse_window_on_launch", "sessions_in_this_window", "startup", "startup_pages"]),
+    (Sub::Tabs, &["ctrl_9_last_tab", "ctrl_number_tabs", "focus_new_tab", "last_tab_close", "new_tab_address", "new_tab_folder", "new_tab_opens", "tab_close_buttons", "tab_shows_path", "tab_terminal_button", "tabs_fit_names", "tabs_reach_top"]),
     (Sub::TwinPane, &["dual_pane_close", "dual_pane_new_tabs", "dual_pane_paths", "pane_nav_buttons", "dual_pane_split", "dual_pane_tab_card", "dual_pane_tab_titles", "dual_pane_vertical", "reveal_single_pane"]),
     (Sub::FilesView, &["alternating_rows", "columns", "compact_items", "files_first", "heatmap", "hide_shortcut_arrows", "hide_shortcut_extensions", "list_columns_first", "list_item_width", "list_thumbnails", "parent_row", "show_checkboxes", "show_dot_files", "show_extensions", "show_hidden", "show_overlays", "show_system_files", "show_thumbnails", "thumb_app_badge", "tile_name_lines", "tile_size_line", "video_badge", "video_badge_corner", "windows_placeholder_icons", "windows_preview_icons"]),
     (Sub::FilesLayout, &["columns", "ctrl_wheel_layouts", "ctrl_wheel_scrolls", "pinch_zoom", "default_grid_size", "default_group", "default_row_size", "default_sort", "default_sort_desc", "default_sort_then", "default_view", "files_first", "folders_first", "list_columns_first", "list_item_width", "sync_layout"]),
     // (show_hidden is What the list shows' alone now, one home per setting; details_name_only is drawn here, design 1.4.3)
-    (Sub::FilesBehaviour, &["address_commands", "address_real_names", "backspace_to_parent", "ctrl_double_new_tab", "details_name_only", "double_click_up", "filter_arrow_navigation", "item_hover_details", "open_folders_in_new_tab", "row_selection_box", "select_on_hover", "select_previous_on_up", "single_click", "tc_keys", "tc_confirm_ops", "tc_arrows_unmark", "this_pc_opens_home", "type_to_filter", "type_to_search"]),
+    (Sub::FilesBehaviour, &["address_commands", "address_real_names", "backspace_to_parent", "ctrl_double_new_tab", "details_name_only", "double_click_up", "filter_arrow_navigation", "item_hover_details", "row_selection_box", "select_on_hover", "select_previous_on_up", "single_click", "tc_keys", "tc_confirm_ops", "tc_arrows_unmark", "this_pc_opens_home", "type_to_filter", "type_to_search"]),
     (Sub::FilesDelete, &["confirm_delete", "delete_to_bin", "fast_recycle", "fix_name_characters", "rename_new_item", "rename_several_in_place", "warn_extension_change"]),
     // (with General's operations and notifications, and the pasted picture's format from Behaviour: design 1.4.5)
     (Sub::FilesCopy, &["copy_disk_kinds", "copy_queue_one", "copy_speed_limit", "copy_verify", "fast_file_ops", "notify_long_ops", "paste_image_format", "plain_drag", "sound_long_ops", "spring_folders", "status_clear_hours", "transfer_progress", "wsl_drop_zone"]),
