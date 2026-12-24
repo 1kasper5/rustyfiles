@@ -4997,7 +4997,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     let bar_looks = s.toolbar_look.clone();
     let icon_size = s.toolbar_icon_size;
     // the switch and the buttons it shows stand together (issue 111)
-    v.push((ag(AppearanceGroup::Toolbar), card(p, L::PanelTop, t!("Araç çubuğunu göster (Ctrl+Shift+B)"), Some("Ctrl+Shift+B"), sw("toolbar", p, s.show_toolbar, |s, v| s.show_toolbar = v))));
+    v.push((ag(AppearanceGroup::Toolbar), card(p, L::PanelTop, t!("Araç çubuğunu göster (Ctrl+Shift+B)"), None, sw("toolbar", p, s.show_toolbar, |s, v| s.show_toolbar = v))));
     v.push((ag(AppearanceGroup::Toolbar), expander(
         "toolbar-buttons",
         p,
