@@ -97,6 +97,9 @@ struct Ui {
     /// the query, shows the results again.
     result_for: Option<String>,
     open: HashSet<&'static str>,
+    /// The expanders their own switch has opened once already in this session ([`toggle_expander`]): turning the switch on opens
+    /// the card the first time only, so a person who closed it again is not shown it on every turn.
+    opened_by_switch: HashSet<&'static str>,
     /// The search box above the pages (made at the first draw: it needs a window).
     search: Option<Entity<rf_ui::input::InputState>>,
     /// One focus handle per HyperGlass slider (made at the first draw, kept so the arrow keys have something to be focused on).
@@ -121,7 +124,7 @@ pub(crate) fn nav_is_strip(pane_w: f32) -> bool {
 
 fn ui(cx: &mut App) -> &mut Ui {
     if !cx.has_global::<Ui>() {
-        cx.set_global(Ui { at: Place::sub(Sub::GeneralLanguage), query_now: String::new(), result_for: None, open: HashSet::new(), search: None, hg_focus: Vec::new(), pane_w: 0.0 });
+        cx.set_global(Ui { at: Place::sub(Sub::GeneralLanguage), query_now: String::new(), result_for: None, open: HashSet::new(), opened_by_switch: HashSet::new(), search: None, hg_focus: Vec::new(), pane_w: 0.0 });
     }
     cx.global_mut::<Ui>()
 }
@@ -1137,6 +1140,14 @@ fn disk_kinds(p: &Palette, s: &Settings, cx: &mut App) -> AnyElement {
 /// A card that opens to show `children` (state kept per `key`).
 fn expander(key: &'static str, p: &Palette, icon: L, title: &str, desc: Option<&str>, control: Option<AnyElement>, children: impl FnOnce() -> Vec<AnyElement>, cx: &mut App) -> AnyElement {
     let open = ui(cx).open.contains(key);
+    let body = expander_head(key, p, icon, title, desc, control, open);
+    // (a search looks inside closed expanders too)
+    let kids = if open || collecting() { Some(expander_kids(key, children)) } else { None };
+    shell(p).child(body).when_some(kids.filter(|_| open), |d, kids| d.child(div().h(px(1.)).bg(p.divider)).child(v_flex().py_1().children(kids))).into_any_element()
+}
+
+/// The header of an expander: its row, with the control (if any) and the chevron at the right.
+fn expander_head(key: &'static str, p: &Palette, icon: L, title: &str, desc: Option<&str>, control: Option<AnyElement>, open: bool) -> Stateful<Div> {
     let chevron = div()
         .id(SharedString::from(format!("exp-chev-{key}")))
         .size(px(28.))
@@ -1149,7 +1160,7 @@ fn expander(key: &'static str, p: &Palette, icon: L, title: &str, desc: Option<&
     // in the header (a switch, a list) keeps its press to itself, or using it would also open or close the card.
     let control = control.map(|c| div().on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(c));
     let header_control = h_flex().gap_2().items_center().children(control).child(chevron).into_any_element();
-    let body = div()
+    div()
         .id(SharedString::from(format!("exp-head-{key}")))
         .rounded(theme::RADIUS)
         .cursor_pointer()
@@ -1161,18 +1172,130 @@ fn expander(key: &'static str, p: &Palette, icon: L, title: &str, desc: Option<&
             }
             window.refresh();
         })
-        .child(card_body(p, icon, title.to_string().into(), desc.map(|d| d.to_string().into()), Some(header_control)));
-    // (a search looks inside closed expanders too)
-    let kids = if open || collecting() {
-        let at = COLLECT_AT.with(|a| a.get());
-        COLLECT_AT.with(|a| a.set((at.0, Some(key))));
-        let kids = children();
-        COLLECT_AT.with(|a| a.set(at));
-        Some(kids)
-    } else {
-        None
-    };
-    shell(p).child(body).when_some(kids.filter(|_| open), |d, kids| d.child(div().h(px(1.)).bg(p.divider)).child(v_flex().py_1().children(kids))).into_any_element()
+        .child(card_body(p, icon, title.to_string().into(), desc.map(|d| d.to_string().into()), Some(header_control)))
+}
+
+/// An expander's children, made with the search noting them as inside it (a pick opens it).
+fn expander_kids<T>(key: &'static str, children: impl FnOnce() -> T) -> T {
+    let at = COLLECT_AT.with(|a| a.get());
+    COLLECT_AT.with(|a| a.set((at.0, Some(key))));
+    let kids = children();
+    COLLECT_AT.with(|a| a.set(at));
+    kids
+}
+
+/// A child row of a [`toggle_expander`] or a [`need_expander`].
+pub(crate) struct Kid {
+    row: AnyElement,
+    /// Whether it does anything only while the parent is on: dimmed and closed to clicks while the parent is off. False for a row
+    /// that works either way, and for the one that works the other way round ("Files that start with a dot" only matters while
+    /// hidden items are not shown: it dims itself, [`inert_with_line`]).
+    needs_parent: bool,
+}
+
+impl Kid {
+    /// A child that does something only while its parent is on (most of them).
+    pub(crate) fn of(row: AnyElement) -> Self {
+        Self { row, needs_parent: true }
+    }
+
+    /// A child that works whatever the parent says.
+    pub(crate) fn free(row: AnyElement) -> Self {
+        Self { row, needs_parent: false }
+    }
+}
+
+/// A row that does nothing with the current settings, drawn so (design 4.4 and 4.5): at the Dock page's 0.55, under a cover that
+/// takes its clicks. It is still on the page, where the search sends people and where its reset reaches it; it only cannot be
+/// changed by mistake while it would not do anything.
+pub(crate) fn inert_row(row: AnyElement) -> AnyElement {
+    div()
+        .relative()
+        .child(div().opacity(0.55).child(row))
+        .child(div().absolute().top_0().left_0().size_full().occlude())
+        .into_any_element()
+}
+
+/// The line that says what a row (or the rows under it) waits for, with a button that turns it on (design 4.4 and 4.5). `indent`
+/// lines it up with the texts of the rows it is about: 56 px in an expander, 50 under a card.
+pub(crate) fn turn_on_line(p: &Palette, id: impl Into<ElementId>, indent: f32, text: impl Into<SharedString>, turn_on: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
+    h_flex()
+        .pl(px(indent))
+        .pr_4()
+        .py_2()
+        .gap_x_3()
+        .gap_y_1()
+        .items_center()
+        .flex_wrap()
+        .child(typography::CAPTION.apply(div()).flex_1().min_w(px(WORDS_MIN)).whitespace_normal().text_color(p.text_secondary).child(text.into()))
+        .child(button(id, p, t!("Şimdi aç"), turn_on))
+        .into_any_element()
+}
+
+/// A row that does nothing for another reason than a switch to turn on, with the one line that says why under it (no button).
+pub(crate) fn inert_with_line(p: &Palette, text: impl Into<SharedString>, row: AnyElement) -> AnyElement {
+    v_flex().child(inert_row(row)).child(div().pl(px(56.)).pr_4().pb_2().child(typography::CAPTION.apply(div()).whitespace_normal().text_color(p.text_secondary).child(text.into()))).into_any_element()
+}
+
+/// The line over the children of an expander whose switch is off: "Turn on ‘X’ to use these."
+fn turn_on_to_use(title: &str) -> String {
+    t!("Bunları kullanmak için önce “{x}” ayarını açın.").replace("{x}", title)
+}
+
+/// Opens the expander `key` the first time in this session that its switch is turned on (design 4.4), so the person sees what came
+/// with it; turning it off leaves the card as it is.
+fn open_once(key: &'static str, cx: &mut App) {
+    let u = ui(cx);
+    if u.opened_by_switch.insert(key) {
+        u.open.insert(key);
+    }
+}
+
+/// An expander whose header holds the switch of the setting its children belong to (design 4.4, pattern B). The switch writes
+/// `set`; the rest of the header opens and closes the card (issue 392). The children are always built: the search finds them and
+/// the page shows them whatever the switch says (they were left out while it was off, so a person looking for one did not find
+/// it). With the switch off and the card opened by hand, the children that need it are dimmed under one line that says so, with a
+/// button that turns it on. Turning the switch on opens the card once in a session.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn toggle_expander(key: &'static str, p: &Palette, icon: L, title: &str, desc: Option<&str>, on: bool, set: fn(&mut Settings, bool), children: impl FnOnce() -> Vec<Kid>, cx: &mut App) -> AnyElement {
+    let control = switch(SharedString::from(format!("exp-sw-{key}")), p, on, move |_, cx| {
+        if !on {
+            open_once(key, cx);
+        }
+        settings::update(cx, |s| set(s, !on));
+    });
+    let line = turn_on_to_use(title);
+    need_expander(key, p, icon, title, desc, control, on, line, move |_, cx| settings::update(cx, |s| set(s, true)), children, cx)
+}
+
+/// [`toggle_expander`] for a parent that is not a switch: `control` is the header's control (a list), `met` whether the children
+/// apply with its value, `line` what to choose for them, and `turn_on` what the line's button sets.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn need_expander(
+    key: &'static str,
+    p: &Palette,
+    icon: L,
+    title: &str,
+    desc: Option<&str>,
+    control: AnyElement,
+    met: bool,
+    line: String,
+    turn_on: impl Fn(&mut Window, &mut App) + 'static,
+    children: impl FnOnce() -> Vec<Kid>,
+    cx: &mut App,
+) -> AnyElement {
+    let open = ui(cx).open.contains(key);
+    let body = expander_head(key, p, icon, title, desc, Some(control), open);
+    let kids = expander_kids(key, children);
+    if !open {
+        return shell(p).child(body).into_any_element();
+    }
+    let mut rows = Vec::with_capacity(kids.len() + 1);
+    if !met && kids.iter().any(|k| k.needs_parent) {
+        rows.push(turn_on_line(p, SharedString::from(format!("exp-on-{key}")), 56., line, turn_on));
+    }
+    rows.extend(kids.into_iter().map(|k| if !met && k.needs_parent { inert_row(k.row) } else { k.row }));
+    shell(p).child(body).child(div().h(px(1.)).bg(p.divider)).child(v_flex().py_1().children(rows)).into_any_element()
 }
 
 /// A child row inside an expander (no icon, indented like Files).
@@ -3982,26 +4105,34 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             Some(t!("Ayrıntılar, Liste ve Sütunlar görünümlerinde satırların biri açık biri koyu olur, yan yana satırlar daha kolay ayırt edilir.")),
             sw("alternating-rows", p, s.alternating_rows, |s, v| s.alternating_rows = v),
         )),
-        (ag(AppearanceGroup::Files), card(
-            p,
-            L::CalendarClock,
-            t!("Son değişiklikler ısı haritası"),
-            Some(t!("Her öğenin kutusu ne kadar yakın zamanda değiştirildiğine göre hafifçe renklenir: en yeniler kırmızı, sonra turuncu, sarı, yeşil ve mavi; beş yıl ve daha eski olanlar mor. Sırala ve gruplandır menüsünden de açılıp kapatılır.")),
-            sw("heatmap", p, s.heatmap, |s, v| s.heatmap = v),
-        )),
-        (ag(AppearanceGroup::Files), card(
-            p,
-            L::Columns3,
-            t!("Isı haritası stili"),
-            Some(t!("Tüm satır: öğenin kutusu renklenir. Yaş sütunu: Ayrıntılar görünümünde yaş, renkli bir kutuyla ayrı bir sütunda gösterilir ve satırlar sade kalır; diğer görünümlerde satır renklenmeye devam eder.")),
-            dropdown(
-                "heatmap-style",
+        // (the style row is the heatmap's own, under its switch: it was a card beside it that did nothing with the heatmap off)
+        (ag(AppearanceGroup::Files), {
+            let (pp, style) = (*p, s.heatmap_style);
+            toggle_expander(
+                "heatmap",
                 p,
-                s.heatmap_style,
-                vec![(crate::settings::HeatStyle::Row, t!("Tüm satır").into()), (crate::settings::HeatStyle::Column, t!("Yaş sütunu").into())],
-                |s, v| s.heatmap_style = v,
-            ),
-        )),
+                L::CalendarClock,
+                t!("Son değişiklikler ısı haritası"),
+                Some(t!("Her öğenin kutusu ne kadar yakın zamanda değiştirildiğine göre hafifçe renklenir: en yeniler kırmızı, sonra turuncu, sarı, yeşil ve mavi; beş yıl ve daha eski olanlar mor. Sırala ve gruplandır menüsünden de açılıp kapatılır.")),
+                s.heatmap,
+                |s, v| s.heatmap = v,
+                move || {
+                    vec![Kid::of(sub(
+                        &pp,
+                        t!("Isı haritası stili"),
+                        Some(t!("Tüm satır: öğenin kutusu renklenir. Yaş sütunu: Ayrıntılar görünümünde yaş, renkli bir kutuyla ayrı bir sütunda gösterilir ve satırlar sade kalır; diğer görünümlerde satır renklenmeye devam eder.")),
+                        dropdown(
+                            "heatmap-style",
+                            &pp,
+                            style,
+                            vec![(crate::settings::HeatStyle::Row, t!("Tüm satır").into()), (crate::settings::HeatStyle::Column, t!("Yaş sütunu").into())],
+                            |s, v| s.heatmap_style = v,
+                        ),
+                    ))]
+                },
+                cx,
+            )
+        }),
         (ag(AppearanceGroup::Files), card(
             p,
             L::LayoutGrid,
@@ -4015,30 +4146,6 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             t!("Izgarada adın altında boyut"),
             Some(t!("Her öğenin altında boyutu yazar; klasörlerinki, boyutu biliniyorsa")),
             sw("tile-size-line", p, s.tile_size_line, |s, v| s.tile_size_line = v),
-        )),
-        (ag(AppearanceGroup::Files), card(
-            p,
-            L::Play,
-            t!("Videolarda oynat işareti"),
-            Some(t!("Izgarada videoların küçük resminin üstünde, resimlerden ayırt edilsin diye")),
-            // (two switches as one choice: none, in the middle, small in a corner; discussion 928)
-            dropdown(
-                "video-badge",
-                p,
-                if !s.video_badge { 0u8 } else if s.video_badge_corner { 2 } else { 1 },
-                vec![(1u8, t!("Ortada").to_string()), (2, t!("Köşede, küçük").to_string()), (0, t!("Yok").to_string())],
-                |s, v| {
-                    s.video_badge = v != 0;
-                    s.video_badge_corner = v == 2;
-                },
-            ),
-        )),
-        (ag(AppearanceGroup::Files), card(
-            p,
-            L::AppWindow,
-            t!("Küçük resimlerde uygulamanın simgesi"),
-            Some(t!("Izgarada küçük resmin köşesinde, dosyayı açan uygulamanın küçük simgesi")),
-            sw("thumb-app-badge", p, s.thumb_app_badge, |s, v| s.thumb_app_badge = v),
         )),
         (ag(AppearanceGroup::Window), card(
             p,
@@ -5031,42 +5138,55 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     let mut v = vec![section(p, t!("Görünüm"))];
     let (h, sys, dot) = (s.show_hidden, s.show_system_files, s.show_dot_files);
     let pp = *p;
-    v.push(expander(
+    // The switch is the card's own now (design 4.4): its two rows are there whatever it says, the system files' dimmed while it is
+    // off, the dot files' while it is on (with hidden items shown, a dot file is shown anyway).
+    v.push(toggle_expander(
         "hidden",
         p,
         L::EyeOff,
-        t!("Gizli öğeler"),
-        None,
-        None,
+        t!("Gizli öğeleri göster"),
+        Some("Ctrl+H"),
+        h,
+        |s, v| s.show_hidden = v,
         move || {
+            let dots = sub(
+                &pp,
+                t!("Nokta ile başlayan dosyaları göster"),
+                Some(t!("Kapalıyken .git, .config gibi öğeler gizli sayılır")),
+                switch("h3", &pp, dot, move |_, cx| settings::update(cx, |s| s.show_dot_files = !dot)),
+            );
             vec![
-                sub(&pp, t!("Gizli öğeleri göster"), Some("Ctrl+H"), switch("h1", &pp, h, move |_, cx| settings::update(cx, |s| s.show_hidden = !h))),
-                sub(
+                Kid::of(sub(
                     &pp,
                     t!("Korunan işletim sistemi dosyalarını göster"),
                     Some(t!("desktop.ini, thumbs.db gibi sistem dosyaları")),
                     switch("h2", &pp, sys, move |_, cx| settings::update(cx, |s| s.show_system_files = !sys)),
-                ),
-                sub(
-                    &pp,
-                    t!("Nokta ile başlayan dosyaları göster"),
-                    Some(t!("Kapalıyken .git, .config gibi öğeler gizli sayılır")),
-                    switch("h3", &pp, dot, move |_, cx| settings::update(cx, |s| s.show_dot_files = !dot)),
-                ),
+                )),
+                Kid::free(if h { inert_with_line(&pp, t!("Yalnızca gizli öğeler gösterilmezken işe yarar."), dots) } else { dots }),
             ]
         },
         cx,
     ));
-    v.push(card(p, L::FileType, t!("Dosya uzantılarını göster"), None, sw("ext", p, s.show_extensions, |s, v| s.show_extensions = v)));
-    if s.show_extensions {
-        v.push(card(
-            p,
-            L::Link,
-            t!("Kısayol uzantılarını gizle"),
-            Some(t!("Dosya uzantıları açıkken bile .lnk, .url, .pif ve .appref-ms uzantılarını gizler")),
-            sw("hide-shortcut-ext", p, s.hide_shortcut_extensions, |s, v| s.hide_shortcut_extensions = v),
-        ));
-    }
+    // (the shortcut row was left out while extensions were hidden, and the search did not find it then)
+    let hide_lnk = s.hide_shortcut_extensions;
+    v.push(toggle_expander(
+        "extensions",
+        p,
+        L::FileType,
+        t!("Dosya uzantılarını göster"),
+        None,
+        s.show_extensions,
+        |s, v| s.show_extensions = v,
+        move || {
+            vec![Kid::of(sub(
+                &pp,
+                t!("Kısayol uzantılarını gizle"),
+                Some(t!("Dosya uzantıları açıkken bile .lnk, .url, .pif ve .appref-ms uzantılarını gizler")),
+                switch("hide-shortcut-ext", &pp, hide_lnk, move |_, cx| settings::update(cx, |s| s.hide_shortcut_extensions = !hide_lnk)),
+            ))]
+        },
+        cx,
+    ));
     v.push(card(
         p,
         L::Link,
@@ -5074,10 +5194,6 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("Kısayolların simgesinin köşesindeki küçük ok, klasörlerde ve masaüstünde çizilmez")),
         sw("hide-shortcut-arrows", p, s.hide_shortcut_arrows, |s, v| s.hide_shortcut_arrows = v),
     ));
-    v.push(card(p, L::Image, t!("Küçük resimleri göster"), None, sw("thumbs", p, s.show_thumbnails, |s, v| s.show_thumbnails = v)));
-    if s.show_thumbnails {
-        v.push(card(p, L::List, t!("Liste düzeninde de küçük resim göster"), None, sw("thumbs-list", p, s.list_thumbnails, |s, v| s.list_thumbnails = v)));
-    }
     let placeholder_choices = || {
         vec![
             (PlaceholderIconsPref::Off, t!("Kapalı").into()),
@@ -5086,33 +5202,69 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             (PlaceholderIconsPref::All, t!("Dosyalar ve klasörler").into()),
         ]
     };
-    let preview_placeholder = s.windows_preview_icons;
-    v.push(expander(
-        "win-icons",
+    let (list_thumbs, badge, badge_corner, app_badge) = (s.list_thumbnails, s.video_badge, s.video_badge_corner, s.thumb_app_badge);
+    let (placeholder, preview_placeholder) = (s.windows_placeholder_icons, s.windows_preview_icons);
+    // The thumbnails' rows under their switch (design 1.4.1): the List layout's and the two marks were left out or stood elsewhere
+    // while it was off. Windows' icons while pictures load work with thumbnails off too (they stand in for rustyfiles' own icons),
+    // so those two rows stay live; they were an expander of their own, one level too deep inside this one.
+    v.push(toggle_expander(
+        "thumbnails",
         p,
         L::Image,
-        t!("Yüklenirken Windows simgeleri"),
-        Some(t!("Bir öğenin kendi resmi gelene kadar ve önizleme bölmesinde, rustyfiles'ın simgeleri yerine Windows'un o türün simgesi gösterilir (klasörün, dosya türünün, kişiselleştirilmiş simgenin)")),
-        Some(dropdown("win-icons", p, s.windows_placeholder_icons, placeholder_choices(), |s, v| s.windows_placeholder_icons = v)),
+        t!("Küçük resimleri göster"),
+        None,
+        s.show_thumbnails,
+        |s, v| s.show_thumbnails = v,
         move || {
-            vec![sub(
-                &pp,
-                t!("Önizleme paneli"),
-                Some(t!("Önizleme panelinde küçük resmi olmayan öğeler için Windows simgeleri")),
-                dropdown(
-                    "win-preview-icons",
+            vec![
+                Kid::of(sub(&pp, t!("Liste düzeninde de küçük resim göster"), None, switch("thumbs-list", &pp, list_thumbs, move |_, cx| settings::update(cx, |s| s.list_thumbnails = !list_thumbs)))),
+                Kid::of(sub(
                     &pp,
-                    preview_placeholder,
-                    vec![
-                        (None, t!("Yukarıdakiyle aynı").into()),
-                        (Some(PlaceholderIconsPref::Off), t!("Kapalı").into()),
-                        (Some(PlaceholderIconsPref::Folders), t!("Yalnızca klasörler").into()),
-                        (Some(PlaceholderIconsPref::Files), t!("Yalnızca dosyalar").into()),
-                        (Some(PlaceholderIconsPref::All), t!("Dosyalar ve klasörler").into()),
-                    ],
-                    |s, v| s.windows_preview_icons = v,
-                ),
-            )]
+                    t!("Videolarda oynat işareti"),
+                    Some(t!("Izgarada videoların küçük resminin üstünde, resimlerden ayırt edilsin diye")),
+                    // (two switches as one choice: none, in the middle, small in a corner; discussion 928)
+                    dropdown(
+                        "video-badge",
+                        &pp,
+                        if !badge { 0u8 } else if badge_corner { 2 } else { 1 },
+                        vec![(1u8, t!("Ortada").to_string()), (2, t!("Köşede, küçük").to_string()), (0, t!("Yok").to_string())],
+                        |s, v| {
+                            s.video_badge = v != 0;
+                            s.video_badge_corner = v == 2;
+                        },
+                    ),
+                )),
+                Kid::of(sub(
+                    &pp,
+                    t!("Küçük resimlerde uygulamanın simgesi"),
+                    Some(t!("Izgarada küçük resmin köşesinde, dosyayı açan uygulamanın küçük simgesi")),
+                    switch("thumb-app-badge", &pp, app_badge, move |_, cx| settings::update(cx, |s| s.thumb_app_badge = !app_badge)),
+                )),
+                Kid::free(sub(
+                    &pp,
+                    t!("Yüklenirken Windows simgeleri"),
+                    Some(t!("Bir öğenin kendi resmi gelene kadar ve önizleme bölmesinde, rustyfiles'ın simgeleri yerine Windows'un o türün simgesi gösterilir (klasörün, dosya türünün, kişiselleştirilmiş simgenin)")),
+                    dropdown("win-icons", &pp, placeholder, placeholder_choices(), |s, v| s.windows_placeholder_icons = v),
+                )),
+                Kid::free(sub(
+                    &pp,
+                    t!("Önizleme paneli"),
+                    Some(t!("Önizleme panelinde küçük resmi olmayan öğeler için Windows simgeleri")),
+                    dropdown(
+                        "win-preview-icons",
+                        &pp,
+                        preview_placeholder,
+                        vec![
+                            (None, t!("Yukarıdakiyle aynı").into()),
+                            (Some(PlaceholderIconsPref::Off), t!("Kapalı").into()),
+                            (Some(PlaceholderIconsPref::Folders), t!("Yalnızca klasörler").into()),
+                            (Some(PlaceholderIconsPref::Files), t!("Yalnızca dosyalar").into()),
+                            (Some(PlaceholderIconsPref::All), t!("Dosyalar ve klasörler").into()),
+                        ],
+                        |s, v| s.windows_preview_icons = v,
+                    ),
+                )),
+            ]
         },
         cx,
     ));
@@ -8675,5 +8827,70 @@ mod bug_report_tests {
         assert!(url.contains("&windows=Windows%2011%2C%20build%2026300%2C%20x86_64%2C%20150%20%25%2C%20shell%20mode"), "{url}");
         assert!(!url.contains(' ') && !url.contains('·'), "everything is encoded: {url}");
         assert_eq!(super::query_value("a-b_c.d~e"), "a-b_c.d~e");
+    }
+}
+
+/// Design 5.2 #3, "no value hides a setting", for the pages moved to the expanders with a switch so far (settings redesign M2 on).
+/// The pages are not built here (that needs a window), so the guard reads their functions: a row is left out by a value when an
+/// `if` around it pushes it, or when the function returns its list early. Each step adds its page.
+#[cfg(test)]
+mod no_value_hides_tests {
+    const VIEW: &str = include_str!("settings_view.rs");
+
+    /// The source of `fn name` in `src`, to the next function.
+    fn fn_body<'a>(src: &'a str, name: &str) -> &'a str {
+        let start = src.find(&format!("\nfn {name}(")).or_else(|| src.find(&format!("\npub(crate) fn {name}("))).or_else(|| src.find(&format!("\npub fn {name}("))).unwrap_or_else(|| panic!("fn {name}"));
+        let end = src[start + 1..].find("\n}\n").map_or(src.len(), |e| start + 1 + e);
+        &src[start..end]
+    }
+
+    /// The part of a page function from its `part_at(…, Sub::<sub>)` mark to the next mark (`None`: from its start, its home part).
+    fn part<'a>(body: &'a str, sub: Option<&str>) -> &'a str {
+        let from = match sub {
+            None => 0,
+            Some(sub) => body.find(&format!("Sub::{sub});")).unwrap_or_else(|| panic!("no mark for {sub}")),
+        };
+        let to = body[from + 1..].find("part_at(").map_or(body.len(), |e| from + 1 + e);
+        &body[from..to]
+    }
+
+    /// The places in `body` that leave rows out by a value: an `if` whose block pushes a row (with the lines it pushes), or an early
+    /// `return` of the list.
+    fn value_hidden_rows(body: &str) -> Vec<String> {
+        let lines: Vec<&str> = body.lines().collect();
+        let mut out = Vec::new();
+        for (i, l) in lines.iter().enumerate() {
+            let t = l.trim();
+            let conditional = (t.starts_with("if ") || t.starts_with("} else")) && t.ends_with('{');
+            let next = lines[i + 1..].iter().take(3).copied().collect::<Vec<_>>().join("\n");
+            if conditional && next.contains("push(") {
+                out.push(format!("{t}\n{next}"));
+            }
+            if t.starts_with("return v") || t.starts_with("return out") {
+                out.push(t.to_string());
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn the_guard_sees_a_row_left_out_by_a_value() {
+        let src = "fn f() {\n    if s.x {\n        v.push(card());\n    }\n    if s.y { 1 } else { 2 };\n}\n";
+        assert_eq!(value_hidden_rows(src).len(), 1);
+        assert_eq!(value_hidden_rows("    if !enabled {\n        return v;\n    }\n").len(), 1);
+    }
+
+    /// Files › What the list shows (M2): its rows in `files` and the appearance page's "Files" group.
+    #[test]
+    fn what_the_list_shows_leaves_no_row_out_by_a_value() {
+        let files = part(fn_body(VIEW, "files"), None);
+        assert_eq!(value_hidden_rows(files), Vec::<String>::new());
+        for found in value_hidden_rows(fn_body(VIEW, "appearance")) {
+            assert!(!found.contains("AppearanceGroup::Files"), "{found}");
+        }
+        for key in ["\"hidden\"", "\"extensions\"", "\"thumbnails\""] {
+            assert!(files.contains(&format!("toggle_expander(\n        {key}")), "{key} is an expander with its switch");
+        }
+        assert!(fn_body(VIEW, "appearance").contains("toggle_expander(\n                \"heatmap\""));
     }
 }
