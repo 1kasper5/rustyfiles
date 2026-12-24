@@ -6507,13 +6507,13 @@ fn ldropdown<T: Copy + PartialEq + 'static>(id: &'static str, p: &Palette, curre
     })
 }
 
-/// DirectLook (Hızlı Bakış, ayrı program) ayarları.
 /// Turns DirectLook on, as its switch does (the Turn on of the rows that need it).
 fn directlook_on(_: &mut Window, cx: &mut App) {
     settings::update(cx, |s| s.directlook_enabled = true);
     crate::look::ipc::send(crate::look::ipc::Msg::Wake, true);
 }
 
+/// DirectLook (Hızlı Bakış, ayrı program) ayarları.
 fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     use crate::settings::{LookBackdrop, LookImageTheme};
     // DirectLook da yazabilir: sayfa her açılışta dosyadan okunur
