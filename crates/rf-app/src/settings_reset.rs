@@ -69,6 +69,9 @@ pub(crate) const KEEP_PRIVATE: &[&str] = &[
     "recent_cleared_ms", "saved_sessions", "search_history", "session_active", "session_panes", 
     "session_tab_marks", "session_tabs", "sidebar_folded", "window", "window_display", 
     "recent_hidden", "recent_removed", "sidebar_groups",
+    // (what Settings itself remembers, M26: the changes the Overview can undo would undo the reset itself, and the page it opens on
+    // is no setting)
+    "settings_recent", "settings_page",
 ];
 
 /// DirectLook's own settings, in `directlook.toml` (look/config.rs: a file of its own, so the two processes do not write over each

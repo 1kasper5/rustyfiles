@@ -4021,6 +4021,18 @@ pub const EN: &[(&str, &str)] = &[
     ("…önizleme panelinde", "…in the preview pane"),
     ("Satır satır atlamak yerine kısa bir kayışla kaydırır", "Scrolls with a short glide instead of line jumps"),
     ("Ekran alıntısı (rustyfiles'ın kendi)", "Screen snip (rustyfiles' own)"),
+    // the Overview (settings redesign, M26)
+    ("Genel bakış", "Overview"),
+    ("En çok sorulan ayarlar, son değişiklikler ve özellikler", "The most asked settings, the last changes and the features"),
+    ("En çok sorulanlar", "Most asked"),
+    ("Ana özellikler", "Features"),
+    ("Son değiştirilenler", "Recently changed"),
+    ("Henüz bir ayar değiştirilmedi.", "No setting has been changed yet."),
+    ("Varsayılandan farklı ayarlar: {n}", "Settings changed from their defaults: {n}"),
+    ("Hepsini birden varsayılanlarına döndürmek: Yedekleme ve sıfırlama", "To put them all back at once: Backup and reset"),
+    ("Bu sürümde yeni", "New in this version"),
+    ("rustyfiles'ın değiştiricisi", "rustyfiles' switcher"),
+    ("Windows'un değiştiricisi", "Windows' switcher"),
 ];
 
 

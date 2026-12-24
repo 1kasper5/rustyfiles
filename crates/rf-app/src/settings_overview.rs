@@ -1,0 +1,445 @@
+//! The Overview (notes/settings-redesign/design.md 1.H and 4.10, step M26): the page Settings opens on the first time.
+//!
+//! No setting lives here. "Most asked" draws the settings people asked about most (the FAQ's order) as mirrors of their homes:
+//! the same control, written through the same setter, so this is one of the three places that may draw a setting twice (design
+//! 1.0, 6.10). "Features" are the hero switches of the big features as chips. "Recently changed" keeps the last changes, made
+//! anywhere, with an Undo. Nothing here is reset, and the search does not note it (it finds each setting at its home only): the
+//! rows are plain elements, not the cards that note themselves.
+
+use std::cell::RefCell;
+
+use gpui::{App, AnyElement, InteractiveElement as _, IntoElement, ParentElement, SharedString, StatefulInteractiveElement as _, Styled, Window, div, px};
+use rf_ui::tokens::{icon, space, typography};
+use rf_ui::{FluentBuilder as _, Icon, IconName as L, h_flex, v_flex};
+
+use crate::settings::{self, Settings};
+use crate::settings_nav::{Place, Sub};
+use crate::settings_view::{button, mark_found, open_place, path_text, shell};
+use crate::t;
+use crate::theme::{self, Palette};
+
+/// One tile of "Most asked": the spec it mirrors, its home's field or a preset of a page (design 4.1 ids).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Tile {
+    pub id: &'static str,
+    /// The title, where the home is not a row the registry names (a preset's card, a part that has no switch yet); else the
+    /// row's own title is the tile's.
+    pub title: Option<&'static str>,
+    /// The page, where it is not the field's home (a preset's).
+    pub home: Option<Sub>,
+}
+
+const fn tile(id: &'static str, title: Option<&'static str>, home: Option<Sub>) -> Tile {
+    Tile { id, title, home }
+}
+
+/// The twelve, in the FAQ's order (design 1.H): how rustyfiles runs, glass, the icons' growth, the update channel, the taskbar that
+/// slides up, HyperIsland, Alt+Tab, live wallpapers, every command, every tray icon, the taskbar layout, where folders from other
+/// programs open.
+pub(crate) const MOST_ASKED: [Tile; 12] = [
+    tile("preset:run_mode", Some("rustyfiles nasıl çalışsın"), Some(Sub::WindowsExplorer)),
+    tile("preset:glass", Some("Cam"), Some(Sub::AppearanceGlass)),
+    tile("dock_magnify", None, None),
+    tile("beta_updates", Some("Güncelleme kanalı"), None),
+    tile("shell_taskbar_fully_hidden", None, None),
+    tile("dock_hyperisland", None, None),
+    // (the switcher is one of the Dock's parts, which have no switch of their own until M28: the tile says whose it is and goes there)
+    tile("shell_own_switcher", Some("Alt+Tab"), None),
+    tile("desktop_live_wallpaper", None, None),
+    tile("menu_show_all", Some("Tüm komutları göster"), None),
+    tile("dock_tray_all_icons", None, None),
+    tile("dock_apps_left", None, None),
+    tile("launch_in_new_window", Some("Başka programlardan açılan klasörler şurada açılsın"), None),
+];
+
+/// The features' hero switches as chips (design 4.10): the field (or `org:` the organizer's own file), the name, the icon.
+pub(crate) const FEATURES: [(&str, &str, L); 8] = [
+    ("dock_enabled", "Dock", L::PanelBottom),
+    ("shell_desktop_cover", "Masaüstü", L::Monitor),
+    ("directlook_enabled", "DirectLook", L::Eye),
+    ("quick_search", "HyperSearch", L::Search),
+    ("dock_hyperisland", "HyperIsland", L::Sparkles),
+    ("cursor_blur", "HyperMouse", L::MousePointer),
+    ("ferry_enabled", "Ferry", L::Send),
+    ("org:auto_enabled", "Dosya düzenleyici", L::WandSparkles),
+];
+
+/// How many of the last changes are kept (design 6.8), and how many the page shows.
+const RECENT_KEPT: usize = 20;
+const RECENT_SHOWN: usize = 5;
+
+/// The settings to new versions' settings: what the last update added or renamed, shown with a dot (design 4.10). Empty until a
+/// release fills it (M31 draws the dots in the pages too); the part is left out while it is empty.
+pub(crate) const NEW_IN: &[(&str, &str)] = &[];
+
+/// A tile's page, its title as shown, and the title its row is marked by there (`None`: a page with no row of it).
+fn target(t: &Tile) -> (Sub, String, Option<String>) {
+    if t.title.is_none() {
+        if let Some((sub, Some(title))) = crate::settings_view::row_of_id(t.id) {
+            return (sub, title.clone(), Some(title));
+        }
+    }
+    let sub = t.home.or_else(|| crate::settings_reset::sub_of_field(t.id)).unwrap_or(Sub::Overview);
+    let title = crate::i18n::t(t.title.unwrap_or(t.id)).to_string();
+    // (a part with no switch has no row to mark)
+    let mark = (t.id != "shell_own_switcher").then(|| title.clone());
+    (sub, title, mark)
+}
+
+fn on_off(on: bool) -> &'static str {
+    if on { t!("Açık") } else { t!("Kapalı") }
+}
+
+/// A tile's value in words and its live control (`None`: the tile only goes to its home).
+fn value_and_control(id: &'static str, p: &Palette, s: &Settings) -> (String, Option<AnyElement>) {
+    use crate::settings_view::{glass_preset_name, glass_preset_select, launch_window_choices, launch_window_control, run_mode_words_now, sw, update_channel_control, update_channels};
+    match id {
+        "preset:run_mode" => (run_mode_words_now(s).to_string(), None),
+        "preset:glass" => (glass_preset_name(crate::glass_preset::of(s)).to_string(), Some(glass_preset_select(p, s))),
+        "beta_updates" => (update_channels().into_iter().find(|(c, _)| *c == s.beta_updates).map(|(_, l)| l).unwrap_or_default(), Some(update_channel_control(p, s))),
+        "menu_show_all" => (on_off(s.menu_show_all).to_string(), Some(sw("menu-all", p, s.menu_show_all, |s, v| s.menu_show_all = v))),
+        "launch_in_new_window" => (launch_window_choices().into_iter().find(|(c, _)| *c == s.launch_in_new_window).map(|(_, l)| l).unwrap_or_default(), Some(launch_window_control(p, s))),
+        "shell_own_switcher" => {
+            let ours = crate::dock::parts::runs(s, crate::dock::parts::Part::Switcher);
+            ((if ours { t!("rustyfiles'ın değiştiricisi") } else { t!("Windows'un değiştiricisi") }).to_string(), None)
+        }
+        "desktop_live_wallpaper" => match crate::desktop_page::switch_of(s, id) {
+            Some((on, set)) => (on_off(on).to_string(), Some(crate::settings_view::switch("desktop-live-wallpaper", p, on, move |_, cx| settings::update(cx, |s| set(s, !on))))),
+            None => (String::new(), None),
+        },
+        _ => match crate::dock_page::mirror(p, s, id) {
+            Some((control, value)) => (value.unwrap_or_default(), Some(control)),
+            None => (String::new(), None),
+        },
+    }
+}
+
+/// Opens a page and marks the row there, as a search result does.
+fn go(sub: Sub, mark: Option<String>, window: &mut Window, cx: &mut App) {
+    open_place(Place::sub(sub), cx);
+    if let Some(m) = mark {
+        mark_found(m, window, cx);
+    }
+    window.refresh();
+}
+
+/// The chevron that goes to a setting's home, with the home's path as its tip.
+fn go_button(p: &Palette, id: (&'static str, usize), sub: Sub, mark: Option<String>) -> AnyElement {
+    let pp = *p;
+    div()
+        .id(id)
+        .flex_shrink_0()
+        .p_1()
+        .rounded(theme::RADIUS_SM)
+        .cursor_pointer()
+        .hover(move |d| d.bg(pp.pressed))
+        .tooltip(move |_, cx| rf_ui::tooltip::text(path_text(sub), cx))
+        .child(Icon::new(L::ChevronRight).size(icon::SM).text_color(p.text_secondary))
+        .on_click(move |_, window, cx| go(sub, mark.clone(), window, cx))
+        .into_any_element()
+}
+
+/// A row of the page: title, a line under it, what stands at the right.
+fn row(p: &Palette, title: String, line: String, right: Vec<AnyElement>) -> AnyElement {
+    shell(p)
+        .child(
+            h_flex()
+                .min_h(px(56.))
+                .pl_4()
+                .pr_2()
+                .py_2()
+                .gap_3()
+                .items_center()
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .child(div().text_sm().whitespace_normal().child(title))
+                        .when(!line.is_empty(), |d| d.child(typography::CAPTION.apply(div()).whitespace_normal().text_color(p.text_secondary).child(line))),
+                )
+                .children(right),
+        )
+        .into_any_element()
+}
+
+fn heading(p: &Palette, title: &str) -> AnyElement {
+    typography::LABEL.apply(div()).pt_5().pb(space::XS).text_color(p.text).child(title.to_string()).into_any_element()
+}
+
+/// The Overview's rows (its title, line and the search box above them are drawn by `settings_view::render`).
+pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
+    let mut out = Vec::new();
+    // Most asked: two columns, one in a narrow pane (design 4.10)
+    out.push(heading(p, t!("En çok sorulanlar")));
+    let cols = if crate::settings_view::content_width(cx) < 720. { 1 } else { 2 };
+    let tiles: Vec<AnyElement> = MOST_ASKED
+        .iter()
+        .enumerate()
+        .filter_map(|(i, t)| {
+            let (sub, title, mark) = target(t);
+            // (a home this system leaves out: the Dock's tiles on Linux)
+            if !crate::settings_nav::on_this_system(sub) {
+                return None;
+            }
+            let (value, control) = value_and_control(t.id, p, s);
+            let mut right: Vec<AnyElement> = control.into_iter().map(|c| div().flex_shrink_0().child(c).into_any_element()).collect();
+            right.push(go_button(p, ("ov-go", i), sub, mark));
+            Some(row(p, title, value, right))
+        })
+        .collect();
+    out.push(div().grid().grid_cols(cols).gap_2().children(tiles).into_any_element());
+    // Features: the hero switches as chips
+    out.push(heading(p, t!("Ana özellikler")));
+    out.push(h_flex().flex_wrap().gap_2().children(FEATURES.iter().enumerate().map(|(i, &(id, name, ic))| feature_chip(p, s, i, id, name, ic, cx))).into_any_element());
+    // Recently changed, with Undo; then how many settings differ from their defaults
+    out.push(heading(p, t!("Son değiştirilenler")));
+    let shown: Vec<(usize, Sub, String, String, i64)> = s
+        .settings_recent
+        .iter()
+        .enumerate()
+        .filter_map(|(i, (field, old, at))| {
+            let (sub, title) = crate::settings_view::row_of_id(field)?;
+            Some((i, sub, title?, old.clone(), *at))
+        })
+        .take(RECENT_SHOWN)
+        .collect();
+    if shown.is_empty() {
+        out.push(typography::BODY.apply(div()).px_1().text_color(p.text_secondary).child(t!("Henüz bir ayar değiştirilmedi.")).into_any_element());
+    }
+    for (i, sub, title, old, at) in shown {
+        let field = s.settings_recent[i].0.clone();
+        let line = format!("{} · {}", rf_core::format::datetime(at), path_text(sub));
+        let undo = button(("ov-undo", i), p, t!("Geri al"), move |_, cx| undo(&field, &old, cx));
+        out.push(row(p, title.clone(), line, vec![undo, go_button(p, ("ov-recent", i), sub, Some(title))]));
+    }
+    let changed = crate::settings_reset::changed_all(s).len();
+    if changed > 0 {
+        // (the reset-all lists them, grouped, on Backup and reset; the Changed view of design 4.6 comes with M29)
+        let title = t!("Varsayılandan farklı ayarlar: {n}").replace("{n}", &changed.to_string());
+        out.push(row(p, title, t!("Hepsini birden varsayılanlarına döndürmek: Yedekleme ve sıfırlama").to_string(), vec![go_button(p, ("ov-changed", 0), Sub::GeneralBackup, None)]));
+    }
+    // New in this version (left out while the table is empty)
+    if !NEW_IN.is_empty() {
+        out.push(heading(p, t!("Bu sürümde yeni")));
+        for (i, (field, _)) in NEW_IN.iter().enumerate() {
+            if let Some((sub, Some(title))) = crate::settings_view::row_of_id(field) {
+                out.push(row(p, title.clone(), path_text(sub), vec![go_button(p, ("ov-new", i), sub, Some(title))]));
+            }
+        }
+    }
+    out
+}
+
+/// A feature's state: on, and whether its switch can be used now (the Dock's, while the shell holds it on, cannot).
+fn feature_state(id: &str, s: &Settings, cx: &mut App) -> (bool, bool) {
+    match id {
+        "shell_desktop_cover" => crate::desktop_page::switch_of(s, id).map_or((false, false), |(on, _)| (on, true)),
+        "directlook_enabled" => (s.directlook_enabled, true),
+        "quick_search" => (s.quick_search, true),
+        "cursor_blur" => (s.cursor_blur, true),
+        "ferry_enabled" => (s.ferry_enabled, true),
+        "org:auto_enabled" => (crate::organizer::state(cx).file.auto_enabled, true),
+        _ => crate::dock_page::switch_of(s, id).map_or((false, false), |(on, live, _)| (on, live)),
+    }
+}
+
+/// Turns a feature on or off through its hero switch's own path (DirectLook's wakes or ends its process, the organizer writes its
+/// own file).
+fn set_feature(id: &'static str, on: bool, window: &mut Window, cx: &mut App) {
+    match id {
+        "shell_desktop_cover" => {
+            if let Some((_, set)) = crate::desktop_page::switch_of(cx.global::<Settings>(), id) {
+                settings::update(cx, |s| set(s, on));
+            }
+        }
+        "directlook_enabled" => crate::settings_view::set_directlook(on, window, cx),
+        "quick_search" => settings::update(cx, |s| s.quick_search = on),
+        "cursor_blur" => settings::update(cx, |s| s.cursor_blur = on),
+        "ferry_enabled" => settings::update(cx, |s| s.ferry_enabled = on),
+        "org:auto_enabled" => crate::organizer::update(cx, |f| f.auto_enabled = on),
+        _ => {
+            if let Some((_, _, set)) = crate::dock_page::switch_of(cx.global::<Settings>(), id) {
+                settings::update(cx, |s| set(s, on));
+            }
+        }
+    }
+    window.refresh();
+}
+
+fn feature_chip(p: &Palette, s: &Settings, i: usize, id: &'static str, name: &'static str, ic: L, cx: &mut App) -> AnyElement {
+    let (on, usable) = feature_state(id, s, cx);
+    let pp = *p;
+    let label: SharedString = format!("{}: {}", crate::i18n::t(name), on_off(on)).into();
+    h_flex()
+        .id(("ov-feature", i))
+        .h(px(32.))
+        .px_3()
+        .gap_2()
+        .items_center()
+        .rounded_full()
+        .border_1()
+        .border_color(if on { p.accent } else { p.border })
+        .when(on, |d| d.bg(p.accent.opacity(0.14)))
+        .child(Icon::new(ic).size(icon::SM).text_color(if on { p.accent } else { p.text_secondary }))
+        .child(div().text_sm().child(label))
+        .when(usable, |d| d.cursor_pointer().hover(move |st| st.bg(pp.pressed)).on_click(move |_, window, cx| set_feature(id, !on, window, cx)))
+        .when(!usable, |d| d.opacity(0.55))
+        .into_any_element()
+}
+
+thread_local! {
+    /// The settings as Settings last drew them, as a table: what the next draw compares with to see what changed.
+    static SEEN: RefCell<Option<toml::Table>> = const { RefCell::new(None) };
+}
+
+/// Whether a changed field goes into "Recently changed": a setting with a row and a title (not state that the sidebar or a dialog
+/// sets, nor bookkeeping or this PC's history, which no Undo should bring back).
+fn recordable(field: &str) -> bool {
+    use crate::settings_spec::Role;
+    crate::settings_spec::place_of(field).is_some_and(|p| matches!(p.role, Role::Hero | Role::Top | Role::Child))
+        && !crate::settings_reset::KEEP_PRIVATE.contains(&field)
+        && crate::settings_view::row_of_id(field).is_some_and(|r| r.1.is_some())
+}
+
+/// The list of last changes after `before` became `after` (`None`: nothing worth keeping changed): each changed field once, the
+/// newest first with its value before the change as a TOML line (empty: the file had no key for it), at most [`RECENT_KEPT`].
+fn recorded(before: &toml::Table, after: &toml::Table, list: &[(String, String, i64)], now_ms: i64, keep: impl Fn(&str) -> bool) -> Option<Vec<(String, String, i64)>> {
+    let mut changed: Vec<&str> = after.keys().chain(before.keys()).map(String::as_str).filter(|k| before.get(*k) != after.get(*k) && keep(k)).collect();
+    changed.sort_unstable();
+    changed.dedup();
+    if changed.is_empty() {
+        return None;
+    }
+    let mut out = list.to_vec();
+    for f in changed {
+        out.retain(|(g, ..)| g != f);
+        let old = before.get(f).map(|v| {
+            let mut one = toml::Table::new();
+            one.insert(f.to_string(), v.clone());
+            toml::to_string(&one).unwrap_or_default()
+        });
+        out.insert(0, (f.to_string(), old.unwrap_or_default(), now_ms));
+    }
+    out.truncate(RECENT_KEPT);
+    Some(out)
+}
+
+/// `s` with `field` back at the value a [`recorded`] line holds.
+fn with_old_value(s: &Settings, field: &str, old: &str) -> Option<Settings> {
+    let mut table = toml::Table::try_from(s).ok()?;
+    match toml::from_str::<toml::Table>(old).ok().and_then(|t| t.get(field).cloned()) {
+        Some(v) => {
+            table.insert(field.to_string(), v);
+        }
+        None => {
+            table.remove(field);
+        }
+    }
+    let mut back = Settings::parse_lenient_pub(&toml::to_string(&table).ok()?).ok()?;
+    back.settings_recent.retain(|(f, ..)| f != field);
+    Some(back)
+}
+
+fn undo(field: &str, old: &str, cx: &mut App) {
+    let Some(back) = with_old_value(cx.global::<Settings>(), field, old) else {
+        log::warn!("settings: the old value of {field} could not be put back");
+        return;
+    };
+    settings::update(cx, move |s| *s = back);
+    // (the undo is no change of its own to remember)
+    let now = toml::Table::try_from(cx.global::<Settings>()).ok();
+    SEEN.with(|x| *x.borrow_mut() = now);
+}
+
+/// Called at each draw of Settings: what changed since the last draw goes into "Recently changed" (written after this draw). The
+/// first draw only takes the settings as they are.
+pub(crate) fn note_changes(s: &Settings, cx: &mut App) {
+    let Ok(now) = toml::Table::try_from(s) else { return };
+    let Some(before) = SEEN.with(|x| x.borrow_mut().replace(now.clone())) else { return };
+    let at = chrono::Local::now().timestamp_millis();
+    if let Some(list) = recorded(&before, &now, &s.settings_recent, at, recordable) {
+        cx.defer(move |cx| settings::update(cx, |s| s.settings_recent = list));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FEATURES, MOST_ASKED, recorded, target, with_old_value};
+    use crate::settings::Settings;
+    use crate::settings_spec::{Role, place_of};
+
+    /// Guard 11 of the design (5.2) for the Overview (M26): every tile and chip mirrors a setting that exists, and goes to that
+    /// setting's home; a field's tile is not a home of its own (nothing is placed on the Overview, so it resets nothing).
+    #[test]
+    fn every_tile_points_at_an_existing_setting_and_its_home() {
+        let en: std::collections::HashSet<&str> = crate::i18n_en::EN.iter().map(|(k, _)| *k).collect();
+        let mut ids = std::collections::HashSet::new();
+        for t in &MOST_ASKED {
+            assert!(ids.insert(t.id), "{} has two tiles", t.id);
+            let (sub, _, _) = target(t);
+            if let Some(title) = t.title {
+                assert!(en.contains(title), "{title} has no English");
+                assert!(include_str!("settings_view.rs").contains(&format!("t!(\"{title}\")")) || t.id == "shell_own_switcher", "{title} is the title of no row");
+            }
+            if t.id.starts_with("preset:") {
+                assert!(t.home.is_some() && t.title.is_some(), "{}: a preset names its page and its card", t.id);
+                continue;
+            }
+            let place = place_of(t.id).unwrap_or_else(|| panic!("{} is no setting", t.id));
+            assert_ne!(place.role, Role::Bookkeeping, "{}", t.id);
+            assert_eq!(Some(sub), crate::settings_reset::sub_of_field(t.id), "{}: the tile goes to another page than its home", t.id);
+            assert!(t.title.is_some() || crate::settings_view::row_of_id(t.id).is_some_and(|r| r.1.is_some()), "{}: no title", t.id);
+        }
+        assert_eq!(MOST_ASKED.len(), 12);
+        for (id, ..) in FEATURES.iter().filter(|f| !f.0.starts_with("org:")) {
+            let place = place_of(id).unwrap_or_else(|| panic!("{id} is no setting"));
+            assert_ne!(place.role, Role::Bookkeeping, "{id}");
+        }
+        assert!(crate::settings_reset::fields_on(crate::settings_nav::Sub::Overview).is_empty(), "the Overview is the home of nothing");
+    }
+
+    /// The last changes: each changed field once, newest first, with its old value; bookkeeping left out; at most twenty; a field
+    /// changed again takes its place at the top. Undo puts the old value back, also one the file wrote no key for.
+    #[test]
+    fn recently_changed_keeps_the_old_values_and_undo_puts_them_back() {
+        let d = Settings::default();
+        let before = toml::Table::try_from(&d).unwrap();
+        let s = Settings { show_hidden: !d.show_hidden, starts: 9, ..Default::default() };
+        let after = toml::Table::try_from(&s).unwrap();
+        let keep = |f: &str| f != "starts";
+        let list = recorded(&before, &after, &[], 5, keep).unwrap();
+        assert_eq!(list.len(), 1, "{list:?}");
+        assert_eq!(list[0].0, "show_hidden");
+        assert_eq!(list[0].2, 5);
+        assert!(recorded(&after, &after, &list, 6, keep).is_none(), "nothing changed, nothing kept");
+        // undo
+        let back = with_old_value(&s, "show_hidden", &list[0].1).unwrap();
+        assert_eq!(back.show_hidden, d.show_hidden);
+        assert_eq!(back.starts, 9, "only the field goes back");
+        // a field with no key before (an empty old value) loses its key again
+        let t = toml::Table::new();
+        let mut later = t.clone();
+        later.insert("some_colour".into(), toml::Value::String("#FFFFFF".into()));
+        let l = recorded(&t, &later, &[], 1, |_| true).unwrap();
+        assert_eq!(l[0], ("some_colour".to_string(), String::new(), 1));
+        // the cap, and a field changed again moves to the top
+        let many: Vec<(String, String, i64)> = (0..25).map(|i| (format!("f{i}"), String::new(), i)).collect();
+        let l = recorded(&before, &after, &many, 99, keep).unwrap();
+        assert_eq!(l.len(), 20);
+        assert_eq!(l[0].0, "show_hidden");
+        let again = recorded(&after, &before, &l, 100, keep).unwrap();
+        assert_eq!(again.iter().filter(|e| e.0 == "show_hidden").count(), 1);
+        assert_eq!(again[0], ("show_hidden".to_string(), list_value(&after, "show_hidden"), 100));
+        // the default's own tiles' fields are recordable settings
+        for f in ["show_hidden", "menu_show_all"] {
+            assert!(super::recordable(f), "{f}");
+        }
+        assert!(!super::recordable("starts") && !super::recordable("settings_recent") && !super::recordable("window"));
+    }
+
+    fn list_value(t: &toml::Table, f: &str) -> String {
+        let mut one = toml::Table::new();
+        one.insert(f.to_string(), t.get(f).unwrap().clone());
+        toml::to_string(&one).unwrap()
+    }
+}

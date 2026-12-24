@@ -1728,6 +1728,25 @@ fn text_editor(
         .into_any_element()
 }
 
+/// An entry's control and its value in words, drawn away from its row: the Overview's tiles and feature chips, one of the three
+/// places that may mirror a setting (design 1.0, 4.10, M26). The same control as the row's, live or inert by the row's own state,
+/// so the mirror writes the field exactly as the home does. `None` for a field that is no entry of this table.
+pub(crate) fn mirror(p: &Palette, s: &Settings, field: &str) -> Option<(AnyElement, Option<String>)> {
+    let e = entries().into_iter().find(|e| e.field == field)?;
+    let state = row_state(&e, s, shell_holds_dock_on());
+    // (a slider needs the widget its page builds: the value stands in for it)
+    let control = if state == RowState::Inert || matches!(e.control, Control::Size(..) | Control::Opacity(..)) { inert_control(p, s, &e) } else { live_control(p, s, &e) };
+    Some((dimmed(div().child(control), state).into_any_element(), value_words(&e, s)))
+}
+
+/// A switch entry's own setter and whether it can be used now (not held on by the shell, its needs met): the Overview's feature
+/// chips turn the hero switches on and off through it (design 4.10).
+pub(crate) fn switch_of(s: &Settings, field: &str) -> Option<(bool, bool, fn(&mut Settings, bool))> {
+    let e = entries().into_iter().find(|e| e.field == field)?;
+    let Control::Switch(get, set) = e.control else { return None };
+    Some((get(s), row_state(&e, s, shell_holds_dock_on()) == RowState::Live, set))
+}
+
 /// What stands where the control would be while the dock is off: the current value, with nothing to click.
 fn inert_control(p: &Palette, s: &Settings, e: &Entry) -> AnyElement {
     let label = |text: String| inert_value(p, text);

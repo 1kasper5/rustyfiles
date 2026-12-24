@@ -140,6 +140,7 @@ mod shell_view;
 mod select_box;
 mod seasonal;
 mod settings_nav;
+mod settings_overview;
 mod settings_related;
 mod settings_reset;
 mod settings_search;

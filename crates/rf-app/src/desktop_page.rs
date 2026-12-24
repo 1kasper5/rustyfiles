@@ -247,6 +247,14 @@ pub(crate) fn page(p: &Palette, s: &Settings) -> Vec<AnyElement> {
     out
 }
 
+/// A switch entry's value and setter, for the Overview's mirrors of the desktop's switches (design 1.0, 4.10, M26): the same
+/// setter the row's switch writes through.
+pub(crate) fn switch_of(s: &Settings, field: &str) -> Option<(bool, fn(&mut Settings, bool))> {
+    let e = entries().into_iter().find(|e| e.field == field)?;
+    let Control::Switch(get, set) = e.control else { return None };
+    Some((get(s), set))
+}
+
 fn row(p: &Palette, s: &Settings, e: &Entry) -> AnyElement {
     // (the choices are only settings: they are saved before the desktop runs, so the row is usable with the dock off)
     let control = match e.control {

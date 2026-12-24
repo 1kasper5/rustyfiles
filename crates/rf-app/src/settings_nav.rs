@@ -18,6 +18,7 @@ use crate::settings_view::Page;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Cat {
+    Overview,
     Windows,
     Appearance,
     Tabs,
@@ -34,6 +35,7 @@ pub enum Cat {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Sub {
+    Overview,
     GeneralLanguage,
     GeneralStartup,
     GeneralBackup,
@@ -97,7 +99,10 @@ pub enum Sub {
 
 /// The categories, in the order of the list: icon and name.
 /// (General is gone since M22, design 6.5: its pages went to System, Tabs and windows, About and help, and Look and feel.)
-pub const CATS: [(Cat, L, &str); 12] = [
+pub const CATS: [(Cat, L, &str); 13] = [
+    // (design 1.H, 4.10, M26: where Settings opens the first time; the most asked settings, the last changes and the features, no
+    // setting of its own)
+    (Cat::Overview, L::Grid2x2, "Genel bakış"),
     // (design 1.1, M14: what was "Windows ile bütünleşme" under the Dock, and the start and background switches of General: asked
     // first and most, R1, and the old page was named after the Dock and shell, not after Explorer, I1537)
     (Cat::Windows, L::AppWindow, "rustyfiles ve Windows"),
@@ -145,7 +150,8 @@ const fn s(sub: Sub, cat: Cat, icon: L, name: &'static str, blurb: &'static str,
 }
 
 /// Every sub-page, in the order its category lists them.
-pub static SUBS: [SubInfo; 59] = [
+pub static SUBS: [SubInfo; 60] = [
+    s(Sub::Overview, Cat::Overview, L::Grid2x2, "Genel bakış", "En çok sorulan ayarlar, son değişiklikler ve özellikler", true),
     s(Sub::WindowsExplorer, Cat::Windows, L::FolderOpen, "Dosya Gezgini'nin yerine", "Klasörler, Win+E ve Dosya Gezgini rustyfiles'ta açılsın ya da Explorer kalsın", true),
     s(Sub::WindowsStartup, Cat::Windows, L::Power, "Açılış ve arka plan", "Windows ile başlatma, pencere kapanınca arka planda çalışma", true),
     s(Sub::WindowsDialogs, Cat::Windows, L::AppWindow, "Aç ve Kaydet pencereleri", "Diğer programların Aç, Kaydet ve klasör seçme pencereleri", true),
@@ -344,7 +350,7 @@ fn place_of_name(name: &str) -> Place {
     match name {
         // (the speed test is a part of Diagnostics since M21, design 1.11)
         "speed" => Place::sub(Sub::Diagnostics),
-        // (General is gone, design 6.5: its address is the Overview's, which opens where Settings starts until it is built)
+        // (General is gone, design 6.5: its address is the Overview's)
         "general" => Place::sub(drawn_on(New::Overview)),
         "appearance" => Place::cat(Cat::Appearance),
         "dock" => Place::sub(Sub::DockGeneral),
@@ -399,7 +405,7 @@ pub(crate) const MOVED: &[(&str, Sub)] = &[
 pub fn drawn_on(page: crate::settings_spec::Page) -> Sub {
     use crate::settings_spec::Page as P;
     match page {
-        P::Overview => Sub::GeneralLanguage,
+        P::Overview => Sub::Overview,
         P::WindowsExplorer => Sub::WindowsExplorer,
         P::WindowsStartup => Sub::WindowsStartup,
         P::WindowsDialogs => Sub::WindowsDialogs,
@@ -466,6 +472,7 @@ pub fn drawn_on(page: crate::settings_spec::Page) -> Sub {
 /// A category's name in `--settings=` arguments.
 pub fn arg_of_cat(cat: Cat) -> &'static str {
     match cat {
+        Cat::Overview => "overview",
         Cat::Windows => "windows",
         Cat::Appearance => "appearance",
         Cat::Tabs => "tabs",
@@ -484,6 +491,7 @@ pub fn arg_of_cat(cat: Cat) -> &'static str {
 /// A sub-page's name in `--settings=` arguments (after its category's and a `/`).
 pub fn arg_of(sub: Sub) -> &'static str {
     match sub {
+        Sub::Overview => "overview",
         Sub::GeneralLanguage => "language",
         Sub::GeneralStartup => "help",
         Sub::GeneralBackup => "backup",
@@ -668,7 +676,8 @@ mod tests {
 
     /// The sub-pages the redesign made, or moved to a category it renamed (5.1, M14 on): their pair is their new address, no old
     /// argument (the old ones that named the moved pages are in `MOVED`).
-    const NEW_SUBS: [Sub; 27] = [
+    const NEW_SUBS: [Sub; 28] = [
+        Sub::Overview,
         Sub::WindowsExplorer,
         Sub::WindowsStartup,
         Sub::WindowsDialogs,
@@ -698,13 +707,14 @@ mod tests {
         Sub::AddonHyperdrive,
     ];
     /// The categories it made, or gave a new address (`directlook` is `preview` since M19; the old name still opens DirectLook).
-    const NEW_CATS: [Cat; 3] = [Cat::Windows, Cat::Look, Cat::Advanced];
+    const NEW_CATS: [Cat; 4] = [Cat::Overview, Cat::Windows, Cat::Look, Cat::Advanced];
 
     /// Design 4.13's table of old arguments, line by line: the old argument, the address that names its place now, the sub-page it
     /// opens while that place is still drawn by the old code, and whether it named a whole category (then the new address is the
     /// first page of the category that replaced it).
     const OLD_ARGS: &[(&str, &str, Sub, bool)] = &[
-        ("general", "overview", Sub::GeneralLanguage, true),
+        // (General's own name opens the Overview since it is built, M26; it opened where Settings starts before)
+        ("general", "overview", Sub::Overview, true),
         ("general/language", "system/language", Sub::GeneralLanguage, false),
         ("general/startup", "windows/startup", Sub::WindowsStartup, false),
         ("general/operations", "files/copy", Sub::FilesCopy, false),

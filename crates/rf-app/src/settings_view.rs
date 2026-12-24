@@ -113,6 +113,8 @@ struct Ui {
     /// The title of the row a `--settings=…#id` link named ([`open_link`]), marked at the next draw: the mark needs the window, which
     /// the link, coming from another process or the command line, does not have.
     link: Option<String>,
+    /// The Overview was opened: its search box takes the keys at the next draw (design 4.10, "focused on open").
+    focus_search: bool,
 }
 impl Global for Ui {}
 
@@ -140,7 +142,11 @@ pub(crate) fn nav_is_strip(pane_w: f32) -> bool {
 
 fn ui(cx: &mut App) -> &mut Ui {
     if !cx.has_global::<Ui>() {
-        cx.set_global(Ui { at: Place::sub(Sub::GeneralLanguage), query_now: String::new(), result_for: None, open: HashSet::new(), opened_by_switch: HashSet::new(), search: None, hg_focus: Vec::new(), pane_w: 0.0, searched: None, link: None });
+        // the page shown last, kept across runs; the first time, the Overview (design 4.2, 6.14: it opened on Language every run)
+        let last = cx.try_global::<Settings>().map(|s| s.settings_page.clone()).unwrap_or_default();
+        let at = nav::place_from_arg(&last).place.filter(|p| p.sub.is_some_and(nav::on_this_system)).unwrap_or(Place::sub(Sub::Overview));
+        let focus_search = at.sub == Some(Sub::Overview);
+        cx.set_global(Ui { at, query_now: String::new(), result_for: None, open: HashSet::new(), opened_by_switch: HashSet::new(), search: None, hg_focus: Vec::new(), pane_w: 0.0, searched: None, link: None, focus_search });
     }
     cx.global_mut::<Ui>()
 }
@@ -872,8 +878,23 @@ pub fn open_place(place: Place, cx: &mut App) {
                 scroll.set_offset(Point::default());
             }
         });
+        ui(cx).focus_search = place.sub == Some(Sub::Overview);
+        // (kept across runs, design 4.2: written after this draw, as the open may come from inside one)
+        if let Some(addr) = place.sub.map(address_of) {
+            if cx.try_global::<Settings>().is_some_and(|s| s.settings_page != addr) {
+                cx.defer(move |cx| settings::update(cx, |s| s.settings_page = addr));
+            }
+        }
     }
     ui(cx).at = place;
+}
+
+/// The address `--settings=` takes for a sub-page: its page's in the new layout (design 4.13), else its old pair.
+fn address_of(sub: Sub) -> String {
+    crate::settings_spec::Page::ALL
+        .iter()
+        .find(|p| nav::drawn_on(**p) == sub)
+        .map_or_else(|| format!("{}/{}", nav::arg_of_cat(nav::cat_of(sub)), nav::arg_of(sub)), |p| p.address().to_string())
 }
 
 /// An add-on's page asked for before it is known which add-ons are installed (`--settings=addons/<id>` at the start, a what's-new
@@ -1703,6 +1724,8 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
         crate::addons_page::ensure_search(window, cx);
     }
     let s = cx.global::<Settings>().clone();
+    // (what changed since the last draw goes into the Overview's "Recently changed")
+    crate::settings_overview::note_changes(&s, cx);
     let search = match ui(cx).search.clone() {
         Some(e) => e,
         None => {
@@ -1722,6 +1745,9 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
             e
         }
     };
+    if std::mem::take(&mut ui(cx).focus_search) {
+        search.update(cx, |st, cx| st.focus(window, cx));
+    }
     let query = search.read(cx).value().trim().to_string();
     // where the box stands is settled before the list of pages is drawn: while results are shown, the list says how many each
     // category holds and dims the others (design 3.7)
@@ -1754,10 +1780,13 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
     // (no gap between the rows, or the pointer moving from one to the next is over neither: each row's hit area takes half of the
     // 2 px on either side. What stands above them gives the first row's half back, so that nothing moves)
     nav = if strip { nav.pt(rems(1.1875)) } else { nav.pt_5() };
+    // On the Overview the box is the page's own, at its full width (design 4.10), and stays there for the results typed into it
+    let box_in_page = at.sub == Some(Sub::Overview);
     if !strip {
-        nav = nav.child(typography::TITLE.apply(div()).px(space::SM).pb(space::MD).child(t!("Ayarlar"))).child(
-            crate::text_menu::search(&search, p).mt_0p5().mb(rems(0.5625)),
-        );
+        nav = nav.child(typography::TITLE.apply(div()).px(space::SM).pb(space::MD).child(t!("Ayarlar")));
+        if !box_in_page {
+            nav = nav.child(crate::text_menu::search(&search, p).mt_0p5().mb(rems(0.5625)));
+        }
     }
     // Over glass the selected entry is a lens the engine draws behind the scene (slot 1): no fill and no accent bar, a probe that
     // reports the row's place on every paint instead. The page is only built for the active tab; the workspace names the one pane that
@@ -1901,23 +1930,30 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
                 if strip && nav::subs(at.cat).len() > 1 {
                     body.push(page_pills(p, at));
                 }
-                body.extend(build_sub(sub, p, &s, cx));
-                body.extend(related_rows(p, sub));
-                // every sub-page carries its own reset (issue 2143); a page with nothing of its own (tags, organizer,
-                // speed) still gets it, and the confirmation says there is nothing to do
-                body.push(reset_card(p, sub));
+                if sub == Sub::Overview {
+                    // (no setting of its own: nothing to relate or to reset, design 4.10)
+                    body.push(crate::text_menu::search(&search, p).w_full().into_any_element());
+                    body.extend(crate::settings_overview::page(p, &s, cx));
+                } else {
+                    body.extend(build_sub(sub, p, &s, cx));
+                    body.extend(related_rows(p, sub));
+                    // every sub-page carries its own reset (issue 2143); a page with nothing of its own (tags, organizer,
+                    // speed) still gets it, and the confirmation says there is nothing to do
+                    body.push(reset_card(p, sub));
+                }
                 (title, body)
             }
         }
     } else {
         let (all, found) = results.unwrap_or_default();
-        let rows = if !searchable {
+        let mut rows: Vec<AnyElement> = if box_in_page { vec![crate::text_menu::search(&search, p).w_full().into_any_element()] } else { Vec::new() };
+        rows.extend(if !searchable {
             Vec::new()
         } else if found.is_empty() {
             no_results(p, &all, &query)
         } else {
             result_rows(p, found, &query)
-        };
+        });
         (t!("Arama sonuçları").to_string(), rows)
     };
     h_flex()
@@ -2203,7 +2239,7 @@ pub(crate) fn path_sources(sub: Sub) -> Vec<&'static str> {
 }
 
 /// "Dosyalar › Arşivler": where a sub-page is, for a search result.
-fn path_text(sub: Sub) -> String {
+pub(crate) fn path_text(sub: Sub) -> String {
     let info = nav::info(sub);
     let cat = nav::CATS.iter().find(|c| c.0 == info.cat).map(|c| crate::i18n::t(c.2)).unwrap_or_default();
     if nav::subs(info.cat).len() > 1 { format!("{cat} › {}", crate::i18n::t(info.shown_name())) } else { cat.to_string() }
@@ -2475,14 +2511,17 @@ fn launch_window_card(p: &Palette, s: &Settings) -> AnyElement {
         L::AppWindow,
         t!("Başka programlardan açılan klasörler şurada açılsın"),
         Some(t!("Win+E, masaüstü, bağlantılar ve diğer programlar. Yeni sekme tek pencerede tutar; yeni pencere her klasöre kendi penceresini verir.")),
-        dropdown(
-            "launch-newwin",
-            p,
-            s.launch_in_new_window,
-            vec![(false, t!("Yeni sekmede").to_string()), (true, t!("Yeni pencerede").to_string())],
-            |s, v| s.launch_in_new_window = v,
-        ),
+        launch_window_control(p, s),
     )
+}
+
+/// The list of [`launch_window_card`], also the Overview's tile for it (design 4.10).
+pub(crate) fn launch_window_control(p: &Palette, s: &Settings) -> AnyElement {
+    dropdown("launch-newwin", p, s.launch_in_new_window, launch_window_choices(), |s, v| s.launch_in_new_window = v)
+}
+
+pub(crate) fn launch_window_choices() -> Vec<(bool, String)> {
+    vec![(false, t!("Yeni sekmede").to_string()), (true, t!("Yeni pencerede").to_string())]
 }
 
 /// Starting rustyfiles again with no folder (`reuse_window_on_launch`): the open window comes to the front instead of getting a Home tab.
@@ -2510,15 +2549,8 @@ fn run_mode_name(m: crate::run_mode::Mode) -> &'static str {
 /// "How rustyfiles runs" (`run_mode`): the four set-ups people use as one choice at the top of General. Picking one sets the
 /// switches below together; they stay for fine control, and the card says "Custom" when they make no mode.
 fn run_mode_card(p: &Palette, s: &Settings) -> AnyElement {
-    use crate::run_mode::{Facts, Mode};
-    let guard = std::env::current_exe().ok().and_then(|e| rf_win::shell_switch::guard_next_to(&e)).filter(|_| !rf_win::package::is_packaged());
-    let facts: Facts = crate::run_mode::facts(
-        s,
-        crate::DEFAULT_FM.load(std::sync::atomic::Ordering::Relaxed),
-        rf_win::dialogs::starts_with_windows(),
-        guard.as_ref().map(|g| rf_win::shell_switch::is_on(g)),
-    );
-    let now = crate::run_mode::mode_of(&facts);
+    use crate::run_mode::Mode;
+    let (now, facts, guard) = run_mode_now(s);
     let desc = match now {
         Some(Mode::Beside) => t!("rustyfiles bir uygulama gibi açılır; klasörler, Win+E ve Windows'un görev çubuğu Explorer'da kalır."),
         Some(Mode::Instead) => t!("Klasörler ve Win+E rustyfiles'ta açılır; Windows'un görev çubuğu ve masaüstü kalır. rustyfiles Windows'la başlar ve arka planda bekler."),
@@ -2580,6 +2612,24 @@ fn run_mode_card(p: &Palette, s: &Settings) -> AnyElement {
         // (equal columns, so the boxes line up: two of them a row for the four modes, three when "Custom" is a fifth)
         .child(div().grid().grid_cols(if tiles.len() > 4 { 3 } else { 2 }).gap_2().px_4().pb_4().children(tiles))
         .into_any_element()
+}
+
+/// The mode the switches make now (`None`: none of them, "Custom"), the facts it was read from and the shell switch's guard (`None`:
+/// no guard beside the exe, or the Store's copy, which has no shell mode).
+fn run_mode_now(s: &Settings) -> (Option<crate::run_mode::Mode>, crate::run_mode::Facts, Option<std::path::PathBuf>) {
+    let guard = std::env::current_exe().ok().and_then(|e| rf_win::shell_switch::guard_next_to(&e)).filter(|_| !rf_win::package::is_packaged());
+    let facts = crate::run_mode::facts(
+        s,
+        crate::DEFAULT_FM.load(std::sync::atomic::Ordering::Relaxed),
+        rf_win::dialogs::starts_with_windows(),
+        guard.as_ref().map(|g| rf_win::shell_switch::is_on(g)),
+    );
+    (crate::run_mode::mode_of(&facts), facts, guard)
+}
+
+/// How rustyfiles runs, in the words of [`run_mode_card`]'s boxes ("Custom" when the switches make no mode): the Overview's tile.
+pub(crate) fn run_mode_words_now(s: &Settings) -> &'static str {
+    run_mode_now(s).0.map_or_else(|| t!("Özel"), run_mode_name)
 }
 
 /// Sets what a mode of [`run_mode_card`] changes: the plain settings at once, what lives in Windows' registry off this thread, the
@@ -3731,14 +3781,9 @@ fn glass_preset_card(p: &Palette, s: &Settings) -> AnyElement {
             tile(id, icon, name, line, selected)
                 .when(!selected, |d| d.cursor_pointer().hover(move |st| st.bg(pp.accent.opacity(0.06))))
                 .on_click(move |_, _, cx| {
-                    if selected {
-                        return;
+                    if !selected {
+                        choose_glass(preset, cx);
                     }
-                    // (as the material list does when HyperGlass is picked: try the graphics card once more, `rf_settings::glass_gpu`)
-                    if preset == Preset::Everywhere {
-                        crate::settings::set_glass_no_device(false);
-                    }
-                    settings::update(cx, |s| gp::apply(s, preset));
                 })
                 .into_any_element(),
         );
@@ -3752,6 +3797,35 @@ fn glass_preset_card(p: &Palette, s: &Settings) -> AnyElement {
         .child(div().grid().grid_cols(if tiles.len() > 3 { 2 } else { 3 }).gap_2().px_4().pb_3().children(tiles))
         .child(div().pl(px(56.)).pr_4().pb_3().text_xs().text_color(p.text_secondary).child(t!("HyperGlass ekran görüntülerine, kayıtlara ve ekran paylaşımına (OBS, Discord aramaları) girmez. Bunlar için “Cam yok”u seçin.")))
         .into_any_element()
+}
+
+/// Applies a Glass preset, from its box or from the Overview's tile.
+fn choose_glass(preset: crate::glass_preset::Preset, cx: &mut App) {
+    // (as the material list does when HyperGlass is picked: try the graphics card once more, `rf_settings::glass_gpu`)
+    if preset == crate::glass_preset::Preset::Everywhere {
+        crate::settings::set_glass_no_device(false);
+    }
+    settings::update(cx, |s| crate::glass_preset::apply(s, preset));
+}
+
+/// A Glass preset's name as its box shows it.
+pub(crate) fn glass_preset_name(preset: Option<crate::glass_preset::Preset>) -> &'static str {
+    use crate::glass_preset::Preset;
+    match preset {
+        Some(Preset::Everywhere) => t!("Her yerde cam"),
+        Some(Preset::DockOnly) => t!("Yalnızca Dock'ta cam"),
+        Some(Preset::None) => t!("Cam yok"),
+        None => t!("Özel"),
+    }
+}
+
+/// The Glass preset as a list, the Overview's tile for the Glass page's boxes (design 4.10): picking one applies it as its box does.
+pub(crate) fn glass_preset_select(p: &Palette, s: &Settings) -> AnyElement {
+    use crate::glass_preset::Preset;
+    let now = crate::glass_preset::of(s);
+    select_box("ov-glass", p, glass_preset_name(now), move |_| {
+        Preset::ALL.into_iter().map(|preset| Choice::new(glass_preset_name(Some(preset)), now == Some(preset), move |_, cx| if now != Some(preset) { choose_glass(preset, cx) })).collect()
+    })
 }
 
 /// The HyperGlass sliders, always on the Glass page (they were made only while the window's material was HyperGlass, so someone
@@ -7230,6 +7304,16 @@ fn ldropdown<T: Copy + PartialEq + 'static>(id: &'static str, p: &Palette, curre
     })
 }
 
+/// What DirectLook's switch does (on wakes its process, off ends it), for the Overview's feature chip (design 4.10).
+pub(crate) fn set_directlook(on: bool, window: &mut Window, cx: &mut App) {
+    if on {
+        directlook_on(window, cx);
+    } else {
+        settings::update(cx, |s| s.directlook_enabled = false);
+        crate::look::ipc::send(crate::look::ipc::Msg::Quit, false);
+    }
+}
+
 /// Turns DirectLook on, as its switch does (the Turn on of the rows that need it).
 fn directlook_on(_: &mut Window, cx: &mut App) {
     settings::update(cx, |s| s.directlook_enabled = true);
@@ -8225,6 +8309,20 @@ pub(crate) fn open_url(url: &'static str) {
     });
 }
 
+/// The update channel's list: on Updates, and mirrored on the Overview's tile (design 4.10), so both write it the same way.
+pub(crate) fn update_channel_control(p: &Palette, s: &Settings) -> AnyElement {
+    dropdown("update-channel", p, s.beta_updates, update_channels(), |s, v| s.beta_updates = v)
+}
+
+/// The update channels as the list names them.
+pub(crate) fn update_channels() -> Vec<(crate::settings::UpdateChannel, String)> {
+    vec![
+        (crate::settings::UpdateChannel::Stable, t!("Kararlı (Stable)").into()),
+        (crate::settings::UpdateChannel::Canary, "Canary".into()),
+        (crate::settings::UpdateChannel::Nightly, "Nightly".into()),
+    ]
+}
+
 /// Update status and the button that fits it (Settings → About).
 fn update_card(p: &Palette, s: &Settings) -> AnyElement {
     use crate::installer::State;
@@ -8568,17 +8666,7 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
             } else {
                 t!("Kararlı yalnızca yayınlanan sürümleri alır, Canary betaları da, Nightly günlük yapıları da (bozulabilirler). Kararlı'ya dönünce bu sürüm, bir sonraki kararlı sürüm çıkana kadar kalır.")
             }),
-            dropdown(
-                "update-channel",
-                p,
-                s.beta_updates,
-                vec![
-                    (crate::settings::UpdateChannel::Stable, t!("Kararlı (Stable)").into()),
-                    (crate::settings::UpdateChannel::Canary, "Canary".into()),
-                    (crate::settings::UpdateChannel::Nightly, "Nightly".into()),
-                ],
-                |s, v| s.beta_updates = v,
-            ),
+            update_channel_control(p, &s),
         ),
         ]
     };
@@ -9723,7 +9811,8 @@ mod placement_tests {
         assert!(include_str!("addons_page.rs").contains("crate::dock_page::rows_of(p, cx.global::<crate::settings::Settings>(), crate::dock_page::Section::HyperTask)"));
         let _ = dock;
         let fed: std::collections::HashSet<_> = PAGES.iter().flat_map(|x| sources_of(x.0)).collect();
-        for info in &SUBS {
+        // (the Overview is drawn by `settings_overview`, M26: it holds no setting of its own)
+        for info in SUBS.iter().filter(|i| i.sub != crate::settings_nav::Sub::Overview) {
             assert!(fed.contains(&info.sub), "{:?} gets rows from no page: an empty page in the list", info.sub);
         }
     }

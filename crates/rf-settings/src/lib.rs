@@ -2387,6 +2387,14 @@ pub struct Settings {
     pub hd_downloads: String,
     /// Files from a trusted device are taken without asking, into the folder above (on).
     pub ferry_auto_accept_trusted: bool,
+    // ---- Settings' own memory (the settings redesign, design 4.2 and 6.8; kept by every reset and left out of an export)
+    /// The last settings changed, newest first, at most 20: (the field, its value before the change as TOML, when in ms). The
+    /// Overview shows five of them with an Undo.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings_recent: Vec<(String, String, i64)>,
+    /// The address of the Settings page shown last (`dock/look`); empty: Settings opens on the Overview.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub settings_page: String,
 }
 
 /// Settings -> General: closing the window's only tab.
@@ -2925,6 +2933,8 @@ impl Default for Settings {
             ferry_inbox: String::new(),
             hd_downloads: String::new(),
             ferry_auto_accept_trusted: true,
+            settings_recent: Vec::new(),
+            settings_page: String::new(),
         }
     }
 }
