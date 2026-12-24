@@ -859,7 +859,7 @@ pub(crate) fn open_addons(window: &mut Window, cx: &mut App) {
 pub fn open_place(place: Place, cx: &mut App) {
     let place = match place.sub {
         // (a page this system leaves out, asked for by `--settings=dock` or a notice: its category instead)
-        Some(sub) if !nav::on_this_system(sub) => Place::cat(place.cat),
+        Some(sub) if !nav::on_this_system(sub) && !waits_for_addons(sub, cx) => Place::cat(place.cat),
         None => Place::cat(place.cat),
         _ => place,
     };
@@ -874,6 +874,16 @@ pub fn open_place(place: Place, cx: &mut App) {
         });
     }
     ui(cx).at = place;
+}
+
+/// An add-on's page asked for before it is known which add-ons are installed (`--settings=addons/<id>` at the start, a what's-new
+/// card before Settings was drawn): kept, and that read started. `render` leaves it for the store if the add-on is not there.
+fn waits_for_addons(sub: Sub, cx: &mut App) -> bool {
+    let waits = crate::addons_page::id_of_page(sub).is_some() && !crate::addons_page::pages_known();
+    if waits {
+        crate::addons_page::watch_pages(cx);
+    }
+    waits
 }
 
 /// Whether Settings shows a page (else the search's results): no query, or a result picked for this very query.
@@ -1672,6 +1682,14 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
     mark_link(p, window, cx);
     // (which add-ons have a page: read again off this thread when one was installed or removed)
     crate::addons_page::watch_pages(cx);
+    // (an add-on's page kept until that was read, or one whose add-on was removed meanwhile: the category, as `open_place` does
+    // with a page this system leaves out)
+    if let Some(sub) = ui(cx).at.sub.filter(|&sub| crate::addons_page::id_of_page(sub).is_some()) {
+        if crate::addons_page::pages_known() && !nav::on_this_system(sub) {
+            let cat = ui(cx).at.cat;
+            open_place(Place::cat(cat), cx);
+        }
+    }
     let at = ui(cx).at;
     let page = at.sub.and_then(old_page_of);
     PAGE_SCROLL.with(|h| *h.borrow_mut() = Some(scroll.clone()));

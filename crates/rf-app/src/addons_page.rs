@@ -1096,6 +1096,14 @@ const PAGES: [(&str, crate::settings_nav::Sub); 5] = {
 /// list asks on every draw, and whether an add-on is installed is read from its folder, which must not happen on the interface thread.
 static PAGES_INSTALLED: AtomicU8 = AtomicU8::new(0);
 static PAGES_READ_AT: AtomicU64 = AtomicU64::new(u64::MAX);
+/// Whether [`PAGES_INSTALLED`] was read once. WHY: until then every add-on reads as not installed, and an add-on's page asked for
+/// before Settings was ever drawn (`--settings=addons/<id>` at the start, a what's-new card) went to the store instead.
+static PAGES_KNOWN: AtomicBool = AtomicBool::new(false);
+
+/// Whether it is known yet which add-ons with a page are installed ([`watch_pages`] has read it once).
+pub(crate) fn pages_known() -> bool {
+    PAGES_KNOWN.load(Ordering::Relaxed)
+}
 
 /// The add-on whose page `sub` is.
 pub(crate) fn id_of_page(sub: crate::settings_nav::Sub) -> Option<&'static str> {
@@ -1130,7 +1138,10 @@ pub(crate) fn watch_pages(cx: &mut App) {
         let mask = cx
             .background_spawn(async { PAGES.iter().enumerate().filter(|(_, (id, _))| addons::installed(id).is_some()).fold(0u8, |m, (i, _)| m | (1 << i)) })
             .await;
-        if PAGES_INSTALLED.swap(mask, Ordering::Relaxed) != mask {
+        let changed = PAGES_INSTALLED.swap(mask, Ordering::Relaxed) != mask;
+        // (the first read is drawn even when it found none: a page kept for it is left then, see `settings_view::render`)
+        let first = !PAGES_KNOWN.swap(true, Ordering::Relaxed);
+        if changed || first {
             cx.update(|cx| cx.refresh_windows());
         }
     })

@@ -14003,6 +14003,9 @@ impl Render for FolderView {
             }
             Location::WhatsNew => {
                 // (no slide of the tab's content on top: the page enters by itself, a stagger of its parts)
+                // (its cards hide a button to an add-on's page while that add-on is not installed: which ones are is read here too,
+                // off this thread, as Settings may never have been drawn yet)
+                crate::addons_page::watch_pages(cx);
                 crate::whats_new::render(&p, cx, &self.settings_scroll)
             }
             Location::RecycleBin => {
