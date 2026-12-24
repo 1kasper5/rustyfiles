@@ -1234,8 +1234,9 @@ pub(crate) fn turn_on_line(p: &Palette, id: impl Into<ElementId>, indent: f32, t
 }
 
 /// A row that does nothing for another reason than a switch to turn on, with the one line that says why under it (no button).
-pub(crate) fn inert_with_line(p: &Palette, text: impl Into<SharedString>, row: AnyElement) -> AnyElement {
-    v_flex().child(inert_row(row)).child(div().pl(px(56.)).pr_4().pb_2().child(typography::CAPTION.apply(div()).whitespace_normal().text_color(p.text_secondary).child(text.into()))).into_any_element()
+/// `indent` as [`turn_on_line`]'s.
+pub(crate) fn inert_with_line(p: &Palette, indent: f32, text: impl Into<SharedString>, row: AnyElement) -> AnyElement {
+    v_flex().child(inert_row(row)).child(div().pl(px(indent)).pr_4().pb_2().child(typography::CAPTION.apply(div()).whitespace_normal().text_color(p.text_secondary).child(text.into()))).into_any_element()
 }
 
 /// The line over the children of an expander whose switch is off: "Turn on ‘X’ to use these."
@@ -5193,7 +5194,7 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                     Some(t!("desktop.ini, thumbs.db gibi sistem dosyaları")),
                     switch("h2", &pp, sys, move |_, cx| settings::update(cx, |s| s.show_system_files = !sys)),
                 )),
-                Kid::free(if h { inert_with_line(&pp, t!("Yalnızca gizli öğeler gösterilmezken işe yarar."), dots) } else { dots }),
+                Kid::free(if h { inert_with_line(&pp, 56., t!("Yalnızca gizli öğeler gösterilmezken işe yarar."), dots) } else { dots }),
             ]
         },
         cx,
@@ -5518,25 +5519,29 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         sw("addr-real", p, s.address_real_names, |s, v| s.address_real_names = v),
     ));
     part_at(v.len(), Sub::FilesArchives);
-    v.push(card(
+    // (where archives open is the switch's own row now: it was left out while archives opened in another program)
+    let (pp, open_in) = (*p, s.archives_open_in);
+    v.push(toggle_expander(
+        "browse-arc",
         p,
         L::FileArchive,
         t!("Arşivleri klasör gibi aç"),
         Some(t!("ZIP, 7z ve tar dosyalarının içine çift tıklayarak girilir; içindeki dosyalar açılınca geçici bir klasöre çıkarılır")),
-        sw("browse-arc", p, s.browse_archives, |s, v| s.browse_archives = v),
+        s.browse_archives,
+        |s, v| s.browse_archives = v,
+        move || {
+            use crate::settings::ArchiveOpen as A;
+            vec![Kid::of(sub(
+                &pp,
+                t!("Arşivler nerede açılsın"),
+                None,
+                dropdown("archives-open-in", &pp, open_in, vec![(A::Here, t!("Aynı sekmede").to_string()), (A::NewTab, t!("Yeni sekmede").to_string()), (A::NewWindow, t!("Yeni pencerede").to_string()), (A::OtherPane, t!("Diğer panelde aç").to_string())], |s, v| {
+                    s.archives_open_in = v
+                }),
+            ))]
+        },
+        cx,
     ));
-    if s.browse_archives {
-        use crate::settings::ArchiveOpen as A;
-        v.push(card(
-            p,
-            L::AppWindow,
-            t!("Arşivler nerede açılsın"),
-            None,
-            dropdown("archives-open-in", p, s.archives_open_in, vec![(A::Here, t!("Aynı sekmede").to_string()), (A::NewTab, t!("Yeni sekmede").to_string()), (A::NewWindow, t!("Yeni pencerede").to_string()), (A::OtherPane, t!("Diğer panelde aç").to_string())], |s, v| {
-                s.archives_open_in = v
-            }),
-        ));
-    }
     v.push(card(
         p,
         L::Lock,
@@ -6838,10 +6843,11 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     // (only looks: the copy is made when the switch is turned on)
     let has_dll = std::env::current_exe().is_ok_and(|e| e.with_file_name(rf_win::dialog_reg::DLL_NAME).exists());
     // while rustyfiles is the default file manager: archives can be given to it too (only the
-    // user can pick the default app, in Windows' own page)
+    // user can pick the default app, in Windows' own page). Otherwise the row is dimmed and says what it needs: it used to vanish,
+    // and the Archives page did not say why it was not there (design 1.4.6).
     note_as(Sub::FilesArchives);
-    let archives = dfm_on.then(|| {
-        card(
+    let archives = {
+        let row = card(
             p,
             L::FileArchive,
             t!("Arşivleri rustyfiles ile aç"),
@@ -6852,8 +6858,9 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                     log::warn!("default apps page: {e:#}");
                 }
             }),
-        )
-    });
+        );
+        if dfm_on { row } else { inert_with_line(p, 50., t!("Yalnızca “{x}” açıkken işe yarar.").replace("{x}", t!("Varsayılan dosya yöneticisi olarak ayarla")), row) }
+    };
     let mut out: Vec<AnyElement> = Vec::new();
     part_at(out.len(), Sub::GeneralBackup);
     out.extend(vec![
@@ -7151,7 +7158,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         out.push(card(p, L::TriangleAlert, t!("Klasörleri başka bir program açıyor"), Some(&text), take));
     }
     part_at(out.len(), Sub::FilesArchives);
-    out.extend(archives);
+    out.push(archives);
     part_at(out.len(), Sub::Integration);
     // other apps' Open / Save / folder dialogs show rustyfiles (needs rustyfiles_dialog.dll)
     // (issue 4165: Smart App Control blocks the unsigned dialog DLL inside browsers, so the card says so while it is on)
@@ -8893,8 +8900,10 @@ mod no_value_hides_tests {
         for (i, l) in lines.iter().enumerate() {
             let t = l.trim();
             let conditional = (t.starts_with("if ") || t.starts_with("} else")) && t.ends_with('{');
-            let next = lines[i + 1..].iter().take(3).copied().collect::<Vec<_>>().join("\n");
-            if conditional && next.contains("push(") {
+            // (the first lines of the block only: an `if` that adds a choice to a list is not one that leaves a row out)
+            let indent = l.len() - l.trim_start().len();
+            let next = lines[i + 1..].iter().take_while(|n| n.len() - n.trim_start().len() > indent).take(3).copied().collect::<Vec<_>>().join("\n");
+            if conditional && ["v.push(", "out.push(", "v.extend(", "out.extend("].iter().any(|w| next.contains(w)) {
                 out.push(format!("{t}\n{next}"));
             }
             if t.starts_with("return v") || t.starts_with("return out") {
@@ -8948,6 +8957,18 @@ mod no_value_hides_tests {
         for found in value_hidden_rows(fn_body(VIEW, "appearance")) {
             assert!(!found.contains("AppearanceGroup::Tabs"), "{found}");
         }
+    }
+
+    /// Files and folders › Archives (M5): its parts in `files` and `advanced`; "Open archives with rustyfiles" is always made, and
+    /// dimmed while rustyfiles is not the default file manager.
+    #[test]
+    fn the_archives_page_leaves_no_row_out_by_a_value() {
+        for func in ["files", "advanced"] {
+            for part in parts_of(fn_body(VIEW, func), "FilesArchives") {
+                assert_eq!(value_hidden_rows(part), Vec::<String>::new(), "fn {func}");
+            }
+        }
+        assert!(!fn_body(VIEW, "advanced").contains("dfm_on.then("));
     }
 
     /// Tabs and windows › Dual pane (M4).
