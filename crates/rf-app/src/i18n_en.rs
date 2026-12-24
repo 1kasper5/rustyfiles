@@ -3853,6 +3853,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Şimdi aç", "Turn on"),
     ("Bunları kullanmak için önce “{x}” ayarını açın.", "Turn on ‘{x}’ to use these."),
     ("Yalnızca gizli öğeler gösterilmezken işe yarar.", "Only matters while hidden items are not shown."),
+    ("Yalnızca yeni sekmeler “{x}” açarken kullanılır.", "Used only while new tabs open ‘{x}’."),
 ];
 
 

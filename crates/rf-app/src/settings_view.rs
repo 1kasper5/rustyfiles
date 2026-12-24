@@ -1216,9 +1216,10 @@ pub(crate) fn inert_row(row: AnyElement) -> AnyElement {
         .into_any_element()
 }
 
-/// The line that says what a row (or the rows under it) waits for, with a button that turns it on (design 4.4 and 4.5). `indent`
-/// lines it up with the texts of the rows it is about: 56 px in an expander, 50 under a card.
-pub(crate) fn turn_on_line(p: &Palette, id: impl Into<ElementId>, indent: f32, text: impl Into<SharedString>, turn_on: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
+/// The line that says what a row (or the rows under it) waits for, with a button that turns it on (design 4.4 and 4.5): `label`
+/// is the button's ("Turn on", or "Select" for a choice). `indent` lines it up with the texts of the rows it is about: 56 px in an
+/// expander, 50 under a card.
+pub(crate) fn turn_on_line(p: &Palette, id: impl Into<ElementId>, indent: f32, text: impl Into<SharedString>, label: &str, turn_on: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
     h_flex()
         .pl(px(indent))
         .pr_4()
@@ -1228,7 +1229,7 @@ pub(crate) fn turn_on_line(p: &Palette, id: impl Into<ElementId>, indent: f32, t
         .items_center()
         .flex_wrap()
         .child(typography::CAPTION.apply(div()).flex_1().min_w(px(WORDS_MIN)).whitespace_normal().text_color(p.text_secondary).child(text.into()))
-        .child(button(id, p, t!("Şimdi aç"), turn_on))
+        .child(button(id, p, label.to_string(), turn_on))
         .into_any_element()
 }
 
@@ -1265,11 +1266,11 @@ pub(crate) fn toggle_expander(key: &'static str, p: &Palette, icon: L, title: &s
         settings::update(cx, |s| set(s, !on));
     });
     let line = turn_on_to_use(title);
-    need_expander(key, p, icon, title, desc, control, on, line, move |_, cx| settings::update(cx, |s| set(s, true)), children, cx)
+    need_expander(key, p, icon, title, desc, control, on, line, t!("Şimdi aç"), move |_, cx| settings::update(cx, |s| set(s, true)), children, cx)
 }
 
 /// [`toggle_expander`] for a parent that is not a switch: `control` is the header's control (a list), `met` whether the children
-/// apply with its value, `line` what to choose for them, and `turn_on` what the line's button sets.
+/// apply with its value, `line` what to choose for them, and `turn_on` what the line's button (`label`) sets.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn need_expander(
     key: &'static str,
@@ -1280,6 +1281,7 @@ pub(crate) fn need_expander(
     control: AnyElement,
     met: bool,
     line: String,
+    label: &str,
     turn_on: impl Fn(&mut Window, &mut App) + 'static,
     children: impl FnOnce() -> Vec<Kid>,
     cx: &mut App,
@@ -1292,7 +1294,7 @@ pub(crate) fn need_expander(
     }
     let mut rows = Vec::with_capacity(kids.len() + 1);
     if !met && kids.iter().any(|k| k.needs_parent) {
-        rows.push(turn_on_line(p, SharedString::from(format!("exp-on-{key}")), 56., line, turn_on));
+        rows.push(turn_on_line(p, SharedString::from(format!("exp-on-{key}")), 56., line, label, turn_on));
     }
     rows.extend(kids.into_iter().map(|k| if !met && k.needs_parent { inert_row(k.row) } else { k.row }));
     shell(p).child(body).child(div().h(px(1.)).bg(p.divider)).child(v_flex().py_1().children(rows)).into_any_element()
@@ -2431,7 +2433,12 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         sw("tips", p, !s.tips_off, |s, v| s.tips_off = !v),
     ));
     part_at(v.len(), Sub::Tabs);
-    v.push(card(
+    // The new tab's folder is the list's own row now, there whatever the list says (it was left out unless "Seçtiğim klasör" was
+    // chosen, and the search did not find it): dimmed until it is, with a button that chooses it (design 1.5.2).
+    let pp = *p;
+    let folder = s.new_tab_folder.clone();
+    v.push(need_expander(
+        "new-tab-opens",
         p,
         L::Plus,
         t!("Yeni sekme şunu açar"),
@@ -2447,31 +2454,35 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             ],
             |s, v| s.new_tab_opens = v,
         ),
+        s.new_tab_opens == crate::settings::NewTabOpens::Folder,
+        t!("Yalnızca yeni sekmeler “{x}” açarken kullanılır.").replace("{x}", t!("Seçtiğim klasör")),
+        t!("Seç"),
+        |_, cx| settings::update(cx, |s| s.new_tab_opens = crate::settings::NewTabOpens::Folder),
+        move || {
+            // the folder of "Seçtiğim klasör" (D532 on GitHub Discussions)
+            let shown = if folder.is_empty() { t!("Henüz seçilmedi: yeni sekmeler Ana sayfayı açar").to_string() } else { folder.clone() };
+            vec![Kid::of(sub(
+                &pp,
+                t!("Yeni sekmenin klasörü"),
+                Some(&shown),
+                button("new-tab-folder", &pp, t!("Klasör seç…"), |_, cx| {
+                    // (on the shell thread, never inside the click: see the index's "Klasör ekle…")
+                    let (tx, rx) = futures::channel::oneshot::channel::<Option<std::path::PathBuf>>();
+                    let title = t!("Yeni sekmenin klasörü").to_string();
+                    rf_win::sta::run(move |owner| {
+                        let _ = tx.send(rf_win::dialogs::pick(owner, &title, rf_win::dialogs::Pick::Folder));
+                    });
+                    cx.spawn(async move |cx| {
+                        let Ok(Some(dir)) = rx.await else { return };
+                        let d = dir.to_string_lossy().to_string();
+                        cx.update(|cx| settings::update(cx, |s| s.new_tab_folder = d));
+                    })
+                    .detach();
+                }),
+            ))]
+        },
+        cx,
     ));
-    // the folder of "Seçtiğim klasör" (D532 on GitHub Discussions)
-    if s.new_tab_opens == crate::settings::NewTabOpens::Folder {
-        let shown = if s.new_tab_folder.is_empty() { t!("Henüz seçilmedi: yeni sekmeler Ana sayfayı açar").to_string() } else { s.new_tab_folder.clone() };
-        v.push(card(
-            p,
-            L::FolderOpen,
-            t!("Yeni sekmenin klasörü"),
-            Some(&shown),
-            button("new-tab-folder", p, t!("Klasör seç…"), |_, cx| {
-                // (on the shell thread, never inside the click: see the index's "Klasör ekle…")
-                let (tx, rx) = futures::channel::oneshot::channel::<Option<std::path::PathBuf>>();
-                let title = t!("Yeni sekmenin klasörü").to_string();
-                rf_win::sta::run(move |owner| {
-                    let _ = tx.send(rf_win::dialogs::pick(owner, &title, rf_win::dialogs::Pick::Folder));
-                });
-                cx.spawn(async move |cx| {
-                    let Ok(Some(dir)) = rx.await else { return };
-                    let d = dir.to_string_lossy().to_string();
-                    cx.update(|cx| settings::update(cx, |s| s.new_tab_folder = d));
-                })
-                .detach();
-            }),
-        ));
-    }
     v.push(card(
         p,
         L::X,
@@ -2537,22 +2548,26 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("Ctrl+T ve + düğmesi: bir yolu hemen yazabilir ya da yapıştırabilirsiniz")),
         sw("new-tab-address", p, s.new_tab_address, |s, v| s.new_tab_address = v),
     ));
-    v.push(card(
+    // (Ctrl+9's row was left out while the keys were off)
+    let last9 = s.ctrl_9_last_tab;
+    v.push(toggle_expander(
+        "ctrl-number-tabs",
         p,
         L::Keyboard,
         t!("Ctrl+1–9 ile sekmeler arasında geç"),
         Some(t!("Ctrl+1–8 ilgili sekmeye geçer; Ctrl+9 son ya da 9. sekmeye geçer.")),
-        sw("ctrl-number-tabs", p, s.ctrl_number_tabs, |s, v| s.ctrl_number_tabs = v),
+        s.ctrl_number_tabs,
+        |s, v| s.ctrl_number_tabs = v,
+        move || {
+            vec![Kid::of(sub(
+                &pp,
+                t!("Ctrl+9 son sekmeye geçsin"),
+                Some(t!("Kapalıyken Ctrl+9, 9. sekmeye geçer.")),
+                switch("ctrl-9-last-tab", &pp, last9, move |_, cx| settings::update(cx, |s| s.ctrl_9_last_tab = !last9)),
+            ))]
+        },
+        cx,
     ));
-    if s.ctrl_number_tabs {
-        v.push(card(
-            p,
-            L::ArrowRight,
-            t!("Ctrl+9 son sekmeye geçsin"),
-            Some(t!("Kapalıyken Ctrl+9, 9. sekmeye geçer.")),
-            sw("ctrl-9-last-tab", p, s.ctrl_9_last_tab, |s, v| s.ctrl_9_last_tab = v),
-        ));
-    }
     v.push(card(
         p,
         L::Settings,
@@ -3937,13 +3952,28 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             Some(t!("Her klasör sekmesinde, o klasörde bir terminal açan düğme.")),
             sw("tab-terminal", p, s.tab_terminal_button, |s, v| s.tab_terminal_button = v),
         )),
-        (ag(AppearanceGroup::Tabs), card(
-            p,
-            L::PanelLeft,
-            t!("Dikey sekmeler"),
-            Some(t!("Sekmeler, tarayıcılardaki dikey sekmeler gibi pencerenin solunda bir sütunda durur; üstte bir şeritte değil.")),
-            sw("vertical-tabs", p, s.vertical_tabs, |s, v| s.vertical_tabs = v),
-        )),
+        // (the collapsed column's row was left out, at the end of the group, while vertical tabs were off)
+        (ag(AppearanceGroup::Tabs), {
+            let (pp, collapsed) = (*p, s.vertical_tabs_collapsed);
+            toggle_expander(
+                "vertical-tabs",
+                p,
+                L::PanelLeft,
+                t!("Dikey sekmeler"),
+                Some(t!("Sekmeler, tarayıcılardaki dikey sekmeler gibi pencerenin solunda bir sütunda durur; üstte bir şeritte değil.")),
+                s.vertical_tabs,
+                |s, v| s.vertical_tabs = v,
+                move || {
+                    vec![Kid::of(sub(
+                        &pp,
+                        t!("Daraltılmış sekme sütunu"),
+                        Some(t!("Soldaki sekme sütunu ince bir simge şeridi olur; üstündeki düğmeyle yeniden açılır.")),
+                        switch("vertical-tabs-collapsed", &pp, collapsed, move |_, cx| settings::update(cx, |s| s.vertical_tabs_collapsed = !collapsed)),
+                    ))]
+                },
+                cx,
+            )
+        }),
         (ag(AppearanceGroup::Window), card(
             p,
             L::Activity,
@@ -4166,15 +4196,6 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             sw("scrollbar", p, s.show_scrollbar, |s, v| s.show_scrollbar = v),
         )),
     ];
-    if s.vertical_tabs {
-        v.push((ag(AppearanceGroup::Tabs), card(
-            p,
-            L::PanelLeftClose,
-            t!("Daraltılmış sekme sütunu"),
-            Some(t!("Soldaki sekme sütunu ince bir simge şeridi olur; üstündeki düğmeyle yeniden açılır.")),
-            sw("vertical-tabs-collapsed", p, s.vertical_tabs_collapsed, |s, v| s.vertical_tabs_collapsed = v),
-        )));
-    }
     if s.show_scrollbar {
         // (right under the scrollbar's own card)
         v.push((ag(AppearanceGroup::Window), card(
@@ -8892,5 +8913,18 @@ mod no_value_hides_tests {
             assert!(files.contains(&format!("toggle_expander(\n        {key}")), "{key} is an expander with its switch");
         }
         assert!(fn_body(VIEW, "appearance").contains("toggle_expander(\n                \"heatmap\""));
+    }
+
+    /// Tabs and windows › Tabs (M3): its rows in `general` and the appearance page's "Tabs" group.
+    #[test]
+    fn the_tabs_page_leaves_no_row_out_by_a_value() {
+        let general = fn_body(VIEW, "general");
+        for at in general.match_indices("Sub::Tabs);").map(|(i, _)| i) {
+            let to = general[at + 1..].find("part_at(").map_or(general.len(), |e| at + 1 + e);
+            assert_eq!(value_hidden_rows(&general[at..to]), Vec::<String>::new());
+        }
+        for found in value_hidden_rows(fn_body(VIEW, "appearance")) {
+            assert!(!found.contains("AppearanceGroup::Tabs"), "{found}");
+        }
     }
 }
