@@ -667,7 +667,7 @@ const SOURCES: &[(Page, &[Sub])] = &[
     (Page::Files, &[Sub::FilesView, Sub::FilesBehaviour, Sub::FilesDelete, Sub::FilesArchives, Sub::FilesCopy, Sub::FileSearch, Sub::GeneralLanguage, Sub::FilesSizes, Sub::AppearanceSidebar, Sub::Aliases]),
     (Page::Appearance, &[Sub::AppearanceTheme, Sub::AppearanceGlass, Sub::AppearanceWindow, Sub::Tabs, Sub::AppearanceBars, Sub::AppearanceSidebar, Sub::FilesView, Sub::FilesPreview, Sub::AppearanceHome]),
     (Page::Advanced, &[Sub::FilesArchives, Sub::GeneralBackup, Sub::WindowsStartup, Sub::FilesCopy, Sub::FilesDelete, Sub::Performance, Sub::WindowsExplorer, Sub::Admin, Sub::WindowsDialogs, Sub::ContextMenu, Sub::Diagnostics, Sub::Developer]),
-    (Page::Look, &[Sub::LookWindow, Sub::LookContent, Sub::LookTypes]),
+    (Page::Look, &[Sub::LookWindow, Sub::LookContent]),
     (Page::Dock, &[Sub::DockGeneral, Sub::DockLook, Sub::AppearanceGlass, Sub::DockLeft, Sub::DockMiddle, Sub::DockAltTab, Sub::DockRight]),
 ];
 
@@ -2065,7 +2065,9 @@ fn confirm_reset(sub: Sub, window: &mut Window, cx: &mut App) {
     use crate::prompt::{Button, Kind};
     let s = cx.global::<Settings>().clone();
     let changed = crate::settings_reset::changed_on(&s, sub);
-    let count = changed.len();
+    // DirectLook's pages reset its own file too (design 1.7, M19); read now, as its page does: DirectLook may have written it
+    let look_changed = if crate::settings_reset::look_fields_on(sub).is_empty() { Vec::new() } else { crate::settings_reset::look_changed_on(&LookSettings::load(), sub) };
+    let count = changed.len() + look_changed.len();
     let message = if count == 0 {
         format!(
             "{}\n\n{}",
@@ -2075,7 +2077,8 @@ fn confirm_reset(sub: Sub, window: &mut Window, cx: &mut App) {
     } else {
         // (the changed rows by their labels, "now → default", design 4.6: the count alone did not say what a reset would undo)
         let page = crate::i18n::t(nav::info(sub).shown_name());
-        let lines: Vec<String> = crate::settings_spec::reset_lines(&s, &changed, page).into_iter().map(|l| format!("• {l}")).collect();
+        let all: Vec<&'static str> = changed.iter().chain(look_changed.iter()).copied().collect();
+        let lines: Vec<String> = crate::settings_spec::reset_lines(&s, &all, page).into_iter().map(|l| format!("• {l}")).collect();
         format!(
             "{}\n{}\n\n{}",
             t!("Şunlar varsayılanlarına dönecek:"),
@@ -2092,6 +2095,9 @@ fn confirm_reset(sub: Sub, window: &mut Window, cx: &mut App) {
                 if count > 0 {
                     crate::settings::update(cx, |s| crate::settings_reset::reset_fields(s, sub));
                 }
+                if !look_changed.is_empty() {
+                    reset_look_page(sub, cx);
+                }
                 window.refresh();
                 Ok(())
             }),
@@ -2100,6 +2106,21 @@ fn confirm_reset(sub: Sub, window: &mut Window, cx: &mut App) {
         window,
         cx,
     );
+}
+
+/// A DirectLook page's reset of `directlook.toml`, the way its switches write it (DirectLook reloads). The system-wide switch also
+/// keeps DirectLook's start with Windows: a reset that turns it off takes that away too, as the switch does.
+fn reset_look_page(sub: Sub, cx: &mut App) {
+    let was_wide = LookSettings::load().look_system_wide;
+    look_update(cx, |l| crate::settings_reset::reset_look_fields(l, sub));
+    if was_wide && !LookSettings::load().look_system_wide {
+        if let Some((exe, args)) = crate::look::ipc::start_with_windows_command() {
+            if let Err(e) = rf_win::dialogs::set_start_with_windows_as("DirectLook", &exe, &args, false) {
+                log::warn!("DirectLook start with Windows: {e}");
+            }
+        }
+        crate::look::ipc::send(crate::look::ipc::Msg::Wake, true);
+    }
 }
 
 fn confirm_reset_all(window: &mut Window, cx: &mut App) {
@@ -7175,8 +7196,8 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 .collect()
         }),
     )));
-    // which file types DirectLook previews
-    part_at(v.len(), Sub::LookTypes);
+    // which file types DirectLook previews (its own page until M19 merged it into this one: three rows, design 1.7.3)
+    v.push(section(p, t!("Dosya türleri")));
     v.push(dl(card(
         p,
         L::ListFilter,
@@ -9437,7 +9458,7 @@ mod placement_tests {
         // (review: DirectLook's window settings had landed on İçerik)
         assert_eq!(on("look", "Her zaman üstte"), None, "a window setting stays on DirectLook › Pencere");
         assert_eq!(on("look", "Videoları döngüde oynat").as_deref(), Some("LookContent"));
-        assert_eq!(on("look", "Önizlenecek uzantılar").as_deref(), Some("LookTypes"));
+        assert_eq!(on("look", "Önizlenecek uzantılar").as_deref(), Some("LookContent"));
     }
 
     #[test]

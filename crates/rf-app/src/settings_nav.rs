@@ -77,7 +77,6 @@ pub enum Sub {
     WindowsDialogs,
     LookWindow,
     LookContent,
-    LookTypes,
     Addons,
     Ferry,
     Organizer,
@@ -105,7 +104,8 @@ pub const CATS: [(Cat, L, &str); 13] = [
     // (design 2.2: "Dock and desktop" says what people did not know, that the Dock brings a desktop, FAQ #8; the shell's switch went
     // to "rustyfiles ve Windows")
     (Cat::Shell, L::PanelBottom, "Dock ve masaüstü"),
-    (Cat::Look, L::Eye, "DirectLook"),
+    // (design 2.2, M19: people think "preview" or "Space", not "DirectLook", FAQ #14; the Files category's preview pane moved in)
+    (Cat::Look, L::Eye, "Önizlemeler"),
     (Cat::Addons, L::Package, "Eklentiler"),
     (Cat::Advanced, L::Wrench, "Gelişmiş"),
     (Cat::About, L::Info, "Hakkında"),
@@ -136,7 +136,7 @@ const fn s(sub: Sub, cat: Cat, icon: L, name: &'static str, blurb: &'static str,
 }
 
 /// Every sub-page, in the order its category lists them.
-pub static SUBS: [SubInfo; 52] = [
+pub static SUBS: [SubInfo; 51] = [
     s(Sub::GeneralLanguage, Cat::General, L::Languages, "Dil ve bölge", "Arayüzün dili, tarih ve boyut biçimi", true),
     s(Sub::GeneralStartup, Cat::General, L::Power, "Başlangıç", "Hızlı kurulum ve öneriler", true),
     s(Sub::GeneralBackup, Cat::General, L::Archive, "Ayarları yedekle", "Ayarları dışa ve içe aktarma, ayar dosyası", true),
@@ -167,7 +167,6 @@ pub static SUBS: [SubInfo; 52] = [
     s(Sub::FilesCopy, Cat::Files, L::Copy, "Kopyalama ve taşıma", "Sürükle-bırak, kopyalama motoru, ilerleme ve bildirimler", true),
     s(Sub::FilesArchives, Cat::Files, L::FileArchive, "Arşivler", "Arşivleri açma, sıkıştırma ve çıkarma", true),
     s(Sub::FilesSizes, Cat::Files, L::HardDrive, "Klasör boyutları", "Klasörlerin toplam boyutu, üzerine gelince, önizlemede, Everything", true),
-    s(Sub::FilesPreview, Cat::Files, L::PanelRight, "Önizleme paneli", "Yeri ve gösterdiği bilgiler", true),
     s(Sub::Tags, Cat::Files, L::Tag, "Etiketler", "Etiketlerin adları ve renkleri", true),
     s(Sub::Aliases, Cat::Files, L::Bookmark, "Takma adlar", "Klasörlere kısa adlar", true),
     s(Sub::FileTypes, Cat::Files, L::FileType, "Dosya türleri", "Hangi dosyanın hangi programla açılacağı", true),
@@ -188,9 +187,10 @@ pub static SUBS: [SubInfo; 52] = [
     // (FAQ #7: about twenty people looked through every page for the switcher's settings)
     s(Sub::DockAltTab, Cat::Shell, L::AppWindow, "Alt+Tab", "rustyfiles'ın pencere değiştiricisi ya da Windows'unki", true),
     s(Sub::Desktop, Cat::Shell, L::Monitor, "Masaüstü", "rustyfiles masaüstü ve simgeleri", true),
-    s(Sub::LookWindow, Cat::Look, L::Eye, "Pencere", "DirectLook'u açma, penceresi ve davranışı", true),
-    s(Sub::LookContent, Cat::Look, L::FileText, "İçerik", "Resim zemini, videolar, metin", true),
-    s(Sub::LookTypes, Cat::Look, L::FileType, "Önizlenecek dosyalar", "Hangi dosyaların önizleneceği", true),
+    s(Sub::FilesPreview, Cat::Look, L::PanelRight, "Önizleme paneli", "Yeri ve gösterdiği bilgiler", true),
+    s(Sub::LookWindow, Cat::Look, L::Eye, "Boşlukla önizleme (DirectLook)", "DirectLook'u açma, penceresi ve davranışı", true),
+    // (DirectLook's Content and Files to preview, nine rows, as one page; "İçerik" was one word with Properties' "Contains")
+    s(Sub::LookContent, Cat::Look, L::FileText, "DirectLook'un gösterdikleri", "Resim zemini, videolar, metin, önizlenecek dosyalar", true),
     s(Sub::Addons, Cat::Addons, L::Package, "Eklenti mağazası", "Eklentileri ve temaları kurma, kaldırma", true),
     s(Sub::Ferry, Cat::Addons, L::Send, "Ferry", "Yakındaki cihazlara dosya gönderme", true),
     s(Sub::Organizer, Cat::Addons, L::WandSparkles, "Dosya düzenleyici", "Klasörleri kurallarla düzenleme", true),
@@ -341,11 +341,16 @@ fn place_of_name(name: &str) -> Place {
 /// Old `category/sub` pairs that open another sub-page now (design 4.13): `shell/integration` was split into the Windows category's
 /// pages, and `general/startup`'s start and background switches went to "Açılış ve arka plan" (M14); what opens at the start went
 /// to Tabs and windows › "Klasör ve pencere açma" (`tabs/opening`, M18), and only the tips are left on General's startup page.
-/// General's "İşlemler ve bildirimler" is a group of Copy and move now (M17).
+/// General's "İşlemler ve bildirimler" is a group of Copy and move now (M17). DirectLook's category is Previews (`preview`, M19), with
+/// the preview pane from Files and DirectLook's two last pages as one.
 pub(crate) const MOVED: &[(&str, Sub)] = &[
     ("shell/integration", Sub::WindowsExplorer),
     ("general/startup", Sub::WindowsStartup),
     ("general/operations", Sub::FilesCopy),
+    ("files/preview", Sub::FilesPreview),
+    ("directlook/window", Sub::LookWindow),
+    ("directlook/content", Sub::LookContent),
+    ("directlook/files", Sub::LookContent),
 ];
 
 /// The sub-page that draws a page of the new layout today, so that its address opens it before the page itself is built (design
@@ -421,7 +426,7 @@ pub fn arg_of_cat(cat: Cat) -> &'static str {
         Cat::Input => "input",
         Cat::Search => "search",
         Cat::Shell => "shell",
-        Cat::Look => "directlook",
+        Cat::Look => "preview",
         Cat::Addons => "addons",
         Cat::Advanced => "advanced",
         Cat::About => "about",
@@ -451,7 +456,7 @@ pub fn arg_of(sub: Sub) -> &'static str {
         Sub::FilesCopy => "copy",
         Sub::FilesArchives => "archives",
         Sub::FilesSizes => "sizes",
-        Sub::FilesPreview => "preview",
+        Sub::FilesPreview => "pane",
         Sub::Tags => "tags",
         Sub::Aliases => "aliases",
         Sub::FileTypes => "filetypes",
@@ -471,9 +476,8 @@ pub fn arg_of(sub: Sub) -> &'static str {
         Sub::WindowsExplorer => "explorer",
         Sub::WindowsStartup => "startup",
         Sub::WindowsDialogs => "dialogs",
-        Sub::LookWindow => "window",
+        Sub::LookWindow => "directlook",
         Sub::LookContent => "content",
-        Sub::LookTypes => "files",
         Sub::Addons => "addons",
         Sub::Ferry => "ferry",
         Sub::Organizer => "organizer",
@@ -518,6 +522,18 @@ mod tests {
         // (the Windows pages are a category of their own on every system: setting the default file manager works on Linux too)
         let windows: Vec<Sub> = subs(Cat::Windows).iter().map(|i| i.sub).collect();
         assert_eq!(windows, [Sub::WindowsExplorer, Sub::WindowsStartup, Sub::WindowsDialogs]);
+    }
+
+    /// Previews (design 1.7, M19): the preview pane from Files and DirectLook's pages, its two last ones as one; DirectLook's own
+    /// "Settings" and the old addresses still open its page.
+    #[test]
+    fn previews_hold_the_pane_and_directlooks_pages() {
+        let previews: Vec<Sub> = subs(Cat::Look).iter().map(|i| i.sub).collect();
+        assert_eq!(previews, [Sub::FilesPreview, Sub::LookWindow, Sub::LookContent]);
+        assert!(!subs(Cat::Files).iter().any(|i| i.sub == Sub::FilesPreview));
+        for (arg, sub) in [("preview", Sub::FilesPreview), ("files/preview", Sub::FilesPreview), ("directlook", Sub::LookWindow), ("directlook/files", Sub::LookContent), ("preview/content", Sub::LookContent)] {
+            assert_eq!(place_from_arg(arg).place, Some(Place::sub(sub)), "--settings={arg}");
+        }
     }
 
     #[test]
@@ -592,10 +608,22 @@ mod tests {
         crate::settings_spec::tests::new_pages_of(sub).contains(&page) || HOLD_NOTHING_YET.contains(&page)
     }
 
-    /// The sub-pages the redesign made (5.1, M14 on): no old argument named them.
-    const NEW_SUBS: [Sub; 7] = [Sub::WindowsExplorer, Sub::WindowsStartup, Sub::WindowsDialogs, Sub::AppearanceGlass, Sub::DockLook, Sub::DockAltTab, Sub::TabsOpening];
-    /// The categories it made.
-    const NEW_CATS: [Cat; 1] = [Cat::Windows];
+    /// The sub-pages the redesign made, or moved to a category it renamed (5.1, M14 on): their pair is their new address, no old
+    /// argument (the old ones that named the moved pages are in `MOVED`).
+    const NEW_SUBS: [Sub; 10] = [
+        Sub::WindowsExplorer,
+        Sub::WindowsStartup,
+        Sub::WindowsDialogs,
+        Sub::AppearanceGlass,
+        Sub::DockLook,
+        Sub::DockAltTab,
+        Sub::TabsOpening,
+        Sub::FilesPreview,
+        Sub::LookWindow,
+        Sub::LookContent,
+    ];
+    /// The categories it made, or gave a new address (`directlook` is `preview` since M19; the old name still opens DirectLook).
+    const NEW_CATS: [Cat; 2] = [Cat::Windows, Cat::Look];
 
     /// Design 4.13's table of old arguments, line by line: the old argument, the address that names its place now, the sub-page it
     /// opens while that place is still drawn by the old code, and whether it named a whole category (then the new address is the
@@ -650,7 +678,7 @@ mod tests {
         ("directlook", "preview/directlook", Sub::LookWindow, false),
         ("directlook/window", "preview/directlook", Sub::LookWindow, false),
         ("directlook/content", "preview/content", Sub::LookContent, false),
-        ("directlook/files", "preview/content", Sub::LookTypes, false),
+        ("directlook/files", "preview/content", Sub::LookContent, false),
         ("addons", "addons/store", Sub::Addons, true),
         ("addons/addons", "addons/store", Sub::Addons, false),
         ("addons/ferry", "addons/ferry", Sub::Ferry, false),
@@ -723,7 +751,7 @@ mod tests {
         }
         // two old sub names that are new names elsewhere keep their old targets as pairs (design 4.13)
         assert_eq!(place_from_arg("search/files").place, Some(Place::sub(Sub::FileSearch)));
-        assert_eq!(place_from_arg("directlook/files").place, Some(Place::sub(Sub::LookTypes)));
+        assert_eq!(place_from_arg("directlook/files").place, Some(Place::sub(Sub::LookContent)));
         assert_eq!(place_from_arg("appearance/window").place, Some(Place::sub(Sub::AppearanceWindow)));
         assert_eq!(place_from_arg("directlook/window").place, Some(Place::sub(Sub::LookWindow)));
         // a name that is none of these: DirectLook's page, what the argument was first made for

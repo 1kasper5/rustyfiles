@@ -1431,7 +1431,7 @@ pub(crate) mod tests {
             S::DockAltTab => &[DockAltTab],
             S::Desktop => &[DockDesktop],
             S::LookWindow => &[DirectLook],
-            S::LookContent | S::LookTypes => &[DirectLookContent],
+            S::LookContent => &[DirectLookContent],
             S::Addons => &[AddonStore, AddonHyperDownload, AddonHyperTask, AddonHypersnip, AddonHyperdrive],
             S::Ferry => &[Ferry],
             S::Organizer => &[Organizer],
