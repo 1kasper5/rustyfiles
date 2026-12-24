@@ -425,6 +425,7 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("dock_hyperisland_lock_keys", Some(DockApps), Child),
     p("dock_hover_previews", Some(DockApps), Top),
     p("dock_preview_size", Some(DockApps), Child),
+    p("dock_preview_near", Some(DockApps), Child),
     p("dock_preview_middle_close", Some(DockApps), Child),
     p("dock_app_menu", Some(DockApps), Top),
     p("dock_app_menu_hidden", Some(DockApps), Child),

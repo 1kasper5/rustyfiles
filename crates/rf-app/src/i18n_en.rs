@@ -2880,6 +2880,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Ekle:", "Insert:"),
     ("Köşe yuvarlaklığı", "Corner roundness"),
     ("Önizleme boyutu", "Preview size"),
+    ("Önizlemeyi Dock'a yaklaştır", "Preview closer to the Dock"),
+    ("Pencere önizlemeleri Dock'un hemen üstünde, büyüyen simgeye değmeden açılır. Kapalıyken diğer açılır pencereler kadar yukarıda durur.", "Window previews open just above the Dock, clear of the growing icon. When off, they stand as high as the other pop-ups."),
     ("Her zaman klasik Windows menüsü", "Always the classic Windows menu"),
     ("Shift+sağ tık Windows'un klasik menüsünü açsın", "Shift+right-click opens Windows' classic menu"),
     ("Kapalıyken Shift+sağ tık rustyfiles'ın menüsünü bütün komutlarıyla açar.", "Off, Shift+right-click opens rustyfiles' menu with every command."),
