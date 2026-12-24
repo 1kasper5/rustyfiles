@@ -285,7 +285,12 @@ pub fn above_icon_with_gap(icon_center: i32, glass_top: i32, size: (f32, f32), s
 
 /// Place an upright pop-up inward from a vertical dock, centred on its icon.
 pub fn beside_icon(icon_center: i32, glass_left: i32, size: (f32, f32), scale: f32, dock: f32, work: Rect) -> Rect {
-    let right = (glass_left - px(icon_gap(dock), scale)).min(work.right).max(work.left + 1);
+    beside_icon_with_gap(icon_center, glass_left, size, scale, icon_gap(dock), work)
+}
+
+/// [`beside_icon`] with an explicit gap in logical px, so the near-preview setting applies beside a vertical dock too.
+pub fn beside_icon_with_gap(icon_center: i32, glass_left: i32, size: (f32, f32), scale: f32, gap: f32, work: Rect) -> Rect {
+    let right = (glass_left - px(gap, scale)).min(work.right).max(work.left + 1);
     let w = px(size.0, scale).clamp(1, right - work.left);
     let h = px(size.1, scale).clamp(1, work.height().max(1));
     let top = (icon_center - h / 2).clamp(work.top, (work.bottom - h).max(work.top));
@@ -315,6 +320,12 @@ pub fn room_above(glass_top: i32, scale: f32, dock: f32, work: Rect) -> f32 {
 /// [`room_above`] with an explicit gap in logical px.
 pub fn room_above_with_gap(glass_top: i32, scale: f32, gap: f32, work: Rect) -> f32 {
     let room = (glass_top - px(gap, scale) - work.top).max(1);
+    room as f32 / scale.max(0.01)
+}
+
+/// The room to the left of a right-side dock's glass, logical px (how wide a near preview may be beside it).
+pub fn room_beside_with_gap(glass_left: i32, scale: f32, gap: f32, work: Rect) -> f32 {
+    let room = (glass_left - px(gap, scale) - work.left).max(1);
     room as f32 / scale.max(0.01)
 }
 
@@ -1240,6 +1251,14 @@ mod tests {
         let near = above_icon_with_gap(1_000, 1_334, (200.0, 140.0), 1.0, preview_gap(0.0, 1.0), WORK);
         assert_eq!(near.bottom, 1_334 - 8);
         assert!((room_above_with_gap(1_334, 1.0, preview_gap(0.0, 1.0), WORK) - 1_326.0).abs() < 1e-3);
+
+        // beside a vertical dock on the right edge the preview also stands a small step from the glass
+        let wk = Rect::new(0, 0, 2_560, 1_440);
+        let side_normal = beside_icon(700, 2_500, (300.0, 140.0), 1.0, 1.0, wk);
+        let side_near = beside_icon_with_gap(700, 2_500, (300.0, 140.0), 1.0, preview_gap(0.0, 1.0), wk);
+        assert_eq!(side_near.right, 2_500 - 8);
+        assert!(side_near.right > side_normal.right, "the near preview is closer to a vertical dock than the default one");
+        assert!((room_beside_with_gap(2_500, 1.0, preview_gap(0.0, 1.0), wk) - 2_492.0).abs() < 1e-3);
     }
 
 }

@@ -375,15 +375,28 @@ fn show_now(key: String, started: Instant, cx: &mut App) {
     // Never taller than the room above the dock: a layout that would not fit has its boxes capped (the rows are not cut off).
     let dock = host::size_on(host::active(cx), cx);
     let near = cx.try_global::<crate::settings::Settings>().is_some_and(|s| s.dock_preview_near);
-    // The near setting places the preview on the glass (or clear of the grown icon under it) instead of the pop-up gap.
-    let layout = if near && !host::vertical(cx) {
-        let gap = preview::preview_gap(info.reach, dock);
-        preview::layout_in(&sources, work.width() as f32 / scale, preview::room_above_with_gap(glass.top, scale, gap, work))
+    // The near setting places the preview close to the glass (or clear of the grown icon under it) instead of the pop-up gap,
+    // on a bottom or a vertical dock alike.
+    let near_gap = preview::preview_gap(info.reach, dock);
+    let layout = if near && host::vertical(cx) {
+        preview::layout_in(&sources, preview::room_beside_with_gap(glass.left, scale, near_gap, work), work.height() as f32 / scale)
+    } else if near {
+        preview::layout_in(&sources, work.width() as f32 / scale, preview::room_above_with_gap(glass.top, scale, near_gap, work))
     } else {
         preview::layout_in(&sources, work.width() as f32 / scale, if host::vertical(cx) { work.height() as f32 / scale } else { preview::room_above(glass.top, scale, dock, work) })
     };
     let size = layout.size();
-    let rect = if host::vertical(cx) { preview::beside_icon(info.anchor_x.round() as i32, glass.left, size, scale, dock, work) } else if near { preview::above_icon_with_gap(info.anchor_x.round() as i32, glass.top, size, scale, preview::preview_gap(info.reach, dock), work) } else { preview::above_icon(info.anchor_x.round() as i32, glass.top, size, scale, dock, work) };
+    let rect = if host::vertical(cx) {
+        if near {
+            preview::beside_icon_with_gap(info.anchor_x.round() as i32, glass.left, size, scale, near_gap, work)
+        } else {
+            preview::beside_icon(info.anchor_x.round() as i32, glass.left, size, scale, dock, work)
+        }
+    } else if near {
+        preview::above_icon_with_gap(info.anchor_x.round() as i32, glass.top, size, scale, near_gap, work)
+    } else {
+        preview::above_icon(info.anchor_x.round() as i32, glass.top, size, scale, dock, work)
+    };
     let dark = info.glass.borrow().dark();
     let (count, hidden, anchor) = (cards.len(), grid.hidden, info.anchor_x.round() as i32);
     let _ = handle.update(cx, |v, _, cx| v.set_cards(cards, layout, info.icon.clone(), info.icon_small.clone(), scale, cx));
