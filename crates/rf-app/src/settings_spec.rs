@@ -910,6 +910,89 @@ mod tests {
         }
     }
 
+    /// The new pages that the rows of each old sub-page go to (design section 1, with 4.13 for the sub-pages that reset
+    /// nothing). An old page can split over several new ones, so this is a list; until M25 derives the resets from the
+    /// registry, it is what holds the hand-kept `FIELDS_ON` lists against the table page by page. The match has no `_` arm,
+    /// so a new old-style sub-page fails to build here until it is mapped.
+    fn new_pages_of(sub: crate::settings_nav::Sub) -> &'static [Page] {
+        use crate::settings_nav::Sub as S;
+        use Page::*;
+        match sub {
+            // quick_setup_closed and tips_off (the first-run card and the tips) move to Help, startup to TabsOpening
+            S::GeneralLanguage => &[Language, Help, TabsOpening],
+            S::GeneralStartup => &[WindowsStartup, Help, TabsOpening],
+            S::GeneralOps => &[FilesCopy],
+            S::GeneralBackup => &[Backup],
+            S::GeneralSeasonal => &[AppearanceDecorations],
+            S::AppearanceTheme => &[AppearanceTheme, AppearanceGlass, AppearanceText],
+            S::AppearanceWindow => &[AppearanceWindow, AppearanceText],
+            S::AppearanceBars => &[AppearanceBars, AppearanceWindow, AppearanceTheme],
+            S::AppearanceSidebar => &[AppearanceSidebar, AppearanceText, AppearanceWindow],
+            S::AppearanceHome => &[AppearanceHome],
+            S::Tabs => &[Tabs, TabsOpening],
+            S::TwinPane => &[DualPane],
+            S::FilesView => &[FilesView, FilesLayout],
+            S::FilesLayout => &[FilesLayout, Mouse],
+            S::FilesBehaviour => &[FilesBehaviour, FilesView, AppearanceBars, Shortcuts, TabsOpening],
+            S::FilesDelete => &[FilesDelete],
+            S::FilesCopy => &[FilesCopy],
+            S::FilesArchives => &[FilesArchives],
+            S::FilesSizes => &[FilesSizes],
+            S::FilesPreview => &[PreviewPane, FilesSizes],
+            S::Tags => &[FilesTags],
+            S::Aliases => &[FilesAliases],
+            S::FileTypes => &[FilesTypes],
+            S::ContextMenu => &[ContextMenu, AppearanceWindow],
+            S::Shortcuts => &[Shortcuts, ShortcutsGlobal],
+            S::Scrolling => &[Mouse],
+            S::HyperMouse => &[HyperMouse],
+            S::HyperSearch => &[HyperSearch],
+            S::FileSearch => &[SearchFiles],
+            S::DockGeneral => &[Dock, DockLook, DockStart, DockApps, DockTray, DockAltTab, DockDesktop, AppearanceGlass, AddonHyperTask],
+            S::DockLeft => &[DockStart, Dock],
+            S::DockMiddle => &[DockApps, Dock, DockLook],
+            S::DockRight => &[DockTray],
+            S::Desktop => &[DockDesktop],
+            S::Integration => &[WindowsExplorer, WindowsDialogs],
+            S::LookWindow => &[DirectLook],
+            S::LookContent | S::LookTypes => &[DirectLookContent],
+            S::Addons => &[AddonStore, AddonHyperDownload, AddonHyperTask, AddonHypersnip, AddonHyperdrive],
+            S::Ferry => &[Ferry],
+            S::Organizer => &[Organizer],
+            S::Performance => &[Performance, AppearanceWindow],
+            S::Admin => &[Permissions],
+            S::Developer => &[Tools],
+            S::Diagnostics | S::Speed => &[Diagnostics],
+            S::About => &[Updates],
+        }
+    }
+
+    /// Guard 2 of the design (5.2), page by page, until M25: a field that an old page's "Reset to defaults" resets is placed on
+    /// one of the new pages that old page's rows go to, so a field reset by the wrong page fails here. And no old page claims a
+    /// new page that none of its fields is placed on, so the map above cannot quietly allow more than the lists hold.
+    #[test]
+    fn each_page_reset_holds_the_fields_placed_on_its_pages() {
+        use crate::settings_reset as r;
+        for (sub, fields) in r::FIELDS_ON {
+            let pages = new_pages_of(*sub);
+            for f in fields.iter() {
+                let page = place_of(f).and_then(|p| p.page);
+                assert!(
+                    page.is_some_and(|p| pages.contains(&p)),
+                    "{f} is reset by the old page {sub:?}, but it is placed on {page:?}, not on one of {pages:?}"
+                );
+            }
+            if !fields.is_empty() {
+                for page in pages {
+                    assert!(
+                        fields.iter().any(|f| place_of(f).and_then(|p| p.page) == Some(*page)),
+                        "{sub:?} is mapped to {page:?}, but none of the fields it resets is placed there"
+                    );
+                }
+            }
+        }
+    }
+
     /// Every page has its own address, and an add-on's page is an add-on of `addons.json`.
     #[test]
     fn every_page_has_its_own_address() {
