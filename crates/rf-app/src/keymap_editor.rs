@@ -125,9 +125,8 @@ pub fn init(cx: &mut App) {
             return;
         }
         crate::settings::update(cx, |s| {
-            // one custom shortcut per command: replace an earlier one
-            s.keybindings.retain(|_, a| *a != action);
-            s.keybindings.insert(keys.clone(), action.clone());
+            // one custom shortcut per command; keys another command has too are kept by both (issue 5006)
+            s.keybindings.record(&keys, &action);
         });
         crate::actions::rebind(cx);
         window.refresh();
@@ -184,9 +183,8 @@ pub fn capturing(cx: &App) -> Option<String> {
 pub fn custom_keys(action: &str, cx: &App) -> Option<String> {
     cx.global::<crate::settings::Settings>()
         .keybindings
-        .iter()
-        .find(|(_, a)| a.as_str() == action || a.strip_prefix("rustyfiles::") == Some(action))
-        .map(|(k, _)| k.clone())
+        .keys_of(action)
+        .map(str::to_string)
 }
 
 /// The commands menus list with their built-in keys written out: those keys, and the command's action name.
@@ -336,9 +334,7 @@ fn conflicts_on(entries: &[(&'static str, &'static str, String)], custom: &dyn F
 
 pub fn reset(action: &str, cx: &mut App) {
     let action = action.to_string();
-    crate::settings::update(cx, |s| {
-        s.keybindings.retain(|_, a| *a != action && a.strip_prefix("rustyfiles::") != Some(action.as_str()))
-    });
+    crate::settings::update(cx, |s| s.keybindings.remove(&action));
     crate::actions::rebind(cx);
 }
 
@@ -404,6 +400,18 @@ mod tests {
         let c = super::conflicts_on(&entries, &recorded, &us);
         assert_eq!(c.get("SaveSession"), Some(&"Kart görünümü"));
         assert_eq!(c.get("ViewGrid"), Some(&"Oturumu kaydet"));
+    }
+
+    /// Issue 5006: F8 recorded for a second command must leave both rows red, not take it from the first.
+    #[test]
+    fn two_commands_recorded_on_the_same_keys_are_both_reported() {
+        let entries = crate::command_palette::shortcut_entries();
+        let mut bindings = crate::settings::keybindings::Keybindings::default();
+        bindings.record("f8", "CloseOtherTabs");
+        bindings.record("f8", "CloseAllTabs");
+        let custom = |a: &str| bindings.keys_of(a).map(str::to_string);
+        let c = super::conflicts(&entries, &custom);
+        assert!(c.contains_key("CloseOtherTabs") && c.contains_key("CloseAllTabs"), "{c:?}");
     }
 
     /// Issue 5006: F1 recorded for New tab takes it from the command palette, which Settings' list does not have.

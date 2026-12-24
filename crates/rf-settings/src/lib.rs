@@ -6,6 +6,7 @@ extern crate rf_linux as rf_win;
 
 pub mod appearance;
 pub mod dock_parts;
+pub mod keybindings;
 pub mod merge;
 pub mod quick_command;
 pub mod size_pref;
@@ -1467,7 +1468,8 @@ pub struct Settings {
     pub hide_shortcut_arrows: bool,
     /// Custom shortcuts: keystroke → action, e.g. `"ctrl-k" = "NewFolder"` (names as in the
     /// command palette's actions; `rustyfiles::` prefix optional). Applied at startup.
-    pub keybindings: std::collections::BTreeMap<String, String>,
+    /// Several commands may hold the same keys, written as a list ([`keybindings`]).
+    pub keybindings: keybindings::Keybindings,
     /// The folder an app's Open / Save window always starts in, whatever folder the app asks for: the app's program name in lower
     /// case ("firefox.exe") to the folder. Set and cleared with the pin button of the dialog itself; listed in Settings › Advanced.
     /// A user on Discord, 2026-11-21: "per program default ... Say I use firefox ... open default storage location where i set it".
