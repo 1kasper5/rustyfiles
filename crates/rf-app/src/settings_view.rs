@@ -1837,7 +1837,8 @@ fn confirm_reset(sub: Sub, window: &mut Window, cx: &mut App) {
         )
     } else {
         // (the changed rows by their labels, "now → default", design 4.6: the count alone did not say what a reset would undo)
-        let lines: Vec<String> = crate::settings_spec::reset_lines(&s, &changed).into_iter().map(|l| format!("• {l}")).collect();
+        let page = crate::i18n::t(nav::info(sub).shown_name());
+        let lines: Vec<String> = crate::settings_spec::reset_lines(&s, &changed, page).into_iter().map(|l| format!("• {l}")).collect();
         format!(
             "{}\n{}\n\n{}",
             t!("Şunlar varsayılanlarına dönecek:"),

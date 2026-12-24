@@ -3865,6 +3865,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Yolu İngilizce kopyala", "Copy path in English"),
     // Settings: the page reset lists what changes (settings redesign 4.6)
     ("ve {n} ayar daha", "and {n} more settings"),
+    ("{page} sayfasının ayarları: {n}", "Settings on the {page} page: {n}"),
 ];
 
 

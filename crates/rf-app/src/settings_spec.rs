@@ -1248,31 +1248,37 @@ pub(crate) const RESET_LINES: usize = 12;
 
 /// The lines of the page reset's dialog: the changed settings `changed` (from `settings_reset::changed_on`) by their labels, with
 /// "now → default" where a word says the value (a switch, a Dock row), in the page's order, one line per row (two fields of one
-/// row make one line), at most [`RESET_LINES`], then "ve N ayar daha" for the rest and for fields that have no label here.
-pub(crate) fn reset_lines(s: &Settings, changed: &[&'static str]) -> Vec<String> {
-    let mut lines: Vec<String> = Vec::new();
+/// row make one line), at most [`RESET_LINES`], then "ve N ayar daha" for the settings of the lines left out and for fields that
+/// have no label here. When not one line has a label, a count with the page's name (`page`, as shown) instead: "and 3 more" with
+/// nothing before it said nothing (about 170 page-reset fields have no label until the registry holds their titles).
+pub(crate) fn reset_lines(s: &Settings, changed: &[&'static str], page: &str) -> Vec<String> {
+    // (each line with the number of changed fields it stands for, so what is left out is counted in one unit, settings, and not
+    // rows for the lines past the limit plus fields for the unlabelled)
+    let mut lines: Vec<(String, usize)> = Vec::new();
     let mut left: Vec<&'static str> = changed.to_vec();
     // (the Dock's rows first: their entries know their titles and say their values as their controls do)
     for (title, now, default, fields) in crate::dock_page::changed_rows(s) {
-        if !fields.iter().any(|f| changed.contains(f)) {
+        let count = fields.iter().filter(|f| changed.contains(f)).count();
+        if count == 0 {
             continue;
         }
         left.retain(|f| !fields.contains(f));
-        lines.push(change_line(title, now.zip(default)));
+        lines.push((change_line(title, now.zip(default)), count));
     }
     let mine = toml::Table::try_from(s).unwrap_or_default();
     let switch = |f: &str| mine.get(f).and_then(|v| v.as_bool()).zip(default_table().get(f).and_then(|v| v.as_bool()));
-    let mut named: Vec<&str> = Vec::new();
+    let mut named: Vec<(&str, usize)> = Vec::new();
     let mut unnamed = 0;
     for f in left {
         let Some((_, title, shown)) = LABELS.iter().find(|(k, ..)| *k == f) else {
             unnamed += 1;
             continue;
         };
-        if named.contains(title) {
+        if let Some(&(_, at)) = named.iter().find(|(t, _)| t == title) {
+            lines[at].1 += 1;
             continue;
         }
-        named.push(title);
+        named.push((title, lines.len()));
         let words = |on: bool| if on { t!("Açık") } else { t!("Kapalı") }.to_string();
         let values = match shown {
             Shown::Name => None,
@@ -1280,14 +1286,17 @@ pub(crate) fn reset_lines(s: &Settings, changed: &[&'static str]) -> Vec<String>
             Shown::Flipped => switch(f).map(|(now, default)| (words(!now), words(!default))),
         };
         // (a label is a Turkish source; the Dock's titles above are shown texts already)
-        lines.push(change_line(crate::i18n::t(title), values));
+        lines.push((change_line(crate::i18n::t(title), values), 1));
     }
-    let more = lines.len().saturating_sub(RESET_LINES) + unnamed;
-    lines.truncate(RESET_LINES);
-    if more > 0 {
-        lines.push(t!("ve {n} ayar daha").replace("{n}", &more.to_string()));
+    let kept = lines.len().min(RESET_LINES);
+    let more = lines[kept..].iter().map(|(_, n)| n).sum::<usize>() + unnamed;
+    let mut out: Vec<String> = lines.into_iter().take(kept).map(|(line, _)| line).collect();
+    if out.is_empty() && more > 0 {
+        out.push(t!("{page} sayfasının ayarları: {n}").replace("{page}", page).replace("{n}", &more.to_string()));
+    } else if more > 0 {
+        out.push(t!("ve {n} ayar daha").replace("{n}", &more.to_string()));
     }
-    lines
+    out
 }
 
 /// "Gizli öğeleri göster: Açık → Kapalı", or the label alone.
@@ -1520,24 +1529,46 @@ mod tests {
         crate::dock_page::while_turkish(|| {
             let d = Settings::default();
             let s = Settings { show_hidden: !d.show_hidden, show_extensions: !d.show_extensions, ..Default::default() };
-            let lines = reset_lines(&s, &changed_on(&s, Sub::FilesView));
+            let lines = reset_lines(&s, &changed_on(&s, Sub::FilesView), "Görünüm");
             let word = |on: bool| if on { "Açık" } else { "Kapalı" };
             assert!(lines.contains(&format!("Gizli öğeleri göster: {} → {}", word(s.show_hidden), word(d.show_hidden))), "{lines:?}");
             assert!(lines.contains(&format!("Dosya uzantılarını göster: {} → {}", word(s.show_extensions), word(d.show_extensions))), "{lines:?}");
             assert_eq!(lines.len(), 2, "{lines:?}");
             // a switch drawn turned round says what the switch shows
             let s = Settings { tips_off: !d.tips_off, ..Default::default() };
-            let lines = reset_lines(&s, &changed_on(&s, Sub::GeneralLanguage));
+            let lines = reset_lines(&s, &changed_on(&s, Sub::GeneralLanguage), "Dil");
             assert_eq!(lines, [format!("Öneriler: {} → {}", word(!s.tips_off), word(!d.tips_off))]);
             // two fields of one row: one line, by the label alone
             let s = Settings { decimal_sizes: !d.decimal_sizes, binary_prefixes: !d.binary_prefixes, ..Default::default() };
-            assert_eq!(reset_lines(&s, &changed_on(&s, Sub::GeneralLanguage)), ["Boyut biçimi"]);
+            assert_eq!(reset_lines(&s, &changed_on(&s, Sub::GeneralLanguage), "Dil"), ["Boyut biçimi"]);
             // the Dock's rows by their entries' titles and words
             let s = Settings { dock_autohide: !d.dock_autohide, ..Default::default() };
             let title = crate::dock_page::entries().into_iter().find(|e| e.field == "dock_autohide").unwrap().title;
-            assert_eq!(reset_lines(&s, &changed_on(&s, Sub::DockGeneral)), [format!("{title}: {} → {}", word(s.dock_autohide), word(d.dock_autohide))]);
+            assert_eq!(reset_lines(&s, &changed_on(&s, Sub::DockGeneral), "Dock"), [format!("{title}: {} → {}", word(s.dock_autohide), word(d.dock_autohide))]);
             // nothing changed, nothing listed
-            assert!(reset_lines(&d, &changed_on(&d, Sub::FilesView)).is_empty());
+            assert!(reset_lines(&d, &changed_on(&d, Sub::FilesView), "Görünüm").is_empty());
+        });
+    }
+
+    /// Changed settings that have no label: with no line named before it, the count says the page ("and 2 more settings" alone
+    /// said nothing); after a named line, "and N more" counts them.
+    #[test]
+    fn unlabelled_changes_are_counted_with_the_page_name() {
+        use crate::settings_nav::Sub;
+        use crate::settings_reset::changed_on;
+        crate::dock_page::while_turkish(|| {
+            let d = Settings::default();
+            let unlabelled = ["preview_width", "preview_height"];
+            assert!(unlabelled.iter().all(|f| !LABELS.iter().any(|(k, ..)| k == f)), "the test needs fields with no label");
+            let s = Settings { preview_width: d.preview_width + 40., preview_height: d.preview_height + 40., ..Default::default() };
+            let changed = changed_on(&s, Sub::FilesPreview);
+            assert_eq!(changed.len(), 2, "{changed:?}");
+            assert_eq!(reset_lines(&s, &changed, "Önizleme bölmesi"), ["Önizleme bölmesi sayfasının ayarları: 2"]);
+            // one of them beside a labelled switch: the switch by its label, the other counted after it
+            let s = Settings { preview_width: d.preview_width + 40., preview_open: !d.preview_open, ..Default::default() };
+            let lines = reset_lines(&s, &changed_on(&s, Sub::FilesPreview), "Önizleme bölmesi");
+            assert_eq!(lines.len(), 2, "{lines:?}");
+            assert_eq!(lines[1], "ve 1 ayar daha");
         });
     }
 
@@ -1559,7 +1590,7 @@ mod tests {
             }
             let s = Settings::parse_lenient_pub(&toml::to_string(&table).unwrap()).unwrap();
             let changed = changed_on(&s, Sub::FilesView);
-            let lines = reset_lines(&s, &changed);
+            let lines = reset_lines(&s, &changed, "Görünüm");
             assert_eq!(lines.len(), RESET_LINES + 1, "{lines:?}");
             let rest = changed.len() - RESET_LINES;
             assert_eq!(lines.last().unwrap(), &format!("ve {rest} ayar daha"));
