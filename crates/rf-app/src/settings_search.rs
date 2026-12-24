@@ -57,7 +57,6 @@ pub(crate) enum Why {
 pub(crate) struct Hit {
     pub index: usize,
     pub tier: Tier,
-    #[cfg_attr(not(test), allow(dead_code))]
     pub why: Why,
     /// The order inside a tier: whole words and starts of words add, typos cost, the interface's language and an off-ish verb on
     /// a switch add.
@@ -280,7 +279,6 @@ fn typo_limit(w: &str) -> usize {
 }
 
 /// The Damerau–Levenshtein distance (optimal string alignment) between two words, in letters.
-#[cfg_attr(not(test), allow(dead_code))]
 fn distance(a: &str, b: &str) -> usize {
     distance_within(a, b, usize::MAX)
 }
@@ -749,7 +747,6 @@ pub(crate) fn search(docs: &[Doc], query: &str) -> Vec<Hit> {
 }
 
 /// Where the query's words stand in a text (a title or a description as drawn), to draw them in bold (design 3.7).
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn marks(text: &str, query: &str) -> Vec<Range<usize>> {
     let q = parse(query);
     pieces(text)
@@ -764,7 +761,6 @@ pub(crate) fn marks(text: &str, query: &str) -> Vec<Range<usize>> {
 
 /// For a query that found nothing: up to `n` settings whose titles come nearest it, letter for letter ("Did you mean", design
 /// 3.7), nearest first; none further than two letters a word.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn nearest(docs: &[Doc], query: &str, n: usize) -> Vec<usize> {
     let q = parse(query);
     if q.content.is_empty() {
@@ -782,6 +778,43 @@ pub(crate) fn nearest(docs: &[Doc], query: &str, n: usize) -> Vec<usize> {
         .collect();
     near.sort();
     near.into_iter().filter(|x| seen.insert(docs[x.2].title.clone())).take(n).map(|x| x.2).collect()
+}
+
+/// The most results a page shows in the list; the rest are counted under them ("3 more on this page").
+pub(crate) const GROUP_ROWS: usize = 5;
+
+/// One page's part of the results (design 3.7).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Group<K> {
+    /// The page.
+    pub key: K,
+    /// The results shown, as places in the list given to [`groups`].
+    pub rows: Vec<usize>,
+    /// The page's results not shown, and the first of them (where "N more" opens the page).
+    pub more: usize,
+    pub first_hidden: Option<usize>,
+    /// The results that hold all but one word (tier 5), which stand apart under "Partly matching".
+    pub partly: bool,
+}
+
+/// The results (each as its page and whether it is a partly match, best first) grouped by page, in the order of each page's best
+/// result; the partly matches after all the others, grouped the same way.
+pub(crate) fn groups<K: PartialEq + Copy>(found: &[(K, bool)]) -> Vec<Group<K>> {
+    let mut out: Vec<Group<K>> = Vec::new();
+    for partly in [false, true] {
+        let from = out.len();
+        for (i, &(key, p)) in found.iter().enumerate().filter(|x| x.1.1 == partly) {
+            match out[from..].iter_mut().find(|g| g.key == key) {
+                Some(g) if g.rows.len() < GROUP_ROWS => g.rows.push(i),
+                Some(g) => {
+                    g.more += 1;
+                    g.first_hidden.get_or_insert(i);
+                }
+                None => out.push(Group { key, rows: vec![i], more: 0, first_hidden: None, partly: p }),
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -980,6 +1013,20 @@ mod tests {
                 }
             });
         }
+    }
+
+    /// Design 3.7, the structure of the results: by page in the order of each page's best, five a page and the rest counted, the
+    /// partly matches apart and last.
+    #[test]
+    fn the_results_are_grouped_by_page() {
+        let found = [('a', false), ('b', false), ('a', false), ('a', true), ('a', false), ('a', false), ('a', false), ('a', false), ('c', true), ('b', false)];
+        let g = groups(&found);
+        assert_eq!(g.iter().map(|g| (g.key, g.partly)).collect::<Vec<_>>(), [('a', false), ('b', false), ('a', true), ('c', true)]);
+        assert_eq!(g[0].rows, [0, 2, 4, 5, 6]);
+        assert_eq!((g[0].more, g[0].first_hidden), (1, Some(7)));
+        assert_eq!((g[1].rows.clone(), g[1].more), (vec![1, 9], 0));
+        assert_eq!(g[2].rows, [3]);
+        assert!(groups::<char>(&[]).is_empty());
     }
 
     #[test]

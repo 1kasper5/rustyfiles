@@ -4,7 +4,7 @@
 //! or an expander with child settings.
 
 use crate::settings_find::{FIND_PEAK, FIND_PULSES, FIND_PULSE_MS, find_mark_for, pulse_opacity};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use rf_ui::scrollbar::{Scrollbar, ScrollbarMode};
@@ -404,19 +404,168 @@ pub(crate) fn page_words(sub: Sub) -> String {
 
 /// The settings the search finds for `query`, best first, with how each was found (`settings_search`, design 3). A setting drawn
 /// twice on a page is one result, and one on a page this system leaves out (the Dock's on Linux) is none.
-fn ranked(all: Vec<Found>, query: &str) -> Vec<(Found, crate::settings_search::Hit)> {
+fn ranked(all: &[Found], query: &str) -> Vec<(Found, crate::settings_search::Hit)> {
     let mut seen = HashSet::new();
-    let all: Vec<Found> = all.into_iter().filter(|f| seen.insert((f.title.clone(), f.sub))).filter(|f| nav::on_this_system(f.sub)).collect();
+    let all: Vec<&Found> = all.iter().filter(|f| seen.insert((f.title.clone(), f.sub))).filter(|f| nav::on_this_system(f.sub)).collect();
     let docs: Vec<crate::settings_search::Doc> = all
         .iter()
         .map(|f| crate::settings_search::Doc { title: f.title.clone(), desc: f.desc.clone().unwrap_or_default(), page: page_words(f.sub) })
         .collect();
-    crate::settings_search::search(&docs, query).into_iter().map(|h| (all[h.index].clone(), h)).collect()
+    crate::settings_search::search(&docs, query).into_iter().map(|h| ((*all[h.index]).clone(), h)).collect()
 }
 
-/// [`ranked`] without the how.
+/// [`ranked`] without the how (the tests' view of the order).
+#[cfg(test)]
 fn matching(all: Vec<Found>, query: &str) -> Vec<Found> {
-    ranked(all, query).into_iter().map(|(f, _)| f).collect()
+    ranked(&all, query).into_iter().map(|(f, _)| f).collect()
+}
+
+/// The small count after a category's name in the list while results are shown.
+fn count_pill(p: &Palette, n: usize) -> Div {
+    div().flex_shrink_0().whitespace_nowrap().px(px(6.)).py(px(1.)).rounded_full().bg(p.selection).text_size(px(10.)).text_color(p.text_secondary).child(n.to_string())
+}
+
+/// A text with the query's words in semibold (no colour: colour stays for links and the accent, design 3.7).
+fn marked_text(text: &str, query: &str) -> StyledText {
+    let bold = HighlightStyle { font_weight: Some(FontWeight::SEMIBOLD), ..Default::default() };
+    let marks: Vec<(std::ops::Range<usize>, HighlightStyle)> = crate::settings_search::marks(text, query).into_iter().map(|r| (r, bold)).collect();
+    StyledText::new(SharedString::from(text.to_string())).with_highlights(marks)
+}
+
+/// Opens the page of a setting found, at its row (marked for a moment: issue 126), its expander open, the query kept in the box so
+/// that Back shows the results again (D1268).
+fn open_found(f: &Found, query: &str, window: &mut Window, cx: &mut App) {
+    open_place(Place::sub(f.sub), cx);
+    if let Some(k) = f.expander {
+        ui(cx).open.insert(k);
+    }
+    mark_found(f.title.clone(), window, cx);
+    ui(cx).result_for = Some(query.to_string());
+    window.refresh();
+}
+
+/// The search's results (design 3.7): by page, in the order of each page's best result, each page under its path and with at
+/// most five results, the rest a click away; the results that hold all but one word apart at the end. Each result shows the
+/// query's words in semibold and, when its title does not hold them, why it is there.
+fn result_rows(p: &Palette, found: Vec<(Found, crate::settings_search::Hit)>, query: &str) -> Vec<AnyElement> {
+    use crate::settings_search::{Tier, Why, groups};
+    let keys: Vec<(Sub, bool)> = found.iter().map(|(f, h)| (f.sub, h.tier == Tier::Partly)).collect();
+    let mut rows: Vec<AnyElement> = Vec::new();
+    let mut partly_said = false;
+    for (gi, g) in groups(&keys).into_iter().enumerate() {
+        if g.partly && !std::mem::replace(&mut partly_said, true) {
+            rows.push(section(p, t!("Kısmen eşleşenler")));
+        }
+        rows.push(typography::CAPTION.apply(div()).pt_2().px_1().text_color(p.text_secondary).child(path_text(g.key)).into_any_element());
+        for &i in &g.rows {
+            let (f, hit) = &found[i];
+            let why = match &hit.why {
+                Why::Problem(line) if !line.is_empty() => Some(crate::i18n::t(line).to_string()),
+                Why::Word(w) => Some(t!("‘{x}’ ile eşleşiyor").replace("{x}", w)),
+                Why::OldName(name) => Some(t!("Eski adı: ‘{x}’").replace("{x}", name)),
+                _ => None,
+            };
+            let (target, q) = (f.clone(), query.to_string());
+            rows.push(
+                shell(p)
+                    .id(("set-found", i))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(p.pressed))
+                    .on_click(move |_, window, cx| open_found(&target, &q, window, cx))
+                    .child(
+                        h_flex()
+                            .min_h(px(52.))
+                            .px_4()
+                            .py_2()
+                            .gap_4()
+                            .items_center()
+                            .child(
+                                v_flex()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .gap_0p5()
+                                    .child(div().min_w_0().whitespace_normal().text_sm().child(marked_text(&f.title, query)))
+                                    .children(f.desc.as_deref().map(|d| div().min_w_0().whitespace_normal().text_xs().text_color(p.text_secondary).child(marked_text(d, query))))
+                                    .children(why.map(|w| div().min_w_0().whitespace_normal().text_xs().italic().text_color(p.text_secondary).child(w))),
+                            )
+                            .child(Icon::new(L::ChevronRight).size(icon::SM).text_color(p.text_secondary)),
+                    )
+                    .into_any_element(),
+            );
+        }
+        if let (true, Some(first)) = (g.more > 0, g.first_hidden) {
+            let (target, q) = (found[first].0.clone(), query.to_string());
+            rows.push(
+                div()
+                    .id(("set-found-more", gi))
+                    .px_1()
+                    .py_1()
+                    .cursor_pointer()
+                    .text_xs()
+                    .text_color(p.text_secondary)
+                    .hover(|s| s.text_color(p.text))
+                    .on_click(move |_, window, cx| open_found(&target, &q, window, cx))
+                    .child(t!("Bu sayfada {n} ayar daha").replace("{n}", &g.more.to_string()))
+                    .into_any_element(),
+            );
+        }
+    }
+    rows
+}
+
+/// What the search shows when nothing matches (design 3.7): says so, offers the three titles nearest the query, a way to ask on
+/// Discord, and Windows' own settings that match it (the catalogue the Dock's search reads, `settings_rows`).
+fn no_results(p: &Palette, all: &[Found], query: &str) -> Vec<AnyElement> {
+    let mut rows: Vec<AnyElement> = vec![div().pt_4().pb_2().text_sm().text_color(p.text_secondary).child(t!("‘{x}’ ile eşleşen ayar yok.").replace("{x}", query)).into_any_element()];
+    let mut seen = HashSet::new();
+    let all: Vec<&Found> = all.iter().filter(|f| seen.insert((f.title.clone(), f.sub))).filter(|f| nav::on_this_system(f.sub)).collect();
+    let docs: Vec<crate::settings_search::Doc> = all.iter().map(|f| crate::settings_search::Doc { title: f.title.clone(), ..Default::default() }).collect();
+    let near = crate::settings_search::nearest(&docs, query, 3);
+    if !near.is_empty() {
+        rows.push(typography::CAPTION.apply(div()).px_1().text_color(p.text_secondary).child(t!("Bunu mu demek istediniz?")).into_any_element());
+        for (n, i) in near.into_iter().enumerate() {
+            let (target, q) = ((*all[i]).clone(), query.to_string());
+            rows.push(
+                shell(p)
+                    .id(("set-near", n))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(p.pressed))
+                    .on_click(move |_, window, cx| open_found(&target, &q, window, cx))
+                    .child(
+                        h_flex()
+                            .min_h(px(44.))
+                            .px_4()
+                            .gap_4()
+                            .items_center()
+                            .child(div().flex_1().min_w_0().whitespace_normal().text_sm().child(all[i].title.clone()))
+                            .child(div().flex_shrink_0().text_xs().text_color(p.text_secondary).child(path_text(all[i].sub))),
+                    )
+                    .into_any_element(),
+            );
+        }
+    }
+    rows.push(link_row(p, "set-found-discord", L::Users, t!("Discord'da sorun"), None, |_, _| open_url(DISCORD_URL)));
+    // (Windows' catalogue is read once in the background: until then there is nothing to show, and the next keystroke has it)
+    let windows: Vec<crate::quick_search::Item> = crate::settings_rows::find(&crate::quick_search::fold(query), &|_| 0).into_iter().take(3).collect();
+    if windows.is_empty() {
+        crate::settings_rows::warm();
+    } else {
+        rows.push(section(p, &t!("Windows ayarlarında: ‘{x}’").replace("{x}", query)));
+        for (n, item) in windows.into_iter().enumerate() {
+            let crate::quick_search::Target::Setting { launch, .. } = item.target.clone() else { continue };
+            let id: &'static str = ["set-win-0", "set-win-1", "set-win-2"][n];
+            rows.push(link_row(p, id, L::Settings, &item.title, (!item.detail.is_empty()).then_some(item.detail.as_str()), move |_, _| {
+                let launch = launch.clone();
+                // (Windows starts what it opens on its own time: off this thread)
+                std::thread::spawn(move || {
+                    if let Err(e) = crate::settings_rows::open(&launch) {
+                        log::warn!("settings search: could not open a Windows setting: {e:#}");
+                    }
+                });
+            }));
+        }
+    }
+    rows
 }
 
 /// Every setting of every page: the pages are built once with the builders noting their texts.
@@ -1439,6 +1588,26 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
         }
     };
     let query = search.read(cx).value().trim().to_string();
+    // where the box stands is settled before the list of pages is drawn: while results are shown, the list says how many each
+    // category holds and dims the others (design 3.7)
+    {
+        let u = ui(cx);
+        u.result_for = result_for_now(&query, u.result_for.as_deref());
+        u.query_now = query.clone();
+    }
+    let page_shown = shows_page(&query, ui(cx).result_for.as_deref());
+    let results = (!page_shown).then(|| {
+        let all = collect(p, &s, cx);
+        let found = ranked(&all, &query);
+        (all, found)
+    });
+    let counts: Option<HashMap<nav::Cat, usize>> = results.as_ref().map(|(_, found)| {
+        let mut m = HashMap::new();
+        for (f, _) in found {
+            *m.entry(nav::cat_of(f.sub)).or_insert(0) += 1;
+        }
+        m
+    });
     // In a narrow pane the list of pages is a strip of icons (each with its name as a tip), so that the settings keep a readable
     // width; the title and the search box are the full list's.
     let strip = nav_is_strip(ui(cx).pane_w);
@@ -1461,6 +1630,9 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
     let count = cats.len();
     for (i, (cat, icon, label)) in cats.into_iter().enumerate() {
         let on = cat == at.cat;
+        // (while results are shown: how many are in this category, and a category with none dimmed, still a click away)
+        let hits = counts.as_ref().map(|c| c.get(&cat).copied().unwrap_or(0));
+        let dim = hits == Some(0);
         // (the row is drawn inside its hit area, so its hover comes from the area: the nearest group of this name is its own)
         let row = h_flex()
             .h(px(36.))
@@ -1477,7 +1649,7 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
             })
             .when(on && lens, |d| d.child(crate::glass::lens_probe(crate::glass::SLOT_SETTINGS, crate::glass::key_of(&i))))
             .when(!on, |d| d.group_hover("set-nav-row", |s| s.bg(p.hover)))
-            .child(Icon::new(icon).size(icon::MD).text_color(if on { p.accent } else { p.text_secondary }))
+            .child(Icon::new(icon).size(icon::MD).text_color(if on { p.accent } else if dim { p.text_tertiary } else { p.text_secondary }))
             .when(!strip, |d| {
                 // (the pill never shrinks; a long page name gives way, with "…": the Russian pill was cut, a Discord report)
                 d.child(
@@ -1485,7 +1657,8 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
                         .min_w_0()
                         .gap_2()
                         .items_center()
-                        .child(div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(crate::i18n::t(label))),
+                        .child(div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().when(dim, |d| d.text_color(p.text_tertiary)).child(crate::i18n::t(label)))
+                        .when_some(hits.filter(|n| *n > 0), |d, n| d.child(count_pill(p, n))),
                 )
             });
         nav = nav.child(
@@ -1512,12 +1685,6 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
         );
     }
     // (Ferry's page on screen shows this PC to everyone while it is: `ferry::page_seen`)
-    {
-        let u = ui(cx);
-        u.result_for = result_for_now(&query, u.result_for.as_deref());
-        u.query_now = query.clone();
-    }
-    let page_shown = shows_page(&query, ui(cx).result_for.as_deref());
     if page_shown && page == Some(Page::Ferry) {
         crate::ferry::page_seen(window.window_handle(), cx);
     }
@@ -1553,50 +1720,8 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
             }
         }
     } else {
-        let found = matching(collect(p, &s, cx), &query);
-        let mut rows: Vec<AnyElement> = Vec::new();
-        if found.is_empty() {
-            rows.push(div().py_4().text_sm().text_color(p.text_secondary).child(t!("Eşleşen ayar yok")).into_any_element());
-        }
-        for (i, f) in found.into_iter().enumerate() {
-            let (sub, key, target, query_now) = (f.sub, f.expander, f.title.clone(), query.clone());
-            let page_label = path_text(sub);
-            rows.push(
-                shell(p)
-                    .id(("set-found", i))
-                    .cursor_pointer()
-                    .hover(|s| s.bg(p.pressed))
-                    .on_click(move |_, window, cx| {
-                        open_place(Place::sub(sub), cx);
-                        if let Some(k) = key {
-                            ui(cx).open.insert(k);
-                        }
-                        // the page opens scrolled to the setting, which is marked for a moment (issue 126)
-                        mark_found(target.clone(), window, cx);
-                        ui(cx).result_for = Some(query_now.clone());
-                        window.refresh();
-                    })
-                    .child(
-                        h_flex()
-                            .min_h(px(52.))
-                            .px_4()
-                            .py_2()
-                            .gap_4()
-                            .items_center()
-                            .child(
-                                v_flex()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .gap_0p5()
-                                    .child(div().min_w_0().whitespace_normal().text_sm().child(f.title))
-                                    .children(f.desc.map(|d| div().min_w_0().whitespace_normal().text_xs().text_color(p.text_secondary).child(d))),
-                            )
-                            .child(div().flex_shrink_0().text_xs().text_color(p.text_secondary).child(page_label))
-                            .child(Icon::new(L::ChevronRight).size(icon::SM).text_color(p.text_secondary)),
-                    )
-                    .into_any_element(),
-            );
-        }
+        let (all, found) = results.unwrap_or_default();
+        let rows = if found.is_empty() { no_results(p, &all, &query) } else { result_rows(p, found, &query) };
         (t!("Arama sonuçları").to_string(), rows)
     };
     h_flex()

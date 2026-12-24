@@ -3881,6 +3881,14 @@ pub const EN: &[(&str, &str)] = &[
     ("Düzenini değiştirdiğiniz klasörler kendi düzenini korur.", "Folders whose layout you changed keep their own layout."),
     ("Seyrek kullanılan komutlar Shift+sağ tıkla gelir.", "Rare commands come with Shift+right-click."),
     ("Windows 11'in kendi menüsü sunulmaz: rustyfiles'ın menüsü ya da klasik menü açılır.", "Windows 11's own menu is not offered: rustyfiles' menu or the classic one opens."),
+    ("‘{x}’ ile eşleşiyor", "Matches ‘{x}’"),
+    ("Eski adı: ‘{x}’", "Renamed from ‘{x}’"),
+    ("Kısmen eşleşenler", "Partly matching"),
+    ("Bu sayfada {n} ayar daha", "{n} more on this page"),
+    ("‘{x}’ ile eşleşen ayar yok.", "No setting matches ‘{x}’."),
+    ("Bunu mu demek istediniz?", "Did you mean?"),
+    ("Discord'da sorun", "Ask on Discord"),
+    ("Windows ayarlarında: ‘{x}’", "In Windows' settings: ‘{x}’"),
 ];
 
 
