@@ -382,7 +382,8 @@ fn drawn<T>(s: &Settings, read: impl FnOnce(&Drawn) -> T) -> T {
             *d = Some(Drawn {
                 changes,
                 // (the Changed view's rows: a merged choice is one, M29)
-                differ: crate::settings_changed::changed(s).len(),
+                // (the Changed view's cached list: worked out once per change for both)
+                differ: crate::settings_changed::changed_now(s).len(),
                 tiles: MOST_ASKED.iter().map(target).collect(),
                 recent: recent_rows(s),
             });
