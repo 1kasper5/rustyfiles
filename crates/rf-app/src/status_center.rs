@@ -857,6 +857,7 @@ fn start_tracked(
                                     op.total = t;
                                     op.done = d;
                                     op.stats.update(op.started.elapsed().as_secs_f64(), (d, t), op.bytes.get());
+                                    op.stats.report_speed(op.bytes.reported_speed().map(|v| v as f64));
                                 }
                                 if cur.is_some() {
                                     op.current = cur.map(progress_current);
