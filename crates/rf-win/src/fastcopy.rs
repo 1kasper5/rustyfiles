@@ -933,8 +933,16 @@ pub fn copy(sources: &[PathBuf], dest_dir: &Path, tracker: &Tracker, threads: us
 /// `fileops::transfer_tracked`; undo pairs land in `tracker.results`. A verification failure
 /// is an `Err` (the copies stay).
 pub fn transfer(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, tracker: Arc<Tracker>) -> anyhow::Result<bool> {
-    // an item arrives under the last part of its path: that has to be its own name, not its short one (issue 4924)
-    let sources = &crate::wide::long_names(sources)[..];
+    // an item arrives under the last part of its path: that has to be its own name, not its short one (issue 4924). Its folder stays
+    // as the caller wrote it: it is compared with the destination, and the names asked for are found by the path
+    let sources: &[PathBuf] = &sources
+        .iter()
+        .zip(crate::wide::long_names(sources))
+        .map(|(s, long)| match long.file_name() {
+            Some(name) if s.file_name() != Some(name) => s.with_file_name(name),
+            _ => s.clone(),
+        })
+        .collect::<Vec<_>>();
     // A folder into itself or one of its own subfolders is refused here, before the destination is made or a byte is read (issue 3283):
     // the plan below only compared names, and what it let through reached an engine that walks what it has just written.
     crate::fileops::refuse_into_own_folder(sources, dest_dir)?;
@@ -2099,7 +2107,7 @@ mod tests {
             assert!(names.iter().any(|n| n == name), "{short:?} arrived as {names:?}");
             assert!(dst.join(name).join("inner").is_dir());
             assert_eq!(src.exists(), kind == Transfer::Copy);
-            assert!(t.results.lock().unwrap().iter().all(|(s, _)| s.starts_with(&from)), "undo knows the real place");
+            assert_eq!(*t.results.lock().unwrap(), [(short.with_file_name(name), dst.join(name))], "undo knows the real name");
         }
         let _ = std::fs::remove_dir_all(&base);
     }
