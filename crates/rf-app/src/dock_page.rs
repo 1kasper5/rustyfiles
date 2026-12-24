@@ -651,7 +651,7 @@ pub(crate) fn entries() -> Vec<Entry> {
             "dock-win-search",
             "dock_win_search",
             Start,
-            Needs::OwnStart,
+            Needs::WinKey,
             L::Search,
             t!("Win+S ve Win+Q Dock'un aramasını açsın"),
             Some(t!("Bu tuşlar Windows'un araması yerine, ona tıklamak gibi Dock'un aramasını açar. Windows tuşu rustyfiles Başlat'ını açarken çalışır.")),
@@ -1365,7 +1365,12 @@ fn row(p: &Palette, s: &Settings, e: &Entry, slider: Option<AnyElement>, shell_h
                 d.child(crate::settings_view::turn_on_line(p, SharedString::from(format!("{}-dock-on", e.id)), 50., line, t!("Şimdi aç"), |_, cx| settings::update(cx, |s| s.dock_enabled = true)))
             } else if let Some(fix) = why.fix() {
                 // (a part that is off, or Windows' Start chosen: one press turns on what the row needs, design 4.5)
-                d.child(crate::settings_view::turn_on_line(p, SharedString::from(format!("{}-need-on", e.id)), 50., why.reason(), t!("Şimdi aç"), move |_, cx| settings::update(cx, fix)))
+                d.child(crate::settings_view::turn_on_line(p, SharedString::from(format!("{}-need-on", e.id)), 50., why.reason(), t!("Şimdi aç"), move |window, cx| {
+                    let was = cx.global::<Settings>().shell_win_key;
+                    settings::update(cx, fix);
+                    // (Win+S's Turn on can turn the Windows key on: asked as its switch asks, design 4.9)
+                    crate::settings_risky::ask_if_win_key_turned_on(was, window, cx);
+                }))
             } else {
                 d.child(reason_line(p, why))
             }
@@ -2119,6 +2124,18 @@ mod tests {
         let mut fixed = theirs.clone();
         (e.needs.fix().unwrap())(&mut fixed);
         assert!(fixed.dock_own_start);
+        // Win+S and Win+Q are the Dock's only while the Windows key opens our Start (keylayer's `dock_keys`): their row is inert with
+        // either off, and its Turn on turns both on (review of M28)
+        let search = entries().into_iter().find(|e| e.field == "dock_win_search").unwrap();
+        for off in [theirs.clone(), Settings { dock_enabled: true, shell_win_key: false, ..Default::default() }] {
+            assert_eq!(search.state(&off), RowState::Inert);
+            let mut fixed = off.clone();
+            (search.needs.fix().unwrap())(&mut fixed);
+            assert_eq!(search.state(&fixed), RowState::Live);
+            #[cfg(windows)]
+            assert!(crate::shell::keylayer::wanted(&fixed).0, "the key layer takes the Windows key then");
+        }
+        assert_eq!(search.state(&Settings { dock_enabled: true, ..Default::default() }), RowState::Live);
     }
 
     /// No page but this table's rows draws a `dock_*` setting or a part, wherever those rows are drawn.
@@ -2264,7 +2281,7 @@ mod tests {
                 assert!(e.needs.met(&off), "the switch that starts the dock must work while the dock is off");
                 assert_eq!(e.state(&off), RowState::Live);
             } else {
-                assert!(matches!(e.needs, Needs::DockOn | Needs::AutoHide | Needs::HyperIsland | Needs::Glass | Needs::Taskbar | Needs::OwnStart | Needs::Switcher | Needs::TrayHost), "{}", e.field);
+                assert!(matches!(e.needs, Needs::DockOn | Needs::AutoHide | Needs::HyperIsland | Needs::Glass | Needs::Taskbar | Needs::OwnStart | Needs::WinKey | Needs::Switcher | Needs::TrayHost), "{}", e.field);
                 assert!(!e.needs.met(&off), "{} must not be usable while the dock is off", e.field);
                 assert!(e.needs.met(&on));
                 assert!(!e.needs.reason().is_empty());

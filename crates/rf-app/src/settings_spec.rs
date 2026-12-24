@@ -781,6 +781,10 @@ pub(crate) enum Needs {
     /// The dock runs with our Start menu: the Windows key opens our Start only then (`keylayer::wanted`: `runs(WinKey) &&
     /// dock_own_start`, issue 155), so its switch does nothing with Windows' Start chosen (design F8).
     OwnStart,
+    /// The Windows key opens our Start (`keylayer::wanted`'s first: the Windows key's part on and our Start chosen): the Dock takes
+    /// Win+S and Win+Q only then (`keylayer::apply`, `dock_keys`), so Win+S's switch does nothing while the key is Windows' own
+    /// (review of M28).
+    WinKey,
     /// The dock runs with our Alt+Tab (`shell_own_switcher`, the Alt+Tab page's hero since M28): how our switcher looks and works.
     Switcher,
     /// The dock runs and takes the programs' tray icons (`shell_tray_host`, M28): with no tray host there are no icons to arrange.
@@ -798,6 +802,7 @@ impl Needs {
             Needs::Glass => s.dock_enabled && !s.dock_opaque && !s.dock_performance,
             Needs::Taskbar => s.dock_enabled && s.shell_hide_taskbar,
             Needs::OwnStart => s.dock_enabled && s.dock_own_start,
+            Needs::WinKey => s.dock_enabled && s.dock_own_start && s.shell_win_key,
             Needs::Switcher => s.dock_enabled && s.shell_own_switcher,
             Needs::TrayHost => s.dock_enabled && s.shell_tray_host,
         }
@@ -809,6 +814,10 @@ impl Needs {
         match self {
             Needs::Taskbar => Some(|s| s.shell_hide_taskbar = true),
             Needs::OwnStart => Some(|s| s.dock_own_start = true),
+            Needs::WinKey => Some(|s| {
+                s.dock_own_start = true;
+                s.shell_win_key = true;
+            }),
             Needs::Switcher => Some(|s| s.shell_own_switcher = true),
             Needs::TrayHost => Some(|s| s.shell_tray_host = true),
             Needs::Nothing | Needs::DockOn | Needs::AutoHide | Needs::HyperIsland | Needs::Glass => None,
@@ -825,6 +834,7 @@ impl Needs {
             Needs::Glass => t!("Dock düz ya da performans kipindeyken cam yoktur: bu ayar yalnızca Dock'un adaları camken işe yarar."),
             Needs::Taskbar => t!("Windows görev çubuğu gizlenmiyor: bu ayar yalnızca “Dock çalışırken Windows görev çubuğunu gizle” açıkken işe yarar."),
             Needs::OwnStart => t!("Windows'un Başlat menüsü seçili: bu ayar yalnızca “rustyfiles Başlat menüsünü kullan” açıkken işe yarar."),
+            Needs::WinKey => t!("Windows tuşu rustyfiles Başlat'ını açmıyor: bu ayar yalnızca “rustyfiles Başlat menüsünü kullan” ve “Windows tuşu rustyfiles Başlat'ını açsın” açıkken işe yarar."),
             Needs::Switcher => t!("Alt+Tab Windows'unkini açıyor: bu ayar yalnızca “Alt+Tab rustyfiles'ın pencere değiştiricisini açsın” açıkken işe yarar."),
             Needs::TrayHost => t!("Programların tepsi simgeleri Dock'ta değil: bu ayar yalnızca “Programların tepsi simgeleri Dock'ta” açıkken işe yarar."),
         }
