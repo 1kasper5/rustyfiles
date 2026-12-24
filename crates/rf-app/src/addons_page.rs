@@ -1079,7 +1079,6 @@ fn decode_logo(bytes: &[u8], url: &str) -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(buf)])))
 }
 
-/// Whether an add-on has settings of its own in rustyfiles (its card gets a "Settings" button).
 /// The add-ons with a page of their own in Settings (design 1.10, M23), in the order the left list shows them: the ones
 /// `has_settings` names.
 const PAGES: [(&str, crate::settings_nav::Sub); 5] = {
@@ -1147,6 +1146,7 @@ fn open_addon_page(id: &str, cx: &mut App) {
     }
 }
 
+/// Whether an add-on has settings of its own in rustyfiles (its card gets a "Settings" button).
 fn has_settings(id: &str) -> bool {
     id == crate::hyperdownload::ID || id == "hypertask" || id == crate::ctx_menu::INALTERM || id == "hypersnip" || (cfg!(windows) && id == "hyperdrive")
 }
