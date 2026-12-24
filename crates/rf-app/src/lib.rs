@@ -142,6 +142,7 @@ mod seasonal;
 mod settings_nav;
 mod settings_related;
 mod settings_reset;
+mod settings_search;
 mod settings_spec;
 mod spring_load;
 mod suggest;

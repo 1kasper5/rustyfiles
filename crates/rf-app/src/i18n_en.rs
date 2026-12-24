@@ -3866,6 +3866,21 @@ pub const EN: &[(&str, &str)] = &[
     // Settings: the page reset lists what changes (settings redesign 4.6)
     ("ve {n} ayar daha", "and {n} more settings"),
     ("{page} sayfasının ayarları: {n}", "Settings on the {page} page: {n}"),
+    ("HyperGlass ekran görüntülerine ve kayıtlara girmez: başka bir malzeme seçin, örneğin Düz.", "HyperGlass is left out of screenshots and recordings: choose another material, Solid for example."),
+    ("Düz arka plan, Dock'un camını kapatır.", "Solid background turns the Dock's glass off."),
+    ("Windows'un kendi görev çubuğunun yukarı kaymasını önler.", "Keeps Windows' own taskbar from sliding up."),
+    ("Dock, bir pencere büyütülmüşken inceldiği boyuttan yeniden büyür.", "The Dock grows back from small when a window is maximized."),
+    ("Animasyonlar ayarı yalnızca yumuşak geçişleri kaldırır; büyümeyi durdurmak için burada Kapalı'yı seçin.", "The Animations setting only takes the easing away; to stop the growing, choose Off here."),
+    ("Tek çubuk için “Pencereler dock'un altına girmesin” açık olmalı; otomatik gizleme açık kalabilir.", "One bar needs “Keep windows from going under the dock” on; auto-hide may stay on."),
+    ("Klasörler ve Win+E rustyfiles'ta açılır.", "Folders and Win+E open in rustyfiles."),
+    ("“Explorer'ın yanında” seçeneğini seçin.", "Choose “Beside Explorer”."),
+    ("“Windows başladığında rustyfiles'ı aç” ayarını kapatın.", "Turn off “Open rustyfiles when Windows starts”."),
+    ("Alt+Tab Dock'la birlikte gelir: Dock kapalıyken Windows'un kendi Alt+Tab'ı açılır.", "Alt+Tab comes with the Dock: while the Dock is off, Windows' own Alt+Tab opens."),
+    ("Kararlı'ya dönünce bir sonraki kararlı sürüm çıkana kadar bu sürüm kalır.", "Going back to Stable keeps this version until the next stable one is out."),
+    ("Klasör ağacı açıkken sürücüler ağacın içindedir.", "With the folder tree on, the drives are in the tree."),
+    ("Düzenini değiştirdiğiniz klasörler kendi düzenini korur.", "Folders whose layout you changed keep their own layout."),
+    ("Seyrek kullanılan komutlar Shift+sağ tıkla gelir.", "Rare commands come with Shift+right-click."),
+    ("Windows 11'in kendi menüsü sunulmaz: rustyfiles'ın menüsü ya da klasik menü açılır.", "Windows 11's own menu is not offered: rustyfiles' menu or the classic one opens."),
 ];
 
 

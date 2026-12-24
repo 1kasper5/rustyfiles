@@ -387,89 +387,36 @@ fn note_setting(title: &str, desc: Option<&str>) {
     });
 }
 
-/// The words people use for a setting when they ask for it (on Discord and GitHub, December 2026) that its own title and description
-/// do not hold: the search finds the setting by them too, in English and in Turkish. Keyed by the setting's title (its Turkish
-/// source text, as drawn); a test checks that every title still exists.
-const SEARCH_WORDS: &[(&str, &str)] = &[
-    ("Güncelleme kanalı", "update channel stable canary nightly beta test builds prerelease güncelleme kanal beta test"),
-    ("Arka plan malzemesi", "glass transparent see-through blur acrylic mica solid screenshot screen sharing cam şeffaf saydam bulanık ekran görüntüsü paylaşım"),
-    ("Açılır menü malzemesi", "glass transparent blur right-click context menu cam şeffaf saydam sağ tık"),
-    ("Düz arka plan", "glass transparent see-through blur opaque taskbar screenshot screen sharing cam şeffaf saydam bulanık görev çubuğu ekran görüntüsü"),
-    ("Simge büyütme", "zoom magnify hover grow bigger animation icons taskbar yakınlaştır büyüt büyüme hover animasyon simge görev çubuğu"),
-    ("Pencere büyütüldüğünde dock'u incelt", "zoom grow hover bigger smaller shrink taskbar animation maximized büyüme küçülme görev çubuğu animasyon"),
-    ("Windows görev çubuğu tamamen gizli kalsın", "taskbar slides pops up auto-hide autohide windows taskbar shows görev çubuğu otomatik gizle çıkıyor beliriyor"),
-    ("Dock'u otomatik gizle", "taskbar auto-hide autohide hide görev çubuğu otomatik gizle sakla"),
-    ("Dock boyutu", "size bigger smaller icons tray scale boyut büyük küçük simge tepsi"),
-    ("Sıkışık tepsi", "tray icons spacing system tray notification area tepsi simge aralık bildirim alanı"),
-    ("Windows Görev Yöneticisi yerine HyperTask'ı aç", "task manager taskmgr ctrl shift esc görev yöneticisi"),
-    ("Ctrl+Shift+Esc HyperTask'i açsın", "task manager taskmgr ctrl shift esc shortcut keyboard görev yöneticisi kısayol tuş"),
-    ("Klasör boyutlarını hesapla", "folder size sizes size column klasör boyutu boyut sütunu"),
-    ("Küçük resimleri göster", "thumbnails previews pictures images önizleme resim görsel"),
-    ("Boşluk QuickLook'u açsın", "space spacebar preview quick look boşluk tuşu önizleme"),
-    ("Sağ tık menüsünde her zaman tüm komutlar", "right-click context menu missing commands shift create shortcut sağ tık eksik komut kısayol oluştur"),
-    ("Animasyonlar", "animation motion effects reduce animasyon hareket efekt"),
-    ("Hızlı dosya işlemleri", "copy move speed slow stuck engine kopyala taşı hız yavaş takılıyor motor"),
-    ("Başka yerden açılan klasörler", "new tab new window separate windows open folder tabs explorer win+e double click desktop yeni sekme yeni pencere ayrı pencere klasör aç sekmeler masaüstü"),
-    ("Varsayılan dosya yöneticisi olarak ayarla", "default file explorer win+e replace explorer open folders varsayılan dosya gezgini explorer yerine"),
-    ("Explorer'da açılan klasör pencereleri", "file explorer windows replace explorer catch dosya gezgini explorer yerine"),
-    ("Windows kabuğu olarak rustyfiles (deneysel)", "shell explorer.exe replace explorer desktop taskbar start menu kabuk masaüstü görev çubuğu başlat"),
-    ("Pencere kapatılınca arka planda çalışmaya devam et", "background tray fast start win+e speed arka plan tepsi hızlı açılış"),
-    ("Windows başladığında rustyfiles'ı aç", "startup autostart boot sign in başlangıç otomatik başlat açılış"),
-    ("Oturum açıldığında rustyfiles'ı aç", "startup autostart boot sign in login başlangıç otomatik başlat açılış"),
-    ("Güncellemeden sonra yenilikleri göster", "whats new changelog release notes update tab page yenilikler sürüm notları güncelleme sekme"),
-    ("Masaüstüne kar yağsın", "snow falling desktop wallpaper new year christmas winter flakes kar masaüstü yılbaşı снег рабочий стол новый год снежинки"),
-    ("Kar tanesi sayısı", "snow flakes amount density many thick kar yoğunluk снег снежинки количество густота плотность"),
-    ("Kar tanesi boyutu", "snow flake size big small kar büyüklük снег размер снежинок крупные мелкие"),
-    ("Düşme hızı", "snow falling speed fast slow kar hız снег скорость падения быстро медленно"),
-    ("Yana salınım", "snow sway wind sideways drift kar rüzgar снег ветер качание вбок"),
-    ("Ses simgesine sağ tık menüyü açsın", "sound volume right click menu output devices speakers mixer ses sağ tık menü çıkış aygıtı hoparlör karıştırıcı"),
-    ("Yeniden başlat ve kapat sormadan çalışsın", "shutdown power confirm confirmation restart yeniden başlat kapat onay"),
-];
-
-/// [`SEARCH_WORDS`] of a setting by its title as drawn, in whatever language is active ("" when it has none).
-fn search_words(title: &str) -> &'static str {
-    SEARCH_WORDS.iter().find(|(t, _)| *t == title || crate::i18n::t(t) == title).map_or("", |(_, w)| w)
+/// The words a setting's page gives it for the search: the page's name and blurb, and its category's name, as shown and in
+/// English (issue 3448: "HyperMouse" finds that page's settings although neither setting spells the page's name).
+pub(crate) fn page_words(sub: Sub) -> String {
+    let info = nav::info(sub);
+    let cat = nav::CATS.iter().find(|c| c.0 == info.cat).map_or("", |c| c.2);
+    let mut words: Vec<&str> = Vec::new();
+    for text in [info.name, info.shown_name(), info.blurb, cat] {
+        words.push(text);
+        words.push(crate::i18n::t(text));
+        words.extend(crate::i18n::english_of(text));
+        words.extend(crate::i18n::english_of(crate::i18n::t(text)));
+    }
+    words.join(" ")
 }
 
-/// The settings whose title, description or [`SEARCH_WORDS`] have every word of `query` (case-insensitive). The name and blurb of
-/// the sub-page a setting lives on count too (issue 3448): "HyperMouse" and "hyper mouse" find that page's settings although
-/// neither setting spells the page's name, and "Scrolling and mouse" finds the one setting on that page.
-///
-/// The settings that have the words themselves (title, description, search words) come first, then those found only through their
-/// page's name or blurb (issue 4694: "weather" listed the whole "Start, search, weather" page in page order, the weather city at the
-/// bottom). Each part keeps the pages' order.
-fn matching(all: Vec<Found>, query: &str) -> Vec<Found> {
-    let words: Vec<String> = query.split_whitespace().map(rf_core::entry::fold_case).collect();
-    let own_match = |f: &Found| {
-        let desc = f.desc.as_deref().unwrap_or("");
-        let english = [crate::i18n::english_of(&f.title), crate::i18n::english_of(desc)];
-        let text = rf_core::entry::fold_case(&format!("{} {} {} {}", f.title, desc, english.iter().flatten().copied().collect::<Vec<_>>().join(" "), search_words(&f.title)));
-        words.iter().all(|w| text.contains(w.as_str()))
-    };
-    let mut found = matching_any(all, &words);
-    // (a stable sort: each part stays in the pages' order)
-    found.sort_by_key(|f| !own_match(f));
-    found
-}
-
-/// [`matching`] before the order: every setting the words find, its page's name included.
-fn matching_any(all: Vec<Found>, words: &[String]) -> Vec<Found> {
+/// The settings the search finds for `query`, best first, with how each was found (`settings_search`, design 3). A setting drawn
+/// twice on a page is one result, and one on a page this system leaves out (the Dock's on Linux) is none.
+fn ranked(all: Vec<Found>, query: &str) -> Vec<(Found, crate::settings_search::Hit)> {
     let mut seen = HashSet::new();
-    all.into_iter()
-        .filter(|f| {
-            // (the English name too, in any other language: issue 381, a setting known from an English issue or changelog)
-            let desc = f.desc.as_deref().unwrap_or("");
-            let info = nav::info(f.sub);
-            let page = [info.name, info.shown_name(), crate::i18n::t(info.shown_name()), info.blurb, crate::i18n::t(info.blurb)];
-            let english = [crate::i18n::english_of(&f.title), crate::i18n::english_of(desc), crate::i18n::english_of(info.name), crate::i18n::english_of(info.shown_name()), crate::i18n::english_of(info.blurb)];
-            let text = rf_core::entry::fold_case(&format!("{} {} {} {} {}", f.title, desc, page.join(" "), english.iter().flatten().copied().collect::<Vec<_>>().join(" "), search_words(&f.title)));
-            !words.is_empty() && words.iter().all(|w| text.contains(w.as_str()))
-        })
-        // (a setting drawn twice on a page is one result)
-        .filter(|f| seen.insert((f.title.clone(), f.sub)))
-        // (not one on a page this system leaves out: the Dock's on Linux)
-        .filter(|f| nav::on_this_system(f.sub))
-        .collect()
+    let all: Vec<Found> = all.into_iter().filter(|f| seen.insert((f.title.clone(), f.sub))).filter(|f| nav::on_this_system(f.sub)).collect();
+    let docs: Vec<crate::settings_search::Doc> = all
+        .iter()
+        .map(|f| crate::settings_search::Doc { title: f.title.clone(), desc: f.desc.clone().unwrap_or_default(), page: page_words(f.sub) })
+        .collect();
+    crate::settings_search::search(&docs, query).into_iter().map(|h| (all[h.index].clone(), h)).collect()
+}
+
+/// [`ranked`] without the how.
+fn matching(all: Vec<Found>, query: &str) -> Vec<Found> {
+    ranked(all, query).into_iter().map(|(f, _)| f).collect()
 }
 
 /// Every setting of every page: the pages are built once with the builders noting their texts.
@@ -8292,7 +8239,7 @@ mod search_tests {
     /// The words people ask with find the setting they mean, and every setting the list names still exists under that title.
     #[test]
     fn settings_are_found_by_the_words_people_ask_with() {
-        for (title, _) in super::SEARCH_WORDS {
+        for (title, _) in crate::settings_search::WORDS {
             assert!(crate::i18n_en::EN.iter().any(|(tr, _)| tr == title), "no setting is called {title:?} any more");
         }
         let f = |title: &str| Found { title: title.into(), desc: None, sub: Sub::AppearanceTheme, expander: None };
