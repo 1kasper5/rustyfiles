@@ -2367,6 +2367,8 @@ pub struct Settings {
     pub dock_edge_gap: u8,
     /// The size of the window previews over the Dock's icons, in percent of the normal (issue 463): 80, 100, 130 or 160.
     pub dock_preview_size: u8,
+    /// Hover previews open closer to the Dock's glass (off by default).
+    pub dock_preview_near: bool,
     /// Apps never shown in the dock: program file names or app names, separated by commas (the same request).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub dock_ignored_apps: String,
@@ -3076,6 +3078,7 @@ impl Default for Settings {
             dock_corner_radius: 24,
             dock_edge_gap: 4,
             dock_preview_size: 100,
+            dock_preview_near: false,
             dock_ignored_apps: String::new(),
             dock_fullscreen_ignored_apps: String::new(),
             dock_search: DockSearch::Field,

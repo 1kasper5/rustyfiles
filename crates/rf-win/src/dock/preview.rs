@@ -251,8 +251,30 @@ pub fn icon_gap_with(dock: f32, peak: f32) -> f32 {
 /// area is narrowed to it; one taller than the room above the dock is shortened to that room. `scale` is the monitor's (the pop-up's
 /// own contents do not follow the dock's size); `dock` is the dock's size factor, which only moves the pop-up higher.
 pub fn above_icon(icon_center: i32, glass_top: i32, size: (f32, f32), scale: f32, dock: f32, work: Rect) -> Rect {
+    above_icon_with_gap(icon_center, glass_top, size, scale, icon_gap(dock), work)
+}
+
+/// The hover preview's own gap above the glass with the near-preview setting on, logical px: a small step over the glass, or over
+/// the grown icon under the pointer when that stands higher (`icon_reach`).
+pub const PREVIEW_GAP: f32 = 8.0;
+/// Clearance kept between a grown icon's top and a near preview, logical px.
+pub const ICON_CLEAR: f32 = 2.0;
+
+/// How far an icon grows above the glass's top edge at its peak magnification (`foot` is its baseline height above the glass's bottom
+/// edge, in dock units). Zero when it stays inside the glass.
+pub fn icon_reach(peak: f32, foot: f32) -> f32 {
+    (foot + super::layout::ICON_REST * peak - super::layout::MIDDLE_HEIGHT).max(0.0)
+}
+
+/// The near preview's gap above the glass, logical px, clear of an icon with `reach` on a dock of size factor `dock`.
+pub fn preview_gap(reach: f32, dock: f32) -> f32 {
+    PREVIEW_GAP.max(reach.max(0.0) * super::size::sane(dock) + ICON_CLEAR)
+}
+
+/// [`above_icon`] with an explicit gap in logical px (for a hover preview that does not use `icon_gap(dock)`).
+pub fn above_icon_with_gap(icon_center: i32, glass_top: i32, size: (f32, f32), scale: f32, gap: f32, work: Rect) -> Rect {
     let w = px(size.0, scale).clamp(1, work.width().max(1));
-    let gap = px(icon_gap(dock), scale);
+    let gap = px(gap, scale);
     let room = (glass_top - gap - work.top).max(1);
     let h = px(size.1, scale).clamp(1, room);
     let bottom = glass_top - gap;
@@ -287,7 +309,12 @@ pub fn at_pointer(cursor: (i32, i32), size: (f32, f32), scale: f32, work: Rect) 
 
 /// The room above the dock's glass for a pop-up, logical px (what [`above_icon`] shortens a tall pop-up to).
 pub fn room_above(glass_top: i32, scale: f32, dock: f32, work: Rect) -> f32 {
-    let room = (glass_top - px(icon_gap(dock), scale) - work.top).max(1);
+    room_above_with_gap(glass_top, scale, icon_gap(dock), work)
+}
+
+/// [`room_above`] with an explicit gap in logical px.
+pub fn room_above_with_gap(glass_top: i32, scale: f32, gap: f32, work: Rect) -> f32 {
+    let room = (glass_top - px(gap, scale) - work.top).max(1);
     room as f32 / scale.max(0.01)
 }
 
@@ -1188,4 +1215,31 @@ mod tests {
         assert_eq!(l.card_at((1.0, 1.0)), None, "the window's own padding");
         assert_eq!(l.card_at((-5.0, 10.0)), None);
     }
+    #[test]
+    fn a_near_preview_stands_a_small_step_over_the_glass_and_clear_of_the_grown_icon() {
+        use super::super::magnify::Strength;
+        let foot = 14.0; // (72 - 44) / 2, middle island's baseline without labels
+        for s in [Strength::Off, Strength::Subtle] {
+            assert_eq!(icon_reach(s.peak(), foot), 0.0, "{s:?}");
+            assert_eq!(preview_gap(icon_reach(s.peak(), foot), 1.0), PREVIEW_GAP);
+        }
+        let full = icon_reach(Strength::Full.peak(), foot);
+        assert!((full - 10.2).abs() < 1e-3, "{full}");
+        assert!((preview_gap(full, 1.0) - 12.2).abs() < 1e-3);
+        let named = icon_reach(Strength::Full.peak(), foot + 13.0);
+        assert!(named > icon_gap(1.0), "with labels the grown icon stands higher than the pop-up gap");
+        assert!(preview_gap(named, 1.0) >= named + ICON_CLEAR - 1e-3);
+        assert!((preview_gap(full, 1.5) - (10.2 * 1.5 + 2.0)).abs() < 1e-3);
+        assert_eq!(preview_gap(-5.0, 1.0), PREVIEW_GAP);
+        assert_eq!(preview_gap(full, f32::NAN), preview_gap(full, 1.0));
+
+        // with the setting off, above_icon and room_above keep the upstream gap and geometry
+        let normal = above_icon(1_000, 1_334, (200.0, 140.0), 1.0, 1.0, WORK);
+        assert_eq!(normal.bottom, 1_334 - px(icon_gap(1.0), 1.0));
+        // with it on, the preview sits at preview_gap above the glass (8 px when the icon does not reach out)
+        let near = above_icon_with_gap(1_000, 1_334, (200.0, 140.0), 1.0, preview_gap(0.0, 1.0), WORK);
+        assert_eq!(near.bottom, 1_334 - 8);
+        assert!((room_above_with_gap(1_334, 1.0, preview_gap(0.0, 1.0), WORK) - 1_326.0).abs() < 1e-3);
+    }
+
 }
