@@ -5785,8 +5785,9 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     ));
 
     // Files and folders › Clicking and selecting (design 1.4.3, M17): its rows in three groups; the folder size on hover went to
-    // Folder sizes, the pasted picture's format to Copy and move, and "Open folders in a new tab" to Opening folders and windows (M18). The keys of Total Commander and the address bar's rows stay
-    // here until their pages take them (Keyboard and mouse, Toolbar and address bar).
+    // Folder sizes, the pasted picture's format to Copy and move, and "Open folders in a new tab" to Opening folders and windows
+    // (M18). The keys of Total Commander and the address bar's rows stay here until their pages take them (Keyboard and mouse,
+    // Toolbar and address bar).
     part_at(v.len(), Sub::FilesBehaviour);
     v.push(section(p, t!("Açma")));
     v.push(card(
