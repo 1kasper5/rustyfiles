@@ -933,7 +933,9 @@ fn modified_bar(p: &Palette, row: &RowMenu) -> AnyElement {
     }
 }
 
-/// The … button at the row's end: drawn on hover only (it keeps its room, so nothing moves when it comes), 32 px to hit.
+/// The … button at the row's end: drawn on hover only (it keeps its room, so nothing moves when it comes), 32 px to hit. Hidden,
+/// not see-through, until then: GPUI paints no listener of a hidden element, so an unseen button cannot be clicked where it sits
+/// (it was `opacity(0.)`, which still took the click). Tab does not reach it yet (design 4.12, step M24).
 fn menu_button(p: &Palette, row: RowMenu) -> AnyElement {
     let pressed = p.pressed;
     div()
@@ -946,8 +948,8 @@ fn menu_button(p: &Palette, row: RowMenu) -> AnyElement {
         .justify_center()
         .rounded(crate::theme::RADIUS_SM)
         .cursor_pointer()
-        .opacity(0.)
-        .group_hover(ROW_GROUP, |s| s.opacity(1.))
+        .invisible()
+        .group_hover(ROW_GROUP, |s| s.visible())
         .hover(move |s| s.bg(pressed))
         .tooltip(|_, cx| rf_ui::tooltip::text(t!("Diğer seçenekler"), cx))
         .child(rf_ui::Icon::new(rf_ui::IconName::Ellipsis).size(rf_ui::tokens::icon::SM).text_color(p.text_secondary))
