@@ -1183,7 +1183,7 @@ pub(crate) fn page(p: &Palette, s: &Settings, size_slider: Option<AnyElement>, s
         out.push(section(p, sec.title()));
         // (FAQ D2, "dock from glass to acrylic": the islands have no Acrylic of their own, the one bar has)
         if sec == Section::Glass {
-            out.push(div().pb_1().text_sm().text_color(p.text_secondary).child(t!("Dock'un adaları cam ya da düz olur. Akrilik, tek çubuğun bir görünüşüdür: “Büyütülmüş pencerede dock arka planı” içinde “Bulanık (Acrylic)”.")).into_any_element());
+            out.push(div().pb_1().text_sm().text_color(p.text_secondary).child(t!("Dock'un adaları cam ya da düz olur. Akrilik, tek çubuğun bir görünüşüdür: “Büyütülmüş pencerede dock arka planı” içinde “Bulanık (Acrylic)” (Dock'un görünüşü).")).into_any_element());
         }
         let mut rows = rows.into_iter().peekable();
         while let Some(e) = rows.next() {

@@ -3915,7 +3915,7 @@ pub const EN: &[(&str, &str)] = &[
     ("HyperGlass olan pencereler ekran görüntülerinde, kayıtlarda ve ekran paylaşımında (OBS, Discord aramaları) görünmeyebilir. Bunlar için “Cam yok”u seçin.", "Windows with HyperGlass can be left out of screenshots, recordings and screen sharing (OBS, Discord calls). Choose “No glass” for those."),
     ("Şu an HyperGlass'ı kullanan bir şey yok: pencerenin arka planı HyperGlass değil, Dock da kapalı ya da düz.", "Nothing uses HyperGlass now: the window's background is not HyperGlass, and the Dock is off or solid."),
     ("Dock düz ya da performans kipindeyken cam yoktur: bu ayar yalnızca Dock'un adaları camken işe yarar.", "A solid Dock or the performance mode has no glass: this works only while the Dock's islands are glass."),
-    ("Dock'un adaları cam ya da düz olur. Akrilik, tek çubuğun bir görünüşüdür: “Büyütülmüş pencerede dock arka planı” içinde “Bulanık (Acrylic)”.", "The Dock's islands are glass or solid. Acrylic is a look of the one bar: “Blur (Acrylic)” under “Dock backdrop when maximized”."),
+    ("Dock'un adaları cam ya da düz olur. Akrilik, tek çubuğun bir görünüşüdür: “Büyütülmüş pencerede dock arka planı” içinde “Bulanık (Acrylic)” (Dock'un görünüşü).", "The Dock's islands are glass or solid. Acrylic is a look of the one bar: “Blur (Acrylic)” under “Dock backdrop when maximized” (Dock look)."),
     ("Dock kapalı: bu ayar yalnızca Dock çalışırken işe yarar.", "The Dock is off: this works only while the Dock runs."),
     // the Dock pages regrouped by the settings redesign (M16)
     ("Dock ve masaüstü", "Dock and desktop"),
