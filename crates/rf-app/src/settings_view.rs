@@ -1229,9 +1229,29 @@ impl Kid {
 pub(crate) fn inert_row(row: AnyElement) -> AnyElement {
     div()
         .relative()
+        // The cover stops the mouse only: Tab still reaches a control under it (GPUI has no way for a parent to take its children
+        // out of the tab order), and Enter / Space would flip it. So the keys a control takes are kept from it here, in the capture
+        // phase, before the control's own listeners run. Tab and the shortcuts are actions, matched before these listeners, so
+        // focus can still move on and away.
+        .capture_key_down(|e, _, cx| {
+            if control_key(&e.keystroke) {
+                cx.stop_propagation();
+            }
+        })
+        .capture_key_up(|e, _, cx| {
+            if control_key(&e.keystroke) {
+                cx.stop_propagation();
+            }
+        })
         .child(div().opacity(0.55).child(row))
         .child(div().absolute().top_0().left_0().size_full().occlude())
         .into_any_element()
+}
+
+/// The keys that change a focused control of a row: Enter and Space click it, the arrows and Home / End / Page Up / Down step a
+/// slider or a list.
+fn control_key(k: &Keystroke) -> bool {
+    matches!(k.key.as_str(), "enter" | "space" | "left" | "right" | "up" | "down" | "home" | "end" | "pageup" | "pagedown")
 }
 
 /// The line that says what a row (or the rows under it) waits for, with a button that turns it on (design 4.4 and 4.5): `label`
