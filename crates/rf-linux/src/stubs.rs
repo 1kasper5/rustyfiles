@@ -1912,14 +1912,6 @@ pub mod thumb_disk {
     pub fn put_safe(_store: &Store, _key: &Key, _b: &Bgra) {}
 }
 
-pub mod embedded_thumb {
-    use std::path::Path;
-    use crate::thumbs::Bgra;
-    pub fn set_enabled(_on: bool) {}
-    pub fn handles(_path: &Path) -> bool { false }
-    pub fn thumbnail(_path: &Path, _size: u32) -> Option<Bgra> { None }
-}
-
 pub mod wt_profiles {
     use crate::thumbs::Bgra;
     #[derive(Clone)]
