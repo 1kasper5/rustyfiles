@@ -857,7 +857,7 @@ fn shows_results_again(ev: &rf_ui::input::InputEvent) -> bool {
 }
 
 /// Back in Settings (the tab's Back, Alt+Left, the mouse's back button): from a page opened from the search back to its results;
-/// else one level up (`nav::up`). False when the tab's own Back is to go on.
+/// else one level up (`nav::up`: a later page of a category to its first page). False when the tab's own Back is to go on.
 pub fn go_up(cx: &mut App) -> bool {
     let step = { let u = ui(cx); back_step(&u.query_now, u.result_for.as_deref(), u.at) };
     if step == BackStep::Results {
@@ -2077,7 +2077,8 @@ fn path_text(sub: Sub) -> String {
     if nav::subs(info.cat).len() > 1 { format!("{cat} › {}", crate::i18n::t(info.shown_name())) } else { cat.to_string() }
 }
 
-/// The path above a sub-page's title: its category's name, a click away from the category's first page.
+/// The path above a sub-page's title: "Category ›", a click away from the category's first page (design 4.2). It reads as a path,
+/// not as a Back arrow: on the first page itself there is nothing to go back to.
 fn path_row(p: &Palette, cat: Cat, cat_name: &str) -> AnyElement {
     h_flex()
         .id("settings-path")
@@ -2091,8 +2092,8 @@ fn path_row(p: &Palette, cat: Cat, cat_name: &str) -> AnyElement {
             open_place(Place::cat(cat), cx);
             window.refresh();
         })
-        .child(Icon::new(L::ChevronLeft).size(icon::SM))
         .child(cat_name.to_string())
+        .child(Icon::new(L::ChevronRight).size(icon::SM))
         .into_any_element()
 }
 
@@ -8967,8 +8968,8 @@ mod placement_tests {
         let sub = Place::sub(Sub::FilesCopy);
         assert_eq!(back_step("kopya", Some("kopya"), sub), BackStep::Results);
         assert_eq!(back_step("kopya", None, sub), BackStep::Leave, "the results are on screen");
-        // (no list of cards to go up to: the tab's own Back)
-        assert_eq!(back_step("", None, sub), BackStep::Leave);
+        // a later page of a category goes up to its first page; the first page is the top, the tab's own Back goes on
+        assert_eq!(back_step("", None, sub), BackStep::To(Place::cat(Cat::Files)));
         assert_eq!(back_step("", None, Place::cat(Cat::Files)), BackStep::Leave);
         // a box cleared since a result was picked: that pick is over
         assert_eq!(super::result_for_now("", Some("kopya")), None);
