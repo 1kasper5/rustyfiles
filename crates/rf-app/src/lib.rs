@@ -143,8 +143,14 @@ mod shell_view;
 mod select_box;
 mod seasonal;
 mod settings_nav;
+mod settings_cards;
+mod settings_changed;
+mod settings_overview;
 mod settings_related;
 mod settings_reset;
+mod settings_risky;
+mod settings_search;
+mod settings_spec;
 mod spring_load;
 mod suggest;
 mod notices;
@@ -169,6 +175,7 @@ mod quick_commands;
 mod quick_jump;
 mod quick_search;
 mod quicklook;
+mod glass_preset;
 mod run_mode;
 #[cfg(windows)]
 mod seer;
@@ -1532,9 +1539,9 @@ pub fn main() {
     // non-folders: hand those back to Explorer so nothing becomes unreachable.
     // The folder check is bounded: an offline network path must not keep the window from
     // appearing for the whole SMB timeout. Undecided after 2 s = treat as a (slow) folder.
-    // `--settings=directlook`: DirectLook'un simge menüsünden "DirectLook ayarları"
-    // `--settings=speed`: straight to Settings → Speed test
-    // `--settings=dock`: straight to Settings → Dock
+    // `--settings=<category>/<page>#<id>` (design 4.13, `settings_nav::place_from_arg`): `preview/directlook` from DirectLook's
+    // tray menu, `dock/dock` from the Dock, `system/diagnostics#action:speed_test` for the speed test; the old names
+    // (`directlook`, `dock`, `speed`, `shell/dockright`...) still open what they opened
     let settings_arg = std::env::args().nth(1).and_then(|a| a.strip_prefix("--settings=").map(str::to_string));
     let open_look_settings = settings_arg.is_some();
     // `--pick <pipe>`: an app's Open/Save dialog (rustyfiles_dialog.dll) asks for a file
@@ -2003,7 +2010,7 @@ pub fn main() {
         keymap_editor::init(cx);
         theme::follow_system_accent(cx);
         if let Some(page) = &settings_arg {
-            settings_view::open_place(settings_nav::place_from_arg(page), cx);
+            settings_view::open_link(page, cx);
         }
         // copies and moves keep a crash-safe journal there (see rf_win::fastcopy)
         if let Some(d) = settings::app_dir() {

@@ -939,6 +939,17 @@ pub fn copy(sources: &[PathBuf], dest_dir: &Path, tracker: &Tracker, threads: us
 pub fn transfer(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, tracker: Arc<Tracker>) -> anyhow::Result<bool> {
     // an item arrives under the last part of its path: that has to be its own name, not its short one (issue 4924)
     let sources = &crate::wide::long_names(sources)[..];
+    // the names a conflict answer gave are keyed by the items as the caller named them: their keys get the same long names, or
+    // "Keep both" and "Rename" lost their new names wherever a folder above the items had a short form (C:\Users\RUNNER~1, a
+    // profile folder of a long user name: CI's run of #5683)
+    {
+        let mut names = tracker.names.lock().unwrap();
+        if !names.is_empty() {
+            let old: Vec<_> = names.drain().collect();
+            let keys = crate::wide::long_names(&old.iter().map(|(k, _)| k.clone()).collect::<Vec<_>>());
+            names.extend(keys.into_iter().zip(old.into_iter().map(|(_, v)| v)));
+        }
+    }
     // A folder into itself or one of its own subfolders is refused here, before the destination is made or a byte is read (issue 3283):
     // the plan below only compared names, and what it let through reached an engine that walks what it has just written.
     crate::fileops::refuse_into_own_folder(sources, dest_dir)?;
@@ -1775,7 +1786,8 @@ mod tests {
         let b = std::env::temp_dir().join(format!("rf-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&b);
         std::fs::create_dir_all(&b).unwrap();
-        b
+        // (the temp folder in its long form: a runner's is C:\Users\RUNNER~1, and what the engine reports is long)
+        crate::wide::long_names(&[b]).remove(0)
     }
 
     fn tree(root: &Path) {

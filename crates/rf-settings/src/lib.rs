@@ -2480,10 +2480,10 @@ pub struct Settings {
     pub dock_all_desktops: bool,
 
     // ---- The dock's parts (shell/: `rustyfiles --shell`, the dock's process). ONE switch starts them all: `dock_enabled` (Settings ->
-    // Dock). These five are the parts' own values, kept in the file under their old names as TROUBLESHOOTING OVERRIDES that the page
-    // shows no switch for: a part runs when `dock_enabled` is on AND its own value is not false (`dock/parts.rs` is the rule). Their
-    // default is true. Files written before the one switch hold `false` here (the old default was written into every saved file):
-    // a false is read as "held off", the Dock page says so in one line and "Hepsini aç" clears it.
+    // Dock). These are the parts' own values, kept in the file under their old names: a part runs when `dock_enabled` is on AND its own
+    // value is not false (`dock/parts.rs` is the rule). Their default is true. Since the settings redesign's M28 each has its own
+    // switch on the page of what it replaces, mirrored under the Dock switch. Files written before the one switch hold `false` here
+    // (the old default was written into every saved file): a false is read as "held off", and that part's switch shows it off.
     /// Our desktop (the wallpaper, the icons) is drawn over Explorer's, one window per monitor, while the shell host runs. Explorer's
     /// desktop stays underneath and is visible again when the host stops.
     pub shell_desktop_cover: bool,
@@ -2566,6 +2566,14 @@ pub struct Settings {
     pub hd_downloads: String,
     /// Files from a trusted device are taken without asking, into the folder above (on).
     pub ferry_auto_accept_trusted: bool,
+    // ---- Settings' own memory (the settings redesign, design 4.2 and 6.8; kept by every reset and left out of an export)
+    /// The last settings changed, newest first, at most 20: (the field, its value before the change as TOML, when in ms). The
+    /// Overview shows five of them with an Undo.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings_recent: Vec<(String, String, i64)>,
+    /// The address of the Settings page shown last (`dock/look`); empty: Settings opens on the Overview.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub settings_page: String,
 }
 
 /// Settings -> General: closing the window's only tab.
@@ -3152,6 +3160,8 @@ impl Default for Settings {
             ferry_inbox: String::new(),
             hd_downloads: String::new(),
             ferry_auto_accept_trusted: true,
+            settings_recent: Vec::new(),
+            settings_page: String::new(),
         }
     }
 }

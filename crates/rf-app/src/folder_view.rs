@@ -10626,7 +10626,7 @@ impl FolderView {
                 if show_sync {
                     cells.push((ColKey::Sync, self.sortx_header("h-sync", t!("Eşitleme durumu"), w[6], SortKey::Sync, p, cx).child(handle(6, cx))));
                 }
-                for (i, (id, label)) in [("h-gmsg", t!("Son commit mesajı")), ("h-gauth", t!("Commit yazarı")), ("h-gdate", t!("Commit tarihi")), ("h-ghash", t!("Commit hash"))].into_iter().enumerate() {
+                for (i, (id, label)) in [("h-gmsg", t!("Son commit mesajı")), ("h-gauth", t!("Commit yazarı")), ("h-gdate", t!("Commit tarihi")), ("h-ghash", t!("Commit kimliği"))].into_iter().enumerate() {
                     if vis.commit[i] {
                         cells.push((ColKey::commit(i), plain(id, label, w[7 + i]).child(handle(7 + i, cx))));
                     }
@@ -14879,6 +14879,9 @@ impl Render for FolderView {
             }
             Location::WhatsNew => {
                 // (no slide of the tab's content on top: the page enters by itself, a stagger of its parts)
+                // (its cards hide a button to an add-on's page while that add-on is not installed: which ones are is read here too,
+                // off this thread, as Settings may never have been drawn yet)
+                crate::addons_page::watch_pages(cx);
                 crate::whats_new::render(&p, cx, &self.settings_scroll)
             }
             Location::RecycleBin => {
