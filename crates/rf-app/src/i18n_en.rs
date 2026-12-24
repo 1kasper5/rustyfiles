@@ -4085,7 +4085,6 @@ pub const EN: &[(&str, &str)] = &[
     ("Hızlı kurulum ve öneriler", "Quick setup and tips"),
     ("Açılışta", "At the start"),
     // the Previews category (M19)
-    ("Önizlemeler", "Previews"),
     ("Boşlukla önizleme (DirectLook)", "Space preview (DirectLook)"),
     ("DirectLook'un gösterdikleri", "What DirectLook shows"),
     ("Resim zemini, videolar, metin, önizlenecek dosyalar", "Picture background, videos, text, files to preview"),
