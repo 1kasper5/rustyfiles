@@ -66,9 +66,11 @@ pub enum Sub {
     HyperSearch,
     FileSearch,
     DockGeneral,
+    DockLook,
     DockLeft,
     DockMiddle,
     DockRight,
+    DockAltTab,
     Desktop,
     WindowsExplorer,
     WindowsStartup,
@@ -99,7 +101,9 @@ pub const CATS: [(Cat, L, &str); 13] = [
     (Cat::ContextMenu, L::Menu, "Sağ tık menüsü"),
     (Cat::Input, L::Keyboard, "Klavye ve fare"),
     (Cat::Search, L::Search, "Arama"),
-    (Cat::Shell, L::PanelBottom, "Dock ve kabuk"),
+    // (design 2.2: "Dock and desktop" says what people did not know, that the Dock brings a desktop, FAQ #8; the shell's switch went
+    // to "rustyfiles ve Windows")
+    (Cat::Shell, L::PanelBottom, "Dock ve masaüstü"),
     (Cat::Look, L::Eye, "DirectLook"),
     (Cat::Addons, L::Package, "Eklentiler"),
     (Cat::Advanced, L::Wrench, "Gelişmiş"),
@@ -119,14 +123,10 @@ pub struct SubInfo {
 }
 
 impl SubInfo {
-    /// The page's name as shown: the Dock's island pages are "top" and "bottom" with the Dock on the right edge of the screen
-    /// (discussion 1594: "Dock: left island" named the island at the top). Turkish source text, translated where it is drawn.
+    /// The page's name as shown. Turkish source text, translated where it is drawn. (The Dock's island pages were "top" and "bottom"
+    /// with the Dock on the right edge of the screen, discussion 1594; they are named by what is on them now, design 2.2, M16.)
     pub fn shown_name(&self) -> &'static str {
-        match (self.sub, crate::settings::dock_on_right()) {
-            (Sub::DockLeft, true) => "Dock: üst ada",
-            (Sub::DockRight, true) => "Dock: alt ada",
-            _ => self.name,
-        }
+        self.name
     }
 }
 
@@ -135,7 +135,7 @@ const fn s(sub: Sub, cat: Cat, icon: L, name: &'static str, blurb: &'static str,
 }
 
 /// Every sub-page, in the order its category lists them.
-pub static SUBS: [SubInfo; 50] = [
+pub static SUBS: [SubInfo; 52] = [
     s(Sub::GeneralLanguage, Cat::General, L::Languages, "Dil ve bölge", "Arayüzün dili, tarih ve boyut biçimi", true),
     s(Sub::GeneralStartup, Cat::General, L::Power, "Başlangıç", "Açılışta ne açılır, Hızlı kurulum ve öneriler", true),
     s(Sub::GeneralOps, Cat::General, L::ListChecks, "İşlemler ve bildirimler", "Kopyalama ilerlemesi, bitince bildirim ve ses", true),
@@ -173,10 +173,14 @@ pub static SUBS: [SubInfo; 50] = [
     s(Sub::HyperMouse, Cat::Input, L::MousePointer, "HyperMouse", "İmleç hareket bulanıklığı, sallayınca büyüyen imleç", true),
     s(Sub::HyperSearch, Cat::Search, L::Search, "HyperSearch", "Her yerden arama: kısayolu, web araması, yer imleri", true),
     s(Sub::FileSearch, Cat::Search, L::FileSearch, "Dosya arama ve dizin", "Klasörlerde arama, hızlı arama dizini", true),
-    s(Sub::DockGeneral, Cat::Shell, L::PanelBottom, "Dock", "Dock'u açma, boyutu, konumu, gizlenmesi, görünüşü", true),
-    s(Sub::DockLeft, Cat::Shell, L::PanelLeft, "Dock: sol ada", "Başlat, arama, hava durumu", true),
-    s(Sub::DockMiddle, Cat::Shell, L::LayoutGrid, "Dock: orta ada", "Uygulamalar, önizlemeler, simgeler", true),
-    s(Sub::DockRight, Cat::Shell, L::PanelRight, "Dock: sağ ada", "Tepsi, saat, takvim, bildirimler", true),
+    s(Sub::DockGeneral, Cat::Shell, L::PanelBottom, "Dock", "Dock'u açma, neleri üstlendiği, boyutu, yeri, gizlenmesi", true),
+    // (the 48-row Dock page split in two, design 1.3.2: its look and its behaviour)
+    s(Sub::DockLook, Cat::Shell, L::Palette, "Dock'un görünüşü", "Dock tarzı, simgelerin boyutu ve büyümesi, köşeler, yazılar, hareket", true),
+    s(Sub::DockLeft, Cat::Shell, L::PanelLeft, "Başlat ve arama", "Başlat menüsü, arama kutusu, Windows tuşu, hava durumu", true),
+    s(Sub::DockMiddle, Cat::Shell, L::LayoutGrid, "Uygulamalar", "Çalışan ve sabitlenmiş uygulamalar, önizlemeler, HyperIsland", true),
+    s(Sub::DockRight, Cat::Shell, L::PanelRight, "Tepsi, saat ve denetim merkezi", "Tepsi simgeleri, ağ ve ses simgeleri, saat, takvim, bildirimler", true),
+    // (FAQ #7: about twenty people looked through every page for the switcher's settings)
+    s(Sub::DockAltTab, Cat::Shell, L::AppWindow, "Alt+Tab", "rustyfiles'ın pencere değiştiricisi ya da Windows'unki", true),
     s(Sub::Desktop, Cat::Shell, L::Monitor, "Masaüstü", "rustyfiles masaüstü ve simgeleri", true),
     s(Sub::LookWindow, Cat::Look, L::Eye, "Pencere", "DirectLook'u açma, penceresi ve davranışı", true),
     s(Sub::LookContent, Cat::Look, L::FileText, "İçerik", "Resim zemini, videolar, metin", true),
@@ -204,7 +208,7 @@ pub fn cat_of(sub: Sub) -> Cat {
 /// Whether a sub-page has something on this system. On Linux the Dock and the rustyfiles desktop do not exist yet (they are
 /// Windows' shell), and their pages were empty: they are left out of the list, the search and the links to them.
 pub fn on_this_system(sub: Sub) -> bool {
-    !(cfg!(target_os = "linux") && matches!(sub, Sub::DockGeneral | Sub::DockLeft | Sub::DockMiddle | Sub::DockRight | Sub::Desktop))
+    !(cfg!(target_os = "linux") && matches!(sub, Sub::DockGeneral | Sub::DockLook | Sub::DockLeft | Sub::DockMiddle | Sub::DockRight | Sub::DockAltTab | Sub::Desktop))
 }
 
 /// A category's sub-pages that are ready, in order.
@@ -351,7 +355,9 @@ pub fn drawn_on(page: crate::settings_spec::Page) -> Sub {
         P::AppearanceSidebar => Sub::AppearanceSidebar,
         P::AppearanceHome => Sub::AppearanceHome,
         P::AppearanceDecorations => Sub::GeneralSeasonal,
-        P::Dock | P::DockLook | P::DockAltTab => Sub::DockGeneral,
+        P::Dock => Sub::DockGeneral,
+        P::DockLook => Sub::DockLook,
+        P::DockAltTab => Sub::DockAltTab,
         P::DockStart => Sub::DockLeft,
         P::DockApps => Sub::DockMiddle,
         P::DockTray => Sub::DockRight,
@@ -443,6 +449,8 @@ pub fn arg_of(sub: Sub) -> &'static str {
         Sub::HyperSearch => "hypersearch",
         Sub::FileSearch => "files",
         Sub::DockGeneral => "dock",
+        Sub::DockLook => "look",
+        Sub::DockAltTab => "alttab",
         Sub::DockLeft => "dockleft",
         Sub::DockMiddle => "dockmiddle",
         Sub::DockRight => "dockright",
@@ -491,7 +499,7 @@ mod tests {
     #[test]
     fn the_dock_and_desktop_pages_are_left_out_on_linux_only() {
         let shell: Vec<Sub> = subs(Cat::Shell).iter().map(|i| i.sub).collect();
-        for sub in [Sub::DockGeneral, Sub::DockLeft, Sub::DockMiddle, Sub::DockRight, Sub::Desktop] {
+        for sub in [Sub::DockGeneral, Sub::DockLook, Sub::DockLeft, Sub::DockMiddle, Sub::DockRight, Sub::DockAltTab, Sub::Desktop] {
             assert_eq!(shell.contains(&sub), !cfg!(target_os = "linux"), "{sub:?}");
         }
         // (the Windows pages are a category of their own on every system: setting the default file manager works on Linux too)
@@ -572,7 +580,7 @@ mod tests {
     }
 
     /// The sub-pages the redesign made (5.1, M14 on): no old argument named them.
-    const NEW_SUBS: [Sub; 4] = [Sub::WindowsExplorer, Sub::WindowsStartup, Sub::WindowsDialogs, Sub::AppearanceGlass];
+    const NEW_SUBS: [Sub; 6] = [Sub::WindowsExplorer, Sub::WindowsStartup, Sub::WindowsDialogs, Sub::AppearanceGlass, Sub::DockLook, Sub::DockAltTab];
     /// The categories it made.
     const NEW_CATS: [Cat; 1] = [Cat::Windows];
 
@@ -659,10 +667,10 @@ mod tests {
         for (cat, _, _) in CATS.iter().filter(|c| !NEW_CATS.contains(&c.0)) {
             assert!(OLD_ARGS.iter().any(|l| l.0 == arg_of_cat(*cat)), "{} is not in the table", arg_of_cat(*cat));
         }
+        // (and each is a page of the new layout, opened by its address)
         for sub in NEW_SUBS {
-            let pair = format!("{}/{}", arg_of_cat(cat_of(sub)), arg_of(sub));
-            let page = New::ALL.iter().copied().find(|p| p.address() == pair).unwrap_or_else(|| panic!("{sub:?}: {pair} is no address"));
-            assert_eq!(drawn_on(page), sub, "{pair}");
+            let page = New::ALL.iter().copied().find(|p| drawn_on(*p) == sub).unwrap_or_else(|| panic!("{sub:?} draws no page"));
+            assert_eq!(place_from_arg(page.address()).place, Some(Place::sub(sub)), "{}", page.address());
         }
         for (old, new, now, whole) in OLD_ARGS.iter().copied() {
             // (the Dock's pages on Linux: left out of the list, opened as their category by `open_place`)

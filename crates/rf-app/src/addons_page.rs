@@ -1234,14 +1234,21 @@ fn addon_settings(id: &str, info: Option<&AddonInfo>, p: &Palette, cx: &mut App)
         }
         "hypertask" => {
             out.push(heading(p, t!("HyperTask ayarları"), None));
-            let on = cx.global::<crate::settings::Settings>().dock_hypertask;
-            out.push(card(
-                p,
-                L::Activity,
-                t!("Windows Görev Yöneticisi yerine HyperTask'ı aç"),
-                Some(t!("Dock'un sağ tık menüsündeki ve Başlat'taki Görev Yöneticisi, HyperTask kuruluysa onu açar (Ayarlar › Eklentiler). Kurulu değilse Windows'un Görev Yöneticisi eskisi gibi açılır.")),
-                crate::settings_view::switch("addon-hypertask-dock", p, on, move |_, cx| crate::settings::update(cx, |s| s.dock_hypertask = !on)),
-            ));
+            // (the Dock's row, drawn by the Dock's table: its home is here, design 1.10 and 5.1 M16, and it was a second card for
+            // the same setting beside the Dock page's; on Windows only, where the Dock and its table are)
+            #[cfg(windows)]
+            out.extend(crate::dock_page::rows_of(p, cx.global::<crate::settings::Settings>(), crate::dock_page::Section::HyperTask));
+            #[cfg(not(windows))]
+            {
+                let on = cx.global::<crate::settings::Settings>().dock_hypertask;
+                out.push(card(
+                    p,
+                    L::Activity,
+                    t!("Windows Görev Yöneticisi yerine HyperTask'ı aç"),
+                    Some(t!("Dock'un sağ tık menüsündeki ve Başlat'taki Görev Yöneticisi, HyperTask kuruluysa onu açar (Ayarlar › Eklentiler). Kurulu değilse Windows'un Görev Yöneticisi eskisi gibi açılır.")),
+                    crate::settings_view::switch("addon-hypertask-dock", p, on, move |_, cx| crate::settings::update(cx, |s| s.dock_hypertask = !on)),
+                ));
+            }
             // (no administrator right and no registry change: rustyfiles' own keyboard layer catches the keys, so it works while rustyfiles runs)
             let key_on = cx.global::<crate::settings::Settings>().hypertask_key;
             out.push(card(

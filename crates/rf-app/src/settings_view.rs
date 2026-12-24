@@ -668,7 +668,7 @@ const SOURCES: &[(Page, &[Sub])] = &[
     (Page::Appearance, &[Sub::AppearanceTheme, Sub::AppearanceGlass, Sub::AppearanceWindow, Sub::Tabs, Sub::AppearanceBars, Sub::AppearanceSidebar, Sub::FilesView, Sub::FilesPreview, Sub::AppearanceHome]),
     (Page::Advanced, &[Sub::FilesArchives, Sub::GeneralBackup, Sub::GeneralStartup, Sub::WindowsStartup, Sub::GeneralOps, Sub::FilesCopy, Sub::FilesDelete, Sub::Performance, Sub::WindowsExplorer, Sub::Admin, Sub::WindowsDialogs, Sub::ContextMenu, Sub::Diagnostics, Sub::Developer]),
     (Page::Look, &[Sub::LookWindow, Sub::LookContent, Sub::LookTypes]),
-    (Page::Dock, &[Sub::DockGeneral, Sub::AppearanceGlass, Sub::DockLeft, Sub::DockMiddle, Sub::DockRight]),
+    (Page::Dock, &[Sub::DockGeneral, Sub::DockLook, Sub::AppearanceGlass, Sub::DockLeft, Sub::DockMiddle, Sub::DockAltTab, Sub::DockRight]),
 ];
 
 /// The subs an old page gives rows to.
@@ -8790,7 +8790,8 @@ mod search_tests {
                 for dock_enabled in [false, true] {
                     let s = Settings { dock_enabled, ..Default::default() };
                     let noted = noted_on_the_dock_page(&s, &p);
-                    let entries = crate::dock_page::entries();
+                    // (the HyperTask add-on's row is drawn on its add-on page)
+                    let entries: Vec<_> = crate::dock_page::entries().into_iter().filter(|e| e.section != crate::dock_page::Section::HyperTask).collect();
                     // (the weather-from-position card stands right after the weather city's row, inside the page, and notes its texts too)
                     // (and the card of the right island's own buttons, at the end of the right island's section: one more)
                     // (and the card of what our control centre shows, right under that switch: one more)
@@ -8808,7 +8809,7 @@ mod search_tests {
                         }
                     }
                     // (and the Dock's glass rows on the Glass page, design 1.2.2: M15)
-                    assert!(noted.iter().all(|f| matches!(f.sub, Sub::DockGeneral | Sub::AppearanceGlass | Sub::DockLeft | Sub::DockMiddle | Sub::DockRight)));
+                    assert!(noted.iter().all(|f| matches!(f.sub, Sub::DockGeneral | Sub::DockLook | Sub::AppearanceGlass | Sub::DockLeft | Sub::DockMiddle | Sub::DockAltTab | Sub::DockRight)));
                 }
             }
         });
@@ -9277,9 +9278,11 @@ mod placement_tests {
                 assert!(fed.contains(&sub), "fn {func} marks rows for {sub}, which {page:?} does not give rows to: they would never show");
             }
         }
-        for sec in crate::dock_page::Section::ALL {
+        // (the HyperTask add-on's row is drawn by its add-on page itself, `dock_page::rows_of`, not cut out of the Dock's page)
+        for sec in crate::dock_page::Section::ALL.into_iter().filter(|s| *s != crate::dock_page::Section::HyperTask) {
             assert!(sources_of(Page::Dock).contains(&sec.sub()), "{sec:?}");
         }
+        assert!(include_str!("addons_page.rs").contains("crate::dock_page::rows_of(p, cx.global::<crate::settings::Settings>(), crate::dock_page::Section::HyperTask)"));
         let _ = dock;
         let fed: std::collections::HashSet<_> = PAGES.iter().flat_map(|x| sources_of(x.0)).collect();
         for info in &SUBS {

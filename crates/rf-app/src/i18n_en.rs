@@ -3917,6 +3917,18 @@ pub const EN: &[(&str, &str)] = &[
     ("Dock düz ya da performans kipindeyken cam yoktur: bu ayar yalnızca Dock'un adaları camken işe yarar.", "A solid Dock or the performance mode has no glass: this works only while the Dock's islands are glass."),
     ("Dock'un adaları cam ya da düz olur. Akrilik, tek çubuğun bir görünüşüdür: “Büyütülmüş pencerede dock arka planı” içinde “Bulanık (Acrylic)”.", "The Dock's islands are glass or solid. Acrylic is a look of the one bar: “Blur (Acrylic)” under “Dock backdrop when maximized”."),
     ("Dock kapalı: bu ayar yalnızca Dock çalışırken işe yarar.", "The Dock is off: this works only while the Dock runs."),
+    // the Dock pages regrouped by the settings redesign (M16)
+    ("Dock ve masaüstü", "Dock and desktop"),
+    ("Dock'u açma, neleri üstlendiği, boyutu, yeri, gizlenmesi", "Turn the Dock on, what it takes over, size, place, hiding"),
+    ("Dock'un görünüşü", "Dock look"),
+    ("Dock tarzı, simgelerin boyutu ve büyümesi, köşeler, yazılar, hareket", "Dock style, icon size and growth, corners, text, motion"),
+    ("Başlat ve arama", "Start and search"),
+    ("Başlat menüsü, arama kutusu, Windows tuşu, hava durumu", "Start menu, search box, Windows key, weather"),
+    ("Çalışan ve sabitlenmiş uygulamalar, önizlemeler, HyperIsland", "Running and pinned apps, previews, HyperIsland"),
+    ("Tepsi, saat ve denetim merkezi", "Tray, clock and control centre"),
+    ("Tepsi simgeleri, ağ ve ses simgeleri, saat, takvim, bildirimler", "Tray icons, network and volume icons, clock, calendar, notifications"),
+    ("rustyfiles'ın pencere değiştiricisi ya da Windows'unki", "rustyfiles' window switcher, or Windows' own"),
+    ("HyperTask", "HyperTask"),
 ];
 
 
