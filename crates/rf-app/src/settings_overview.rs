@@ -91,10 +91,10 @@ fn on_off(on: bool) -> &'static str {
 }
 
 /// A tile's value in words and its live control (`None`: the tile only goes to its home).
-fn value_and_control(id: &'static str, p: &Palette, s: &Settings) -> (String, Option<AnyElement>) {
+fn value_and_control(id: &'static str, p: &Palette, s: &Settings, cx: &mut App) -> (String, Option<AnyElement>) {
     use crate::settings_view::{glass_preset_name, glass_preset_select, launch_window_choices, launch_window_control, run_mode_words_now, sw, update_channel_control, update_channels};
     match id {
-        "preset:run_mode" => (run_mode_words_now(s).to_string(), None),
+        "preset:run_mode" => (run_mode_words_now(s, cx).unwrap_or_default().to_string(), None),
         "preset:glass" => (glass_preset_name(crate::glass_preset::of(s)).to_string(), Some(glass_preset_select(p, s))),
         "beta_updates" => (update_channels().into_iter().find(|(c, _)| *c == s.beta_updates).map(|(_, l)| l).unwrap_or_default(), Some(update_channel_control(p, s))),
         "menu_show_all" => (on_off(s.menu_show_all).to_string(), Some(sw("menu-all", p, s.menu_show_all, |s, v| s.menu_show_all = v))),
@@ -172,16 +172,17 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     // Most asked: two columns, one in a narrow pane (design 4.10)
     out.push(heading(p, t!("En çok sorulanlar")));
     let cols = if crate::settings_view::content_width(cx) < 720. { 1 } else { 2 };
+    let targets = drawn(s, |d| d.tiles.clone());
     let tiles: Vec<AnyElement> = MOST_ASKED
         .iter()
+        .zip(targets)
         .enumerate()
-        .filter_map(|(i, t)| {
-            let (sub, title, mark) = target(t);
+        .filter_map(|(i, (t, (sub, title, mark)))| {
             // (a home this system leaves out: the Dock's tiles on Linux)
             if !crate::settings_nav::on_this_system(sub) {
                 return None;
             }
-            let (value, control) = value_and_control(t.id, p, s);
+            let (value, control) = value_and_control(t.id, p, s, cx);
             let mut right: Vec<AnyElement> = control.into_iter().map(|c| div().flex_shrink_0().child(c).into_any_element()).collect();
             right.push(go_button(p, ("ov-go", i), sub, mark));
             Some(row(p, title, value, right))
@@ -193,12 +194,14 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     out.push(h_flex().flex_wrap().gap_2().children(FEATURES.iter().enumerate().map(|(i, &(id, name, ic))| feature_chip(p, s, i, id, name, ic, cx))).into_any_element());
     // Recently changed, with Undo; then how many settings differ from their defaults
     out.push(heading(p, t!("Son değiştirilenler")));
+    let rows = drawn(s, |d| d.recent.clone());
     let shown: Vec<(usize, Sub, String, String, i64)> = s
         .settings_recent
         .iter()
+        .zip(rows)
         .enumerate()
-        .filter_map(|(i, (field, old, at))| {
-            let (sub, title) = crate::settings_view::row_of_id(field)?;
+        .filter_map(|(i, ((_, old, at), row))| {
+            let (sub, title) = row?;
             Some((i, sub, title?, old.clone(), *at))
         })
         .take(RECENT_SHOWN)
@@ -212,7 +215,7 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         let undo = button(("ov-undo", i), p, t!("Geri al"), move |_, cx| undo(&field, &old, cx));
         out.push(row(p, title.clone(), line, vec![undo, go_button(p, ("ov-recent", i), sub, Some(title))]));
     }
-    let changed = crate::settings_reset::changed_all(s).len();
+    let changed = drawn(s, |d| d.differ);
     if changed > 0 {
         // (the reset-all lists them, grouped, on Backup and reset; the Changed view of design 4.6 comes with M29)
         let title = t!("Varsayılandan farklı ayarlar: {n}").replace("{n}", &changed.to_string());
@@ -288,8 +291,37 @@ fn feature_chip(p: &Palette, s: &Settings, i: usize, id: &'static str, name: &'s
 }
 
 thread_local! {
-    /// The settings as Settings last drew them, as a table: what the next draw compares with to see what changed.
-    static SEEN: RefCell<Option<toml::Table>> = const { RefCell::new(None) };
+    /// The settings as Settings last drew them, as a table, with the change count they had (`settings::changes`): what the next draw
+    /// compares with to see what changed. A draw with the same count changed nothing and serialises nothing.
+    static SEEN: RefCell<Option<(u64, toml::Table)>> = const { RefCell::new(None) };
+    /// What the page drew from the settings at a change count, so that a draw with no change since does not work it out again: how many
+    /// settings differ from their defaults (two serialisations of all of them), and the pages and titles of the tiles and of the last
+    /// changes (each a walk of the Dock's, the desktop's and the labels' tables). The language is a setting, so its change is counted.
+    static DRAWN: RefCell<Option<Drawn>> = const { RefCell::new(None) };
+}
+
+struct Drawn {
+    changes: u64,
+    differ: usize,
+    tiles: Vec<(Sub, String, Option<String>)>,
+    recent: Vec<Option<(Sub, Option<String>)>>,
+}
+
+/// [`Drawn`] for these settings, worked out again only when they changed since.
+fn drawn<T>(s: &Settings, read: impl FnOnce(&Drawn) -> T) -> T {
+    let changes = settings::changes();
+    DRAWN.with(|d| {
+        let mut d = d.borrow_mut();
+        if d.as_ref().is_none_or(|d| d.changes != changes) {
+            *d = Some(Drawn {
+                changes,
+                differ: crate::settings_reset::changed_all(s).len(),
+                tiles: MOST_ASKED.iter().map(target).collect(),
+                recent: s.settings_recent.iter().map(|(f, ..)| crate::settings_view::row_of_id(f)).collect(),
+            });
+        }
+        read(d.as_ref().expect("just set"))
+    })
 }
 
 /// Whether a changed field goes into "Recently changed": a setting with a row and a title (not state that the sidebar or a dialog
@@ -364,15 +396,19 @@ fn undo(field: &str, old: &str, cx: &mut App) {
     };
     settings::update(cx, move |s| *s = back);
     // (the undo is no change of its own to remember)
-    let now = toml::Table::try_from(cx.global::<Settings>()).ok();
+    let now = toml::Table::try_from(cx.global::<Settings>()).ok().map(|t| (settings::changes(), t));
     SEEN.with(|x| *x.borrow_mut() = now);
 }
 
 /// Called at each draw of Settings: what changed since the last draw goes into "Recently changed" (written after this draw). The
-/// first draw only takes the settings as they are.
+/// first draw only takes the settings as they are; a draw with no change since the last one does nothing.
 pub(crate) fn note_changes(s: &Settings, cx: &mut App) {
+    let changes = settings::changes();
+    if SEEN.with(|x| x.borrow().as_ref().is_some_and(|(c, _)| *c == changes)) {
+        return;
+    }
     let Ok(now) = toml::Table::try_from(s) else { return };
-    let Some(before) = SEEN.with(|x| x.borrow_mut().replace(now.clone())) else { return };
+    let Some((_, before)) = SEEN.with(|x| x.borrow_mut().replace((changes, now.clone()))) else { return };
     let at = chrono::Local::now().timestamp_millis();
     if let Some(list) = recorded(&before, &now, &s.settings_recent, at, recordable) {
         cx.defer(move |cx| settings::update(cx, |s| s.settings_recent = list));

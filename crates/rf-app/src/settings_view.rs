@@ -2628,8 +2628,46 @@ fn run_mode_now(s: &Settings) -> (Option<crate::run_mode::Mode>, crate::run_mode
 }
 
 /// How rustyfiles runs, in the words of [`run_mode_card`]'s boxes ("Custom" when the switches make no mode): the Overview's tile.
-pub(crate) fn run_mode_words_now(s: &Settings) -> &'static str {
-    run_mode_now(s).0.map_or_else(|| t!("Özel"), run_mode_name)
+/// `None` until the Windows half of it was read once. That half (the start-at-sign-in key and the shell switch in the registry, the
+/// guard beside the exe on the disk) is read off the interface thread here, unlike the run mode's own page: the Overview is the page
+/// Settings opens on and is drawn at every change. A draw reads it again when the last read is over two seconds old, so a change made
+/// elsewhere (the Startup page's switch) shows soon after.
+pub(crate) fn run_mode_words_now(s: &Settings, cx: &mut App) -> Option<&'static str> {
+    struct Read {
+        at: std::time::Instant,
+        starts_with_windows: bool,
+        shell: Option<bool>,
+    }
+    thread_local! {
+        static READ: std::cell::RefCell<Option<Read>> = const { std::cell::RefCell::new(None) };
+        static READING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    let stale = READ.with(|r| r.borrow().as_ref().is_none_or(|r| r.at.elapsed() > std::time::Duration::from_secs(2)));
+    if stale && !READING.with(|r| r.replace(true)) {
+        cx.spawn(async move |cx| {
+            let (starts_with_windows, shell) = cx
+                .background_executor()
+                .spawn(async {
+                    let guard = std::env::current_exe().ok().and_then(|e| rf_win::shell_switch::guard_next_to(&e)).filter(|_| !rf_win::package::is_packaged());
+                    (rf_win::dialogs::starts_with_windows(), guard.as_ref().map(|g| rf_win::shell_switch::is_on(g)))
+                })
+                .await;
+            READING.with(|r| r.set(false));
+            let changed = READ.with(|r| {
+                let mut r = r.borrow_mut();
+                let changed = r.as_ref().is_none_or(|r| (r.starts_with_windows, r.shell) != (starts_with_windows, shell));
+                *r = Some(Read { at: std::time::Instant::now(), starts_with_windows, shell });
+                changed
+            });
+            if changed {
+                let _ = cx.update(|cx| cx.refresh_windows());
+            }
+        })
+        .detach();
+    }
+    let (starts_with_windows, shell) = READ.with(|r| r.borrow().as_ref().map(|r| (r.starts_with_windows, r.shell)))?;
+    let facts = crate::run_mode::facts(s, crate::DEFAULT_FM.load(std::sync::atomic::Ordering::Relaxed), starts_with_windows, shell);
+    Some(crate::run_mode::mode_of(&facts).map_or_else(|| t!("Özel"), run_mode_name))
 }
 
 /// Sets what a mode of [`run_mode_card`] changes: the plain settings at once, what lives in Windows' registry off this thread, the
