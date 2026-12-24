@@ -1013,9 +1013,12 @@ pub(crate) fn open_row_menu(row: &RowMenu, pos: Point<Pixels>, window: &mut Wind
     let reset = row.reset.clone();
     let mut items = vec![
         Item::action(reset_label(row.default.as_deref()), MenuIcon::Lucide(rf_ui::IconName::RotateCcw), move |window, cx| {
+            let was = crate::settings_risky::win_key_on(cx);
             if let Some(reset) = reset.clone() {
                 crate::settings::update(cx, |s| reset(s));
             }
+            // (the Windows key's default is on: a reset that brings it back asks as its switch does, design 4.9)
+            crate::settings_risky::ask_if_win_key_turned_on(was, window, cx);
             window.refresh();
         })
         .enabled(can_reset),

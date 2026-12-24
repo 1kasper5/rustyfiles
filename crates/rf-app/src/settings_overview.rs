@@ -238,7 +238,12 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         // (time, old value and Undo, design 4.6; a value no short word says, a list or a text, is left out as the reset's list does)
         let was = words.map(|w| format!(" · {}", t!("Önceki değer: {v}").replace("{v}", &w))).unwrap_or_default();
         let line = format!("{}{was} · {}", rf_core::format::datetime(at), path_text(sub));
-        let undo = button(("ov-undo", i), p, t!("Geri al"), move |_, cx| undo(&field, &old, cx));
+        let undo = button(("ov-undo", i), p, t!("Geri al"), move |window, cx| {
+            let was = crate::settings_risky::win_key_on(cx);
+            undo(&field, &old, cx);
+            // (an undo that turns the Windows key back on asks as its switch does, design 4.9)
+            crate::settings_risky::ask_if_win_key_turned_on(was, window, cx);
+        });
         out.push(row(p, title.clone(), line, vec![undo, go_button(p, ("ov-recent", i), sub, Some(title))]));
     }
     let changed = drawn(s, |d| d.differ);

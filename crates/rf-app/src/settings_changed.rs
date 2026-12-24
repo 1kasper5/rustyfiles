@@ -252,9 +252,12 @@ pub(crate) fn view(p: &Palette, s: &Settings, page: Option<Sub>) -> Vec<AnyEleme
             };
             let fields = c.fields.clone();
             let reset = crate::settings_view::button(("set-changed-reset", i), p, t!("Varsayılana döndür"), move |window, cx| {
+                let was = crate::settings_risky::win_key_on(cx);
                 if let Some(back) = reset_row(cx.global::<Settings>(), &fields) {
                     settings::update(cx, move |s| *s = back);
                 }
+                // (the Windows key's default is on: a reset that brings it back asks as its switch does, design 4.9)
+                crate::settings_risky::ask_if_win_key_turned_on(was, window, cx);
                 window.refresh();
             });
             out.push(

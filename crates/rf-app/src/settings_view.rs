@@ -2225,9 +2225,13 @@ fn confirm_reset(sub: Sub, window: &mut Window, cx: &mut App) {
         None,
         vec![
             Button::new(t!("Sıfırla"), if count == 0 { Kind::Normal } else { Kind::Danger }, move |_, window, cx| {
+                let was = crate::settings_risky::win_key_on(cx);
                 if count > 0 {
                     crate::settings::update(cx, |s| crate::settings_reset::reset_fields(s, sub));
                 }
+                // (the Windows key's default is on: a reset that brings it back asks as its switch does, design 4.9; deferred, it
+                // opens once this dialog has gone)
+                crate::settings_risky::ask_if_win_key_turned_on(was, window, cx);
                 if !look_changed.is_empty() {
                     reset_look_page(sub, cx);
                 }
@@ -2279,9 +2283,11 @@ fn confirm_reset_all(window: &mut Window, cx: &mut App) {
         None,
         vec![
             Button::new(t!("Tümünü sıfırla"), if count == 0 { Kind::Normal } else { Kind::Danger }, move |_, window, cx| {
+                let was = crate::settings_risky::win_key_on(cx);
                 if count > 0 {
                     crate::settings::update(cx, |s| crate::settings_reset::reset_all_fields(s));
                 }
+                crate::settings_risky::ask_if_win_key_turned_on(was, window, cx);
                 window.refresh();
                 Ok(())
             }),

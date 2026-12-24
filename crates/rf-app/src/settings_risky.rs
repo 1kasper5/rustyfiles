@@ -4,7 +4,8 @@
 //! Only two settings get it: "Open folders, Win+E and File Explorer in rustyfiles" (`reg:default_fm`: if rustyfiles then fails to
 //! open, no folder opens anywhere) and "Windows key opens rustyfiles' Start" (`shell_win_key`: if our Start does not come, the key
 //! opens nothing). Both are asked when they are turned on, the direction that takes something over from Windows; turning them off
-//! gives Windows its own back and asks nothing. The Dock switch, "Hide Windows' taskbar" and "Never let it slide up" are not asked:
+//! gives Windows its own back and asks nothing. The question goes with the setting, not with one control: whatever turns them on
+//! asks (a run mode, Quick setup, a reset, a Turn on), review of M30. The Dock switch, "Hide Windows' taskbar" and "Never let it slide up" are not asked:
 //! rf-shellguard brings the taskbar back if the Dock dies (`parts::taskbar_warning`). A dialog put away without an answer (Esc)
 //! counts as no answer: the countdown still undoes, since a person who cannot see or use the screen cannot answer either.
 
@@ -202,6 +203,23 @@ pub(crate) fn ask_default_fm(was_on: bool, window: &mut Window, cx: &mut App) {
             refresh_after(done, cx);
         };
         ask(t!("Klasörler, Win+E ve Dosya Gezgini rustyfiles'ta açılsın"), undo, window, cx);
+    });
+}
+
+/// The Windows key's switch now, for a caller's `was_on` before a change (the pages outside the Dock's do not read its fields).
+pub(crate) fn win_key_on(cx: &App) -> bool {
+    cx.global::<crate::settings::Settings>().shell_win_key
+}
+
+/// The question after something other than its own switch turned "Windows key opens rustyfiles' Start" on: a page's or a row's
+/// reset, the Changed view's, an undo in Recently changed, a Turn on (review of M30). `was_on`: its value before the change.
+/// Deferred as [`ask_default_fm`] is.
+pub(crate) fn ask_if_win_key_turned_on(was_on: bool, window: &mut Window, cx: &mut App) {
+    if was_on || !win_key_on(cx) {
+        return;
+    }
+    window.defer(cx, |window, cx| {
+        ask(t!("Windows tuşu rustyfiles Başlat'ını açsın"), |cx| crate::settings::update(cx, |s| s.shell_win_key = false), window, cx);
     });
 }
 
