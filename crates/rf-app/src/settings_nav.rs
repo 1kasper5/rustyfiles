@@ -41,6 +41,7 @@ pub enum Sub {
     GeneralBackup,
     GeneralSeasonal,
     AppearanceTheme,
+    AppearanceGlass,
     AppearanceWindow,
     AppearanceBars,
     AppearanceSidebar,
@@ -134,7 +135,7 @@ const fn s(sub: Sub, cat: Cat, icon: L, name: &'static str, blurb: &'static str,
 }
 
 /// Every sub-page, in the order its category lists them.
-pub static SUBS: [SubInfo; 49] = [
+pub static SUBS: [SubInfo; 50] = [
     s(Sub::GeneralLanguage, Cat::General, L::Languages, "Dil ve bölge", "Arayüzün dili, tarih ve boyut biçimi", true),
     s(Sub::GeneralStartup, Cat::General, L::Power, "Başlangıç", "Açılışta ne açılır, Hızlı kurulum ve öneriler", true),
     s(Sub::GeneralOps, Cat::General, L::ListChecks, "İşlemler ve bildirimler", "Kopyalama ilerlemesi, bitince bildirim ve ses", true),
@@ -144,6 +145,9 @@ pub static SUBS: [SubInfo; 49] = [
     s(Sub::WindowsStartup, Cat::Windows, L::Power, "Açılış ve arka plan", "Windows ile başlatma, pencere kapanınca arka planda çalışma", true),
     s(Sub::WindowsDialogs, Cat::Windows, L::AppWindow, "Aç ve Kaydet pencereleri", "Diğer programların Aç, Kaydet ve klasör seçme pencereleri", true),
     s(Sub::AppearanceTheme, Cat::Appearance, L::Palette, "Tema ve renkler", "Açık ve koyu tema, arka plan, simge teması, yazı tipi", true),
+    // the one home for "glass" (design 1.2.2, M15; FAQ #2: about thirty answers each had to name three or four switches on two
+    // categories, the window's material under Theme and the Dock's solid background under the Dock)
+    s(Sub::AppearanceGlass, Cat::Appearance, L::Sparkles, "Cam ve saydamlık", "HyperGlass, Mica ve düz arka planlar; ekran görüntülerinde ne görünür", true),
     s(Sub::AppearanceWindow, Cat::Appearance, L::AppWindow, "Pencere", "Animasyonlar, menüler, Dosya Gezgini görünümü, durum çubuğu", true),
     s(Sub::AppearanceBars, Cat::Appearance, L::PanelTop, "Araç ve adres çubuğu", "Araç çubuğunun düğmeleri ve sırası, adres çubuğu", true),
     s(Sub::AppearanceSidebar, Cat::Appearance, L::PanelLeft, "Kenar çubuğu", "Bölümler, sürücüler, klasör ağacı, satır yoğunluğu", true),
@@ -340,7 +344,8 @@ pub fn drawn_on(page: crate::settings_spec::Page) -> Sub {
         P::WindowsStartup => Sub::WindowsStartup,
         P::WindowsDialogs => Sub::WindowsDialogs,
         P::TabsOpening => Sub::GeneralStartup,
-        P::AppearanceTheme | P::AppearanceGlass | P::AppearanceText => Sub::AppearanceTheme,
+        P::AppearanceTheme | P::AppearanceText => Sub::AppearanceTheme,
+        P::AppearanceGlass => Sub::AppearanceGlass,
         P::AppearanceWindow => Sub::AppearanceWindow,
         P::AppearanceBars => Sub::AppearanceBars,
         P::AppearanceSidebar => Sub::AppearanceSidebar,
@@ -413,6 +418,7 @@ pub fn arg_of(sub: Sub) -> &'static str {
         Sub::GeneralBackup => "backup",
         Sub::GeneralSeasonal => "seasonal",
         Sub::AppearanceTheme => "theme",
+        Sub::AppearanceGlass => "glass",
         Sub::AppearanceWindow => "window",
         Sub::AppearanceBars => "bars",
         Sub::AppearanceSidebar => "sidebar",
@@ -566,7 +572,7 @@ mod tests {
     }
 
     /// The sub-pages the redesign made (5.1, M14 on): no old argument named them.
-    const NEW_SUBS: [Sub; 3] = [Sub::WindowsExplorer, Sub::WindowsStartup, Sub::WindowsDialogs];
+    const NEW_SUBS: [Sub; 4] = [Sub::WindowsExplorer, Sub::WindowsStartup, Sub::WindowsDialogs, Sub::AppearanceGlass];
     /// The categories it made.
     const NEW_CATS: [Cat; 1] = [Cat::Windows];
 

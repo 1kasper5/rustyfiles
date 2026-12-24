@@ -20,7 +20,9 @@ pub fn related(sub: Sub) -> &'static [(Sub, &'static str)] {
         Sub::FilesPreview => &[(Sub::LookWindow, "DirectLook'u kullan")],
         Sub::FileSearch => &[(Sub::HyperSearch, "Web araması"), (Sub::FilesSizes, "Klasör boyutlarını Everything'den al")],
         Sub::FilesSizes => &[(Sub::FileSearch, "Hızlı arama dizini")],
-        Sub::AppearanceWindow => &[(Sub::DockGeneral, "Düz arka plan")],
+        Sub::AppearanceWindow => &[(Sub::AppearanceGlass, "Düz arka plan")],
+        // (design 1.2.2: the two other places glass is, whose homes are elsewhere)
+        Sub::AppearanceGlass => &[(Sub::DockGeneral, "Alt+Tab'da cam arka plan"), (Sub::WindowsDialogs, "Aç / Kaydet penceresinde de HyperGlass")],
         Sub::DockGeneral => &[(Sub::Desktop, "Masaüstü simgelerini göster")],
         Sub::WindowsExplorer => &[(Sub::WindowsStartup, START_WITH_SYSTEM)],
         Sub::Tabs => &[(Sub::TwinPane, "Yeni sekmeleri çift bölmeyle aç")],

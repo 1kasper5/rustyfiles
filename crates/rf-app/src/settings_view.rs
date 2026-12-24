@@ -665,10 +665,10 @@ pub(crate) fn note_as(sub: Sub) {
 const SOURCES: &[(Page, &[Sub])] = &[
     (Page::General, &[Sub::GeneralLanguage, Sub::GeneralStartup, Sub::Tabs, Sub::ContextMenu, Sub::TwinPane, Sub::Scrolling, Sub::HyperMouse, Sub::Shortcuts, Sub::GeneralSeasonal]),
     (Page::Files, &[Sub::FilesView, Sub::FilesBehaviour, Sub::FilesDelete, Sub::FilesArchives, Sub::FilesCopy, Sub::FileSearch, Sub::GeneralLanguage, Sub::FilesSizes, Sub::AppearanceSidebar, Sub::Aliases]),
-    (Page::Appearance, &[Sub::AppearanceTheme, Sub::AppearanceWindow, Sub::Tabs, Sub::AppearanceBars, Sub::AppearanceSidebar, Sub::FilesView, Sub::FilesPreview, Sub::AppearanceHome]),
+    (Page::Appearance, &[Sub::AppearanceTheme, Sub::AppearanceGlass, Sub::AppearanceWindow, Sub::Tabs, Sub::AppearanceBars, Sub::AppearanceSidebar, Sub::FilesView, Sub::FilesPreview, Sub::AppearanceHome]),
     (Page::Advanced, &[Sub::FilesArchives, Sub::GeneralBackup, Sub::GeneralStartup, Sub::WindowsStartup, Sub::GeneralOps, Sub::FilesCopy, Sub::FilesDelete, Sub::Performance, Sub::WindowsExplorer, Sub::Admin, Sub::WindowsDialogs, Sub::ContextMenu, Sub::Diagnostics, Sub::Developer]),
     (Page::Look, &[Sub::LookWindow, Sub::LookContent, Sub::LookTypes]),
-    (Page::Dock, &[Sub::DockGeneral, Sub::DockLeft, Sub::DockMiddle, Sub::DockRight]),
+    (Page::Dock, &[Sub::DockGeneral, Sub::AppearanceGlass, Sub::DockLeft, Sub::DockMiddle, Sub::DockRight]),
 ];
 
 /// The subs an old page gives rows to.
@@ -3667,19 +3667,93 @@ fn backdrop_card(p: &Palette, s: &Settings) -> AnyElement {
             Some(control),
         ))
         .children(notes.into_iter().map(|n| div().pl(px(56.)).pr_4().pb_3().text_xs().text_color(p.text_secondary).child(n)))
-        // with Solid: ClearType text (opaque windows; Mica under it otherwise, so that a switch back is instant)
-        .when(s.backdrop_in_use() == BackdropPref::Solid, |d| {
-            d.child(sub(
+        // with Solid: ClearType text (opaque windows; Mica under it otherwise, so that a switch back is instant). Always on the page,
+        // dimmed with the other materials (it was left out, so the search did not find it: design 1.2.2)
+        .child({
+            let row = sub(
                 p,
                 t!("ClearType yazı"),
                 Some(t!("Pencereler ve düz menüler opak olur, yazılar Windows'un ClearType yumuşatmasıyla çizilir. Yeniden açılan pencerelerde geçerli olur.")),
                 sw("solid-cleartype", p, s.solid_cleartype, |s, v| s.solid_cleartype = v),
-            ))
+            );
+            if s.backdrop_in_use() == BackdropPref::Solid { row } else { inert_with_line(p, 56., t!("Yalnızca “{x}” açıkken işe yarar.").replace("{x}", t!("Düz")), row) }
         })
         .into_any_element()
 }
 
 // ---------------------------------------------------------------- HyperGlass settings
+
+/// "Glass" (design 1.2.2, M15): three set-ups of where HyperGlass is, side by side like the run mode's (`glass_preset`), "Custom"
+/// while the rows below make none. Under it, always, the one thing glass costs that people asked about (FAQ #2: OBS, Discord calls).
+fn glass_preset_card(p: &Palette, s: &Settings) -> AnyElement {
+    use crate::glass_preset::{self as gp, Preset};
+    let now = gp::of(s);
+    let pp = *p;
+    let tile = move |id: &'static str, icon: L, name: &'static str, line: &'static str, selected: bool| {
+        div()
+            .id(id)
+            .px_3()
+            .py_2p5()
+            .rounded(theme::RADIUS)
+            .border_1()
+            .border_color(if selected { pp.accent } else { pp.border })
+            .when(selected, |d| d.bg(pp.accent.opacity(0.14)))
+            .child(
+                v_flex()
+                    .gap_1()
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .items_start()
+                            .child(Icon::new(icon).size(px(15.)).align_first_line().text_color(if selected { pp.accent } else { pp.text }))
+                            .child(div().flex_1().min_w_0().text_sm().child(name)),
+                    )
+                    .child(div().text_xs().text_color(pp.text_secondary).child(line)),
+            )
+    };
+    let mut tiles: Vec<AnyElement> = Vec::new();
+    for preset in Preset::ALL {
+        let (id, icon, name, line) = match preset {
+            Preset::Everywhere => ("glass-everywhere", L::Sparkles, t!("Her yerde cam"), t!("Pencere, menüler, Dock, Alt+Tab ve Aç / Kaydet penceresi")),
+            Preset::DockOnly => ("glass-dock-only", L::PanelBottom, t!("Yalnızca Dock'ta cam"), t!("Pencere Mica kalır; Dock ve Alt+Tab cam")),
+            Preset::None => ("glass-none", L::Square, t!("Cam yok"), t!("Pencere ve Dock düz ya da Mica; kayıt ve ekran paylaşımı için")),
+        };
+        let selected = now == Some(preset);
+        tiles.push(
+            tile(id, icon, name, line, selected)
+                .when(!selected, |d| d.cursor_pointer().hover(move |st| st.bg(pp.accent.opacity(0.06))))
+                .on_click(move |_, _, cx| {
+                    if selected {
+                        return;
+                    }
+                    // (as the material list does when HyperGlass is picked: try the graphics card once more, `rf_settings::glass_gpu`)
+                    if preset == Preset::Everywhere {
+                        crate::settings::set_glass_no_device(false);
+                    }
+                    settings::update(cx, |s| gp::apply(s, preset));
+                })
+                .into_any_element(),
+        );
+    }
+    if now.is_none() {
+        tiles.push(tile("glass-custom", L::SlidersHorizontal, t!("Özel"), t!("Aşağıdaki ayarlar bunlardan birine uymuyor"), true).into_any_element());
+    }
+    let desc = t!("Camın nerede olacağını tek seçimle belirleyin; aşağıdaki ayarlar ince ayar için kalır.");
+    shell(p)
+        .child(card_body(p, L::Sparkles, t!("Cam").into(), Some(desc.into()), None))
+        .child(div().grid().grid_cols(if tiles.len() > 3 { 2 } else { 3 }).gap_2().px_4().pb_3().children(tiles))
+        .child(div().pl(px(56.)).pr_4().pb_3().text_xs().text_color(p.text_secondary).child(t!("HyperGlass olan pencereler ekran görüntülerinde, kayıtlarda ve ekran paylaşımında (OBS, Discord aramaları) görünmeyebilir. Bunlar için “Cam yok”u seçin.")))
+        .into_any_element()
+}
+
+/// The HyperGlass sliders, always on the Glass page (they were made only while the window's material was HyperGlass, so someone
+/// with Mica could not tune the Dock's glass at all, which reads them too: design 1.2.2). Dimmed, with a line, only while nothing
+/// uses HyperGlass: neither the window nor a running Dock with glass islands.
+fn hyperglass_tuning(p: &Palette, s: &Settings, cx: &mut App) -> AnyElement {
+    let card = hyperglass_card(p, s, cx);
+    let window = s.backdrop_in_use() == BackdropPref::Glass || crate::glass::forced();
+    if window || crate::dock_page::draws_glass(s) { card } else { inert_with_line(p, 56., t!("Şu an HyperGlass'ı kullanan bir şey yok: pencerenin arka planı HyperGlass değil, Dock da kapalı ya da düz."), card) }
+}
 
 /// The five HyperGlass values, in the order of the card. The number is also the slider's id.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -4215,8 +4289,11 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 .children(icon_variant_dropdown(p))
                 .into_any_element(),
         )),
-        (ag(AppearanceGroup::Theme), backdrop_card(p, s)),
-        (ag(AppearanceGroup::Theme), card(
+        // Look and feel › Glass and transparency (design 1.2.2, M15): where glass is, then the window's and the menus' materials,
+        // then the HyperGlass sliders (the Dock's glass rows follow from the Dock's table, `dock_page::Section::Glass`)
+        (ag(AppearanceGroup::Glass), glass_preset_card(p, s)),
+        (ag(AppearanceGroup::Glass), backdrop_card(p, s)),
+        (ag(AppearanceGroup::Glass), card(
             p,
             L::Layers,
             t!("Açılır menü malzemesi"),
@@ -4236,6 +4313,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 |s, v| s.menu_material = v,
             ),
         )),
+        (ag(AppearanceGroup::Glass), hyperglass_tuning(p, s, cx)),
         (ag(AppearanceGroup::Theme), accent_card(p, s)),
         (ag(AppearanceGroup::Tabs), card(
             p,
@@ -4525,10 +4603,6 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             Some(t!("Kapalıyken yalnızca kaydırırken görünür (Windows'ta kaydırma çubuklarını her zaman göster açıksa yine hep görünür).")),
             sw("scrollbar-always", p, s.scrollbar_always, |s, v| s.scrollbar_always = v),
         )));
-    }
-    // HyperGlass look, right under the backdrop card (index 3) while Glass is the material
-    if s.backdrop_in_use() == BackdropPref::Glass || crate::glass::forced() {
-        v.insert(3, (ag(AppearanceGroup::Theme), hyperglass_card(p, s, cx)));
     }
     // tint swatches
     let tint = s.tint;
@@ -5231,6 +5305,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum AppearanceGroup {
     Theme,
+    Glass,
     Text,
     Window,
     Tabs,
@@ -5253,6 +5328,7 @@ impl AppearanceGroup {
     fn sub(self) -> Sub {
         match self {
             Self::Theme | Self::Text => Sub::AppearanceTheme,
+            Self::Glass => Sub::AppearanceGlass,
             Self::Window => Sub::AppearanceWindow,
             Self::Tabs => Sub::Tabs,
             Self::Toolbar => Sub::AppearanceBars,
@@ -5263,11 +5339,12 @@ impl AppearanceGroup {
         }
     }
 
-    const ALL: [AppearanceGroup; 9] = [Self::Theme, Self::Text, Self::Window, Self::Tabs, Self::Toolbar, Self::Sidebar, Self::Files, Self::Preview, Self::Home];
+    const ALL: [AppearanceGroup; 10] = [Self::Theme, Self::Glass, Self::Text, Self::Window, Self::Tabs, Self::Toolbar, Self::Sidebar, Self::Files, Self::Preview, Self::Home];
 
     fn title(self) -> &'static str {
         match self {
             Self::Theme => t!("Tema"),
+            Self::Glass => t!("Cam ve saydamlık"),
             Self::Text => t!("Yazı"),
             Self::Window => t!("Pencere"),
             Self::Tabs => t!("Sekmeler"),
@@ -8730,7 +8807,8 @@ mod search_tests {
                             assert!(matching(noted.clone(), word).iter().any(|f| f.title == e.title), "{} is not found by `{word}`", e.field);
                         }
                     }
-                    assert!(noted.iter().all(|f| matches!(f.sub, Sub::DockGeneral | Sub::DockLeft | Sub::DockMiddle | Sub::DockRight)));
+                    // (and the Dock's glass rows on the Glass page, design 1.2.2: M15)
+                    assert!(noted.iter().all(|f| matches!(f.sub, Sub::DockGeneral | Sub::AppearanceGlass | Sub::DockLeft | Sub::DockMiddle | Sub::DockRight)));
                 }
             }
         });
@@ -9228,6 +9306,7 @@ mod placement_tests {
         use crate::settings_nav::Sub;
         let want = [
             (G::Theme, Sub::AppearanceTheme),
+            (G::Glass, Sub::AppearanceGlass),
             (G::Text, Sub::AppearanceTheme),
             (G::Window, Sub::AppearanceWindow),
             (G::Tabs, Sub::Tabs),
@@ -9460,6 +9539,22 @@ mod no_value_hides_tests {
         assert!(body.contains("toggle_expander(\n            \"run-in-background\""), "background mode heads its expander");
         assert!(body.contains("need_expander(\n        \"dialogs\""), "the Open / Save switch heads its expander");
         assert!(body.contains("needs_on(p, \"dlg-windows-needs\""), "the programs' list waits for the switch");
+    }
+
+    /// Look and feel › Glass and transparency (M15): the HyperGlass sliders and ClearType are made whatever the material is (dimmed
+    /// while they do nothing), and the page starts with the Glass choice.
+    #[test]
+    fn the_glass_page_leaves_no_row_out_by_a_value() {
+        for found in value_hidden_rows(fn_body(VIEW, "appearance")) {
+            assert!(!found.contains("AppearanceGroup::Glass"), "{found}");
+        }
+        assert!(!fn_body(VIEW, "appearance").contains("v.insert("), "no row is put in by a value");
+        assert!(!fn_body(VIEW, "backdrop_card").contains(".when(s.backdrop_in_use() == BackdropPref::Solid"), "ClearType is always made");
+        let order: Vec<usize> = ["glass_preset_card(p, s)", "backdrop_card(p, s)", "\"menu-material\"", "hyperglass_tuning(p, s, cx)"]
+            .iter()
+            .map(|r| fn_body(VIEW, "appearance").find(r).unwrap_or_else(|| panic!("{r}")))
+            .collect();
+        assert!(order.windows(2).all(|w| w[0] < w[1]), "the Glass page's order: {order:?}");
     }
 
     /// Tabs and windows › Dual pane (M4).

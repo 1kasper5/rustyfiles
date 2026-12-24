@@ -27,6 +27,9 @@ use crate::theme::Palette;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Section {
     General,
+    /// The Dock's glass rows, drawn on Look and feel › Glass and transparency (design 1.2.2, M15): the one home for "glass". They stay
+    /// entries of this table, so the Dock's tests still see every `dock_*` field once, whatever page hosts it.
+    Glass,
     Left,
     Middle,
     Right,
@@ -38,17 +41,19 @@ impl Section {
         use crate::settings_nav::Sub;
         match self {
             Section::General => Sub::DockGeneral,
+            Section::Glass => Sub::AppearanceGlass,
             Section::Left => Sub::DockLeft,
             Section::Middle => Sub::DockMiddle,
             Section::Right => Sub::DockRight,
         }
     }
 
-    pub(crate) const ALL: [Section; 4] = [Section::General, Section::Left, Section::Middle, Section::Right];
+    pub(crate) const ALL: [Section; 5] = [Section::General, Section::Glass, Section::Left, Section::Middle, Section::Right];
 
     pub(crate) fn title(self) -> &'static str {
         match self {
             Section::General => t!("GENEL"),
+            Section::Glass => t!("Dock"),
             Section::Left => t!("SOL ADA"),
             Section::Middle => t!("ORTA ADA"),
             Section::Right => t!("SAĞ ADA"),
@@ -334,7 +339,7 @@ pub(crate) fn entries() -> Vec<Entry> {
         e(
             "dock-opaque",
             "dock_opaque",
-            General,
+            Glass,
             dock,
             L::Square,
             t!("Düz arka plan"),
@@ -344,7 +349,7 @@ pub(crate) fn entries() -> Vec<Entry> {
         e(
             "dock-opacity",
             "dock_opacity",
-            General,
+            Glass,
             dock,
             L::Sun,
             t!("Dock saydamlığı"),
@@ -354,8 +359,8 @@ pub(crate) fn entries() -> Vec<Entry> {
         e(
             "dock-adaptive-tone",
             "dock_adaptive_tone",
-            General,
-            dock,
+            Glass,
+            Needs::Glass,
             L::SunMoon,
             t!("Cam, arkasındakine göre açılıp koyulaşsın"),
             Some(t!("Açıkken parlak bir pencerenin ya da duvar kâğıdının önünde ada açık renk cama ve koyu yazıya geçer. Kapalıyken cam her zaman temayı izler.")),
@@ -364,7 +369,7 @@ pub(crate) fn entries() -> Vec<Entry> {
         e(
             "dock-icon-shadow",
             "dock_icon_shadow",
-            General,
+            Glass,
             dock,
             L::Sparkles,
             t!("Açık camda simgelerin altında gölge"),
@@ -374,7 +379,7 @@ pub(crate) fn entries() -> Vec<Entry> {
         e(
             "dock-performance",
             "dock_performance",
-            General,
+            Glass,
             dock,
             L::Gauge,
             t!("Performans kipi"),
@@ -1161,6 +1166,10 @@ pub(crate) fn page(p: &Palette, s: &Settings, size_slider: Option<AnyElement>, s
     for (sec, rows) in grouped(&entries()) {
         crate::settings_view::part_at(out.len(), sec.sub());
         out.push(section(p, sec.title_at(s.dock_position)));
+        // (FAQ D2, "dock from glass to acrylic": the islands have no Acrylic of their own, the one bar has)
+        if sec == Section::Glass {
+            out.push(div().pb_1().text_sm().text_color(p.text_secondary).child(t!("Dock'un adaları cam ya da düz olur. Akrilik, tek çubuğun bir görünüşüdür: “Büyütülmüş pencerede dock arka planı” içinde “Bulanık (Acrylic)”.")).into_any_element());
+        }
         let mut rows = rows.into_iter().peekable();
         while let Some(e) = rows.next() {
             if e.field == "dock_keep_thin_on_hover" && !s.dock_thin_when_maximized {
@@ -1204,6 +1213,12 @@ pub(crate) fn page(p: &Palette, s: &Settings, size_slider: Option<AnyElement>, s
         }
     }
     out
+}
+
+/// Whether a running Dock draws HyperGlass with these settings (its islands are glass): what the Glass page asks before it dims the
+/// HyperGlass sliders, which the Dock reads too. Here so that the Dock's fields are read by this table's code alone.
+pub(crate) fn draws_glass(s: &Settings) -> bool {
+    Needs::Glass.met(s)
 }
 
 /// The shell session does not change before sign-out. Cache the answer so drawing Settings does not scan processes each time.
@@ -1259,7 +1274,17 @@ fn row(p: &Palette, s: &Settings, e: &Entry, slider: Option<AnyElement>, shell_h
     card_for(p, menu, changed, body)
         // (tokume_, Discord 2026-12-07: switched on to make a 4K screen's dock bigger, which is the size slider's job)
         .when(e.id == "dock-side-tall", |d| d.child(note_line(p, t!("Dock'un tamamını büyütmek için Dock boyutu'nu kullanın."), false)))
-        .when(state == RowState::Inert && !(shell_holds_dock && e.field == "dock_enabled"), |d| d.child(reason_line(p, e.needs)))
+        // (with the Dock off that is the reason, whatever else the row needs; away from the Dock's own page, where its switch is not at
+        // the top, the line has the button that turns it on: design 4.5)
+        .when(state == RowState::Inert && !(shell_holds_dock && e.field == "dock_enabled"), |d| {
+            let why = if s.dock_enabled { e.needs } else { Needs::DockOn };
+            if why == Needs::DockOn && e.section.sub() != crate::settings_nav::Sub::DockGeneral {
+                let line = t!("Dock kapalı: bu ayar yalnızca Dock çalışırken işe yarar.");
+                d.child(crate::settings_view::turn_on_line(p, SharedString::from(format!("{}-dock-on", e.id)), 50., line, t!("Şimdi aç"), |_, cx| settings::update(cx, |s| s.dock_enabled = true)))
+            } else {
+                d.child(reason_line(p, why))
+            }
+        })
         .when(shell_holds_dock && e.field == "dock_enabled", |d| {
             d.child(note_line(p, t!("rustyfiles bu oturumda Windows kabuğu. Dock açık kalır, çünkü kapatılırsa görev çubuğu kalmaz. Explorer'a dönmek için kabuk modunu kapatıp yeniden oturum açın."), false))
         })
@@ -1768,14 +1793,16 @@ mod tests {
             .collect()
     }
 
+    /// Every `dock_*` / `shell_*` field has exactly one entry, whatever page hosts it (design 5.1 M15: the glass rows are drawn on
+    /// Look and feel › Glass and transparency, from this same table).
     #[test]
-    fn every_dock_setting_is_on_the_page_and_nothing_else() {
+    fn every_dock_setting_has_one_entry_whatever_page_hosts_it() {
         let on_page: HashSet<String> = entries().iter().map(|e| e.field.to_string()).collect();
         let in_struct = struct_fields();
         assert!(in_struct.len() >= 12, "the source scan found too little: {in_struct:?}");
         let missing: Vec<_> = in_struct.difference(&on_page).collect();
         let unknown: Vec<_> = on_page.difference(&in_struct).collect();
-        assert!(missing.is_empty(), "settings with no place on the Dock page: {missing:?}");
+        assert!(missing.is_empty(), "settings with no entry: {missing:?}");
         assert!(unknown.is_empty(), "entries for a setting that does not exist: {unknown:?}");
     }
 
@@ -1791,9 +1818,11 @@ mod tests {
         assert!(on_page.contains("dock_enabled"));
     }
 
+    /// No page but this table's rows draws a `dock_*` setting or a part, wherever those rows are drawn.
     #[test]
-    fn no_other_page_draws_a_dock_setting_or_a_part() {
-        // the old block lived in settings_view.rs; nothing of it may come back there (or be drawn a second time)
+    fn no_page_but_the_dock_rows_draws_a_dock_setting_or_a_part() {
+        // the old block lived in settings_view.rs; nothing of it may come back there (or be drawn a second time), also not on the
+        // Glass page, which draws the Dock's glass rows through `page` (M15)
         let other = include_str!("settings_view.rs");
         for e in entries() {
             assert!(!uses_field(other, e.field), "settings_view.rs still uses {}", e.field);
@@ -1823,6 +1852,29 @@ mod tests {
         assert!(!uses_field("s.dock_enabled_x + s.hdock_enabled", "dock_enabled"));
     }
 
+    /// The Glass section is the Glass page's (design 1.2.2): its rows are the entries placed there, and what the glass rows need is
+    /// as the review found it (F5): the glass's tone waits for glass, the icons' shadow for the Dock alone (light glass also comes
+    /// from the light theme).
+    #[test]
+    fn the_glass_rows_are_the_glass_pages_and_need_what_they_do() {
+        use crate::settings_spec::{Page, place_of};
+        for e in entries() {
+            let placed = place_of(e.field).and_then(|p| p.page);
+            assert_eq!(e.section == Section::Glass, placed == Some(Page::AppearanceGlass), "{}", e.field);
+        }
+        assert_eq!(Section::Glass.sub(), crate::settings_nav::Sub::AppearanceGlass);
+        let find = |f: &str| entries().into_iter().find(|e| e.field == f).unwrap();
+        let on = Settings { dock_enabled: true, ..Default::default() };
+        assert!(!on.dock_adaptive_tone);
+        assert_eq!(find("dock_icon_shadow").state(&on), RowState::Live, "F5: the shadow does not wait for the adaptive tone");
+        assert_eq!(find("dock_adaptive_tone").state(&on), RowState::Live);
+        for solid in [Settings { dock_opaque: true, ..on.clone() }, Settings { dock_performance: true, ..on.clone() }] {
+            assert_eq!(find("dock_adaptive_tone").state(&solid), RowState::Inert, "no glass, nothing to adapt");
+            assert_eq!(find("dock_icon_shadow").state(&solid), RowState::Live);
+            assert_eq!(find("dock_opacity").state(&solid), RowState::Live, "the opacity is the solid Dock's too");
+        }
+    }
+
     #[test]
     fn every_section_has_entries_and_follows_the_order() {
         let g = grouped(&entries());
@@ -1830,7 +1882,8 @@ mod tests {
         assert_eq!(secs, Section::ALL.to_vec(), "an empty section would be a heading with nothing under it");
         // the sections hold what the page promises
         let ids = |sec: Section| g.iter().find(|(s, _)| *s == sec).map(|(_, v)| v.iter().map(|e| e.field).collect::<Vec<_>>()).unwrap();
-        assert_eq!(ids(Section::General), ["dock_enabled", "dock_reserve", "dock_backdrop_always", "dock_maximized_backdrop", "dock_backdrop_hide_maximized", "dock_bar_app_theme", "shell_taskbar_fully_hidden", "dock_minimize_flight", "dock_position", "dock_size", "dock_side_tall", "dock_autohide", "dock_autohide_windows", "dock_autohide_delay", "dock_autohide_slide", "dock_reveal_delay", "dock_fullscreen_ignored_apps", "dock_opaque", "dock_opacity", "dock_adaptive_tone", "dock_icon_shadow", "dock_performance", "dock_show_desktop", "dock_gap_menu", "dock_edge_gap", "dock_hypertask", "dock_tray_compact", "dock_pins_left", "dock_apps_left", "dock_left_centre", "dock_left_centre_space", "dock_labels", "dock_text_color", "dock_tray_two_rows", "dock_tray_all_icons", "dock_all_monitors", "dock_magnify", "dock_lively", "dock_lock_icons", "dock_corner_radius", "dock_preview_size", "dock_scroll_volume", "dock_scroll_volume_overall", "dock_switcher_hover_selects", "dock_switcher_leave_grave", "dock_switcher_glass", "dock_start_grow"]);
+        assert_eq!(ids(Section::Glass), ["dock_opaque", "dock_opacity", "dock_adaptive_tone", "dock_icon_shadow", "dock_performance"]);
+        assert_eq!(ids(Section::General), ["dock_enabled", "dock_reserve", "dock_backdrop_always", "dock_maximized_backdrop", "dock_backdrop_hide_maximized", "dock_bar_app_theme", "shell_taskbar_fully_hidden", "dock_minimize_flight", "dock_position", "dock_size", "dock_side_tall", "dock_autohide", "dock_autohide_windows", "dock_autohide_delay", "dock_autohide_slide", "dock_reveal_delay", "dock_fullscreen_ignored_apps", "dock_show_desktop", "dock_gap_menu", "dock_edge_gap", "dock_hypertask", "dock_tray_compact", "dock_pins_left", "dock_apps_left", "dock_left_centre", "dock_left_centre_space", "dock_labels", "dock_text_color", "dock_tray_two_rows", "dock_tray_all_icons", "dock_all_monitors", "dock_magnify", "dock_lively", "dock_lock_icons", "dock_corner_radius", "dock_preview_size", "dock_scroll_volume", "dock_scroll_volume_overall", "dock_switcher_hover_selects", "dock_switcher_leave_grave", "dock_switcher_glass", "dock_start_grow"]);
         assert_eq!(ids(Section::Left), ["dock_own_start", "dock_start_icon", "dock_start_main_only", "dock_start_app_overview", "dock_start_recommended", "dock_start_size", "dock_power_skip_confirmation", "dock_search", "dock_search_hypersearch", "dock_win_search", "dock_weather_city"]);
         assert_eq!(ids(Section::Middle), ["dock_hyperisland", "dock_hyperisland_lock_keys", "dock_hover_previews", "dock_preview_middle_close", "dock_app_menu", "dock_thin_when_maximized", "dock_middle_low", "dock_keep_thin_on_hover", "dock_compact_when_thin", "dock_window_titles", "dock_window_title_size", "dock_apps_where", "dock_pins_main_only", "dock_hide_recycle_bin", "dock_hide_downloads", "dock_show_task_manager", "dock_running_divider", "dock_recent_apps", "dock_app_badges", "dock_attention_bounce", "dock_ignored_apps"]);
         assert_eq!(ids(Section::Right), ["dock_own_control_centre", "dock_monitor_brightness", "dock_volume_preview_sound", "dock_volume_mixer", "dock_volume_right_click_menu", "dock_own_calendar", "dock_calendar_url", "dock_own_notifications", "dock_battery_level", "dock_battery_block", "dock_clock_seconds", "dock_clock_hide_date", "dock_language_hint"]);
@@ -1883,7 +1936,7 @@ mod tests {
                 assert!(e.needs.met(&off), "the switch that starts the dock must work while the dock is off");
                 assert_eq!(e.state(&off), RowState::Live);
             } else {
-                assert!(matches!(e.needs, Needs::DockOn | Needs::AutoHide | Needs::HyperIsland), "{}", e.field);
+                assert!(matches!(e.needs, Needs::DockOn | Needs::AutoHide | Needs::HyperIsland | Needs::Glass), "{}", e.field);
                 assert!(!e.needs.met(&off), "{} must not be usable while the dock is off", e.field);
                 assert!(e.needs.met(&on));
                 assert!(!e.needs.reason().is_empty());
@@ -2190,11 +2243,12 @@ mod tests {
         let p = Palette::light();
         let s = Settings { dock_enabled: true, ..Default::default() };
         let sections = grouped(&all).len();
-        let extras = usize::from(parts::held_off_line(&s).is_some()) + crate::dock::weather_card::cards(&p, &s).len() + 2;
+        // (+ the Glass section's line under its heading)
+        let extras = usize::from(parts::held_off_line(&s).is_some()) + crate::dock::weather_card::cards(&p, &s).len() + 2 + 1;
         let ungrouped = 1 + sections + all.len() + extras;
         assert_eq!(page(&p, &s, None, None, None).len(), ungrouped, "every entry is a row of its own: the style is no longer drawn inside the backdrop's card");
         let off = Settings { dock_enabled: false, ..Default::default() };
-        let off_extras = usize::from(parts::held_off_line(&off).is_some()) + crate::dock::weather_card::cards(&p, &off).len() + 2;
+        let off_extras = usize::from(parts::held_off_line(&off).is_some()) + crate::dock::weather_card::cards(&p, &off).len() + 2 + 1;
         assert_eq!(page(&p, &off, None, None, None).len(), 1 + sections + all.len() + off_extras);
     }
 }

@@ -767,6 +767,9 @@ pub(crate) enum Needs {
     AutoHide,
     /// The dock runs with HyperIsland on: the settings of what HyperIsland shows.
     HyperIsland,
+    /// The dock runs with glass: a solid Dock and the performance mode draw no glass, so what the glass does with what is behind it
+    /// does nothing then (design 1.2.2).
+    Glass,
 }
 
 impl Needs {
@@ -777,6 +780,7 @@ impl Needs {
             Needs::DockOn => s.dock_enabled,
             Needs::AutoHide => s.dock_enabled && s.dock_autohide,
             Needs::HyperIsland => s.dock_enabled && s.dock_hyperisland,
+            Needs::Glass => s.dock_enabled && !s.dock_opaque && !s.dock_performance,
         }
     }
 
@@ -787,6 +791,7 @@ impl Needs {
             Needs::DockOn => t!("Dock kapalı: bu ayar yalnızca Dock çalışırken işe yarar. Açmak için sayfanın başındaki Dock anahtarını kullanın."),
             Needs::AutoHide => t!("Otomatik gizleme kapalı: bu ayar yalnızca \"Dock'u otomatik gizle\" açıkken işe yarar."),
             Needs::HyperIsland => t!("HyperIsland kapalı: bu ayar yalnızca HyperIsland açıkken işe yarar."),
+            Needs::Glass => t!("Dock düz ya da performans kipindeyken cam yoktur: bu ayar yalnızca Dock'un adaları camken işe yarar."),
         }
     }
 }
@@ -1393,7 +1398,8 @@ pub(crate) mod tests {
             S::GeneralOps => &[FilesCopy],
             S::GeneralBackup => &[Backup],
             S::GeneralSeasonal => &[AppearanceDecorations],
-            S::AppearanceTheme => &[AppearanceTheme, AppearanceGlass, AppearanceText],
+            S::AppearanceTheme => &[AppearanceTheme, AppearanceText],
+            S::AppearanceGlass => &[AppearanceGlass],
             S::AppearanceWindow => &[AppearanceWindow, AppearanceText],
             S::AppearanceBars => &[AppearanceBars, AppearanceWindow, AppearanceTheme],
             S::AppearanceSidebar => &[AppearanceSidebar, AppearanceText, AppearanceWindow],
@@ -1417,7 +1423,7 @@ pub(crate) mod tests {
             S::HyperMouse => &[HyperMouse],
             S::HyperSearch => &[HyperSearch],
             S::FileSearch => &[SearchFiles],
-            S::DockGeneral => &[Dock, DockLook, DockStart, DockApps, DockTray, DockAltTab, DockDesktop, AppearanceGlass, AddonHyperTask],
+            S::DockGeneral => &[Dock, DockLook, DockStart, DockApps, DockTray, DockAltTab, DockDesktop, AddonHyperTask],
             S::DockLeft => &[DockStart, Dock],
             S::DockMiddle => &[DockApps, Dock, DockLook],
             S::DockRight => &[DockTray],

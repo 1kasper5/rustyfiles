@@ -887,7 +887,8 @@ mod tests {
     /// or the desktop's entries hold them: their Turkish titles and pages, written out. Each title must still stand in the pages'
     /// source as a text of its own, so that renaming the row breaks this list and not, silently, the search.
     const DRAWN_WITH_CX: &[(&str, Sub)] = &[
-        ("Arka plan malzemesi", Sub::AppearanceTheme),
+        ("Arka plan malzemesi", Sub::AppearanceGlass),
+        ("Cam", Sub::AppearanceGlass),
         ("Her zaman klasik Windows menüsü", Sub::ContextMenu),
         ("Masaüstüne kar yağsın", Sub::GeneralSeasonal),
         ("Kar tanesi sayısı", Sub::GeneralSeasonal),
@@ -1020,7 +1021,8 @@ mod tests {
             // (the word under the result is the one typed, marks and all, not the folded "gorunmuyor")
             let hit = search(docs, "görünmüyor").into_iter().find(|h| docs[h.index].title == "Arka plan malzemesi");
             assert_eq!(hit.map(|h| h.why), Some(Why::Word("görünmüyor".into())));
-            for (q, want) in [("cam", "Arka plan malzemesi"), ("görev çubuğu çıkıyor", "Windows görev çubuğu tamamen gizli kalsın"), ("gorev cubugu cikiyor", "Windows görev çubuğu tamamen gizli kalsın")] {
+            // ("cam" is the Glass choice's own title since it exists, design 3.9: M15)
+            for (q, want) in [("cam", "Cam"), ("görev çubuğu çıkıyor", "Windows görev çubuğu tamamen gizli kalsın"), ("gorev cubugu cikiyor", "Windows görev çubuğu tamamen gizli kalsın")] {
                 assert_eq!(first(docs, q).as_deref(), Some(want), "{q:?}");
             }
         });

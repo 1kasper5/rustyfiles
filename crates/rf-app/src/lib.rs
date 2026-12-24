@@ -168,6 +168,7 @@ mod quick_commands;
 mod quick_jump;
 mod quick_search;
 mod quicklook;
+mod glass_preset;
 mod run_mode;
 #[cfg(windows)]
 mod seer;

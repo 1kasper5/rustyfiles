@@ -3900,6 +3900,23 @@ pub const EN: &[(&str, &str)] = &[
     ("Açılışta ne açılır, Hızlı kurulum ve öneriler", "What opens at the start, Quick setup and tips"),
     ("Yalnızca rustyfiles çalışırken işe yarar. Pencere kapalıyken de işe yaraması için “{x}” ayarını açın.", "Works only while rustyfiles runs. To have it work with the window closed too, turn on “{x}”."),
     ("Yalnızca pencerenin arka plan malzemesi HyperGlass ya da Akrilik iken işe yarar.", "Works only while the window's background material is HyperGlass or Acrylic."),
+    // the Glass and transparency page of the settings redesign (M15)
+    ("Cam ve saydamlık", "Glass and transparency"),
+    ("HyperGlass, Mica ve düz arka planlar; ekran görüntülerinde ne görünür", "HyperGlass, Mica and solid backgrounds; what shows in screenshots"),
+    ("Cam", "Glass"),
+    ("Her yerde cam", "Glass everywhere"),
+    ("Pencere, menüler, Dock, Alt+Tab ve Aç / Kaydet penceresi", "The window, menus, Dock, Alt+Tab and the Open / Save window"),
+    ("Yalnızca Dock'ta cam", "Glass on the Dock only"),
+    ("Pencere Mica kalır; Dock ve Alt+Tab cam", "The window stays Mica; the Dock and Alt+Tab are glass"),
+    ("Cam yok", "No glass"),
+    ("Pencere ve Dock düz ya da Mica; kayıt ve ekran paylaşımı için", "The window and Dock solid or Mica; for recordings and screen sharing"),
+    ("Aşağıdaki ayarlar bunlardan birine uymuyor", "The settings below match none of these"),
+    ("Camın nerede olacağını tek seçimle belirleyin; aşağıdaki ayarlar ince ayar için kalır.", "Choose where glass is in one go; the settings below stay for fine control."),
+    ("HyperGlass olan pencereler ekran görüntülerinde, kayıtlarda ve ekran paylaşımında (OBS, Discord aramaları) görünmeyebilir. Bunlar için “Cam yok”u seçin.", "Windows with HyperGlass can be left out of screenshots, recordings and screen sharing (OBS, Discord calls). Choose “No glass” for those."),
+    ("Şu an HyperGlass'ı kullanan bir şey yok: pencerenin arka planı HyperGlass değil, Dock da kapalı ya da düz.", "Nothing uses HyperGlass now: the window's background is not HyperGlass, and the Dock is off or solid."),
+    ("Dock düz ya da performans kipindeyken cam yoktur: bu ayar yalnızca Dock'un adaları camken işe yarar.", "A solid Dock or the performance mode has no glass: this works only while the Dock's islands are glass."),
+    ("Dock'un adaları cam ya da düz olur. Akrilik, tek çubuğun bir görünüşüdür: “Büyütülmüş pencerede dock arka planı” içinde “Bulanık (Acrylic)”.", "The Dock's islands are glass or solid. Acrylic is a look of the one bar: “Blur (Acrylic)” under “Dock backdrop when maximized”."),
+    ("Dock kapalı: bu ayar yalnızca Dock çalışırken işe yarar.", "The Dock is off: this works only while the Dock runs."),
 ];
 
 
