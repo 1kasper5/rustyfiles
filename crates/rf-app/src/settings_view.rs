@@ -1836,6 +1836,7 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
     }
     let cat_name = nav::CATS.iter().find(|c| c.0 == at.cat).map(|c| crate::i18n::t(c.2)).unwrap_or_default();
     let mut path: Option<AnyElement> = None;
+    let mut blurb: Option<AnyElement> = None;
     let (title, body): (String, Vec<AnyElement>) = if page_shown {
         match at.sub {
             // (a category with no sub-page on this system: the list does not show it, so nothing asks for it but an old link)
@@ -1848,6 +1849,19 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
                 }
                 let name = crate::i18n::t(info.shown_name());
                 let title = if experimental_sub(sub) { format!("{name} ({})", t!("deneysel")) } else { name.to_string() };
+                // the one line of what is on the page, under its title (design 4.2): the card that showed it went with the card lists
+                blurb = Some(
+                    div()
+                        .min_w_0()
+                        .pb(space::SM)
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .text_sm()
+                        .text_color(p.text_secondary)
+                        .child(crate::i18n::t(info.blurb))
+                        .into_any_element(),
+                );
                 let mut body = Vec::new();
                 // the strip of icons lists no pages: the open category's are pills under the title instead (design 4.2)
                 if strip && nav::subs(at.cat).len() > 1 {
@@ -1941,6 +1955,7 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
                                 )
                                 .children(path)
                                 .child(typography::TITLE.apply(div()).pb(space::SM).child(title))
+                                .children(blurb)
                                 .children(body),
                         )
                     },
