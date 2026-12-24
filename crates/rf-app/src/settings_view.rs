@@ -1671,56 +1671,96 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
     // reports the row's place on every paint instead. The page is only built for the active tab; the workspace names the one pane that
     // owns the lens and takes the lens out when no pane does.
     let lens = lens_owner && crate::glass::shown(crate::look::window::hwnd_of(window));
-    // (a category with no sub-page ready yet is not listed: the pages are moved into their places one by one)
-    let cats: Vec<_> = nav::CATS.iter().copied().filter(|c| !nav::subs(c.0).is_empty()).collect();
-    let count = cats.len();
-    for (i, (cat, icon, label)) in cats.into_iter().enumerate() {
-        let on = cat == at.cat;
-        // (while results are shown: how many are in this category, and a category with none dimmed, still a click away)
-        let hits = counts.as_ref().map(|c| c.get(&cat).copied().unwrap_or(0));
-        let dim = hits == Some(0);
-        // (the row is drawn inside its hit area, so its hover comes from the area: the nearest group of this name is its own)
-        let row = h_flex()
-            .h(px(36.))
-            .when(!strip, |d| d.px_3())
-            .when(strip, |d| d.justify_center())
+    let lens_moving = lens && crate::glass::lens_phase(crate::look::window::hwnd_of(window), crate::glass::SLOT_SETTINGS) != crate::glass::LensPhase::Rest;
+    // (the row is drawn inside its hit area, so its hover comes from the area: the nearest group of this name is its own)
+    let nav_row = |selected: bool, key: u64, h: f32| {
+        h_flex()
+            .h(px(h))
             .gap_3()
             .items_center()
             .relative()
-            .rounded(if lens { crate::glass::row_radius(36.) } else { theme::RADIUS_SM })
+            .rounded(if lens { crate::glass::row_radius(h) } else { theme::RADIUS_SM })
             .text_sm()
-            .when(on && !lens, |d| d.bg(p.selection).child(theme::selection_pill(p)))
-            .when(on && lens && crate::glass::lens_phase(crate::look::window::hwnd_of(window), crate::glass::SLOT_SETTINGS) != crate::glass::LensPhase::Rest, |d| {
-                d.child(crate::glass::lens_stand_in(p.dark, 36.))
-            })
-            .when(on && lens, |d| d.child(crate::glass::lens_probe(crate::glass::SLOT_SETTINGS, crate::glass::key_of(&i))))
-            .when(!on, |d| d.group_hover("set-nav-row", |s| s.bg(p.hover)))
-            .child(Icon::new(icon).size(icon::MD).text_color(if on { p.accent } else if dim { p.text_tertiary } else { p.text_secondary }))
-            .when(!strip, |d| {
-                // (the pill never shrinks; a long page name gives way, with "…": the Russian pill was cut, a Discord report)
-                d.child(
-                    h_flex()
-                        .min_w_0()
-                        .gap_2()
-                        .items_center()
-                        .child(div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().when(dim, |d| d.text_color(p.text_tertiary)).child(crate::i18n::t(label)))
-                        .when_some(hits.filter(|n| *n > 0), |d, n| d.child(count_pill(p, n))),
-                )
-            });
+            .when(selected && !lens, |d| d.bg(p.selection).child(theme::selection_pill(p)))
+            .when(selected && lens_moving, |d| d.child(crate::glass::lens_stand_in(p.dark, h)))
+            .when(selected && lens, |d| d.child(crate::glass::lens_probe(crate::glass::SLOT_SETTINGS, key)))
+            .when(!selected, |d| d.group_hover("set-nav-row", |s| s.bg(p.hover)))
+    };
+    // The list is a tree (design 4.2, decided 6.5): the open category unfolds its pages under it, so a page is one click from the
+    // list and the category's list of cards is no longer a level of its own to go through. A category of one page has no pages
+    // under it, and the strip of icons has no room for them (its pages are pills under the page's title instead).
+    enum NavRow {
+        Cat(usize, Cat, L, &'static str),
+        Page(&'static nav::SubInfo),
+    }
+    // (a category with no sub-page ready yet is not listed: the pages are moved into their places one by one)
+    let cats: Vec<_> = nav::CATS.iter().copied().filter(|c| !nav::subs(c.0).is_empty()).collect();
+    let mut rows: Vec<NavRow> = Vec::new();
+    for (i, (cat, icon, label)) in cats.into_iter().enumerate() {
+        rows.push(NavRow::Cat(i, cat, icon, label));
+        let pages = nav::subs(cat);
+        if cat == at.cat && !strip && pages.len() > 1 {
+            rows.extend(pages.into_iter().map(NavRow::Page));
+        }
+    }
+    let count = rows.len();
+    for (k, entry) in rows.into_iter().enumerate() {
+        let (row, place, tip) = match entry {
+            NavRow::Cat(i, cat, icon, label) => {
+                let open = cat == at.cat;
+                // (selected itself only when no page of it is listed under it to carry the selection)
+                let selected = open && (strip || nav::subs(cat).len() < 2);
+                // (while results are shown: how many are in this category, and a category with none dimmed, still a click away)
+                let hits = counts.as_ref().map(|c| c.get(&cat).copied().unwrap_or(0));
+                let dim = hits == Some(0);
+                let row = nav_row(selected, crate::glass::key_of(&i), 36.)
+                    .when(!strip, |d| d.px_3())
+                    .when(strip, |d| d.justify_center())
+                    .child(Icon::new(icon).size(icon::MD).text_color(if open { p.accent } else if dim { p.text_tertiary } else { p.text_secondary }))
+                    .when(!strip, |d| {
+                        // (the pill never shrinks; a long page name gives way, with "…": the Russian pill was cut, a Discord report)
+                        d.child(
+                            h_flex()
+                                .min_w_0()
+                                .gap_2()
+                                .items_center()
+                                .child(div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().when(dim, |d| d.text_color(p.text_tertiary)).child(crate::i18n::t(label)))
+                                .when_some(hits.filter(|n| *n > 0), |d, n| d.child(count_pill(p, n))),
+                        )
+                    });
+                (row, Place::cat(cat), strip.then_some(label))
+            }
+            NavRow::Page(info) => {
+                let sub = info.sub;
+                // (indented 28 px past the category's own padding, no icon: design 4.2)
+                let row = nav_row(at.sub == Some(sub), crate::glass::key_of(&sub), 32.)
+                    .pl(px(40.))
+                    .pr_3()
+                    .child(
+                        h_flex()
+                            .min_w_0()
+                            .gap_2()
+                            .items_center()
+                            .child(div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().text_color(if at.sub == Some(sub) { p.text } else { p.text_secondary }).child(crate::i18n::t(info.shown_name())))
+                            .when(experimental_sub(sub), |d| d.child(experimental_pill(p))),
+                    );
+                (row, Place::sub(sub), None)
+            }
+        };
         nav = nav.child(
             v_flex()
-                .id(("set-nav", i))
+                .id(("set-nav", k))
                 .group("set-nav-row")
                 // (none under the last row: the list would scroll 1 px further)
                 .pt(rems(0.0625))
-                .when(i + 1 < count, |d| d.pb(rems(0.0625)))
-                .when(strip, |d| {
+                .when(k + 1 < count, |d| d.pb(rems(0.0625)))
+                .when_some(tip, |d, label| {
                     d.tooltip(move |_, cx| rf_ui::tooltip::label(crate::i18n::t(label), cx))
                 })
                 .on_click({
                     let search = search.clone();
                     move |_, window, cx| {
-                        open_place(Place::cat(cat), cx);
+                        open_place(place, cx);
                         ui(cx).result_for = None;
                         // (a page picked by hand ends the search)
                         search.update(cx, |s, cx| s.set_value("", window, cx));
@@ -1757,7 +1797,12 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
                 }
                 let name = crate::i18n::t(info.shown_name());
                 let title = if experimental_sub(sub) { format!("{name} ({})", t!("deneysel")) } else { name.to_string() };
-                let mut body = build_sub(sub, p, &s, cx);
+                let mut body = Vec::new();
+                // the strip of icons lists no pages: the open category's are pills under the title instead (design 4.2)
+                if strip && nav::subs(at.cat).len() > 1 {
+                    body.push(page_pills(p, at));
+                }
+                body.extend(build_sub(sub, p, &s, cx));
                 body.extend(related_rows(p, sub));
                 // every sub-page carries its own reset (issue 2143); a page with nothing of its own (tags, organizer,
                 // speed) still gets it, and the confirmation says there is nothing to do
@@ -2059,6 +2104,34 @@ fn path_row(p: &Palette, cat: Cat, cat_name: &str) -> AnyElement {
         })
         .child(Icon::new(L::ChevronLeft).size(icon::SM))
         .child(cat_name.to_string())
+        .into_any_element()
+}
+
+/// The pages of the category Settings stands in, as a row of pills under the page's title: what the left list shows under the open
+/// category when the list is a strip of icons and has no room for them (design 4.2).
+fn page_pills(p: &Palette, at: Place) -> AnyElement {
+    h_flex()
+        .flex_wrap()
+        .gap_1()
+        .pb(space::SM)
+        .children(nav::subs(at.cat).into_iter().enumerate().map(|(j, info)| {
+            let sub = info.sub;
+            let on = at.sub == Some(sub);
+            div()
+                .id(("set-nav-pill", j))
+                .px_3()
+                .py_1()
+                .rounded_full()
+                .text_sm()
+                .cursor_pointer()
+                .when(on, |d| d.bg(p.selection).text_color(p.text))
+                .when(!on, |d| d.border_1().border_color(p.border).text_color(p.text_secondary).hover(|s| s.bg(p.hover)))
+                .on_click(move |_, window, cx| {
+                    open_place(Place::sub(sub), cx);
+                    window.refresh();
+                })
+                .child(crate::i18n::t(info.shown_name()))
+        }))
         .into_any_element()
 }
 
