@@ -5456,20 +5456,19 @@ fn apply_layout_card(p: &Palette) -> AnyElement {
 fn confirm_apply_layout(window: &mut Window, cx: &mut App) {
     use crate::prompt::{Button, Kind};
     let n = crate::layouts::folder_layout_count(cx);
-    let message = if n == 0 {
-        t!("Kendi düzenini hatırlayan bir klasör yok: her klasör buradaki varsayılanlarla açılıyor.").to_string()
-    } else {
-        t!("Kendi düzenini hatırlayan {n} klasör onu unutur ve yeniden açılınca buradaki düzeni, boyutları, sıralamayı ve gruplamayı alır. Sütunları kalır.").replace("{n}", &n.to_string())
-    };
+    if n == 0 {
+        // nothing to forget: an "Apply" beside Cancel would only promise a change that does not come, so the message gets one button
+        crate::prompt::notice(t!("Her klasöre uygula"), t!("Kendi düzenini hatırlayan bir klasör yok: her klasör buradaki varsayılanlarla açılıyor.").to_string(), window, cx);
+        return;
+    }
+    let message = t!("Kendi düzenini hatırlayan {n} klasör onu unutur ve yeniden açılınca buradaki düzeni, boyutları, sıralamayı ve gruplamayı alır. Sütunları kalır.").replace("{n}", &n.to_string());
     crate::prompt::show(
         t!("Her klasöre uygula"),
         Some(message),
         None,
         vec![
-            Button::new(t!("Uygula"), if n == 0 { Kind::Normal } else { Kind::Danger }, move |_, window, cx| {
-                if n > 0 {
-                    crate::layouts::forget_folder_layouts(cx);
-                }
+            Button::new(t!("Uygula"), Kind::Danger, move |_, window, cx| {
+                crate::layouts::forget_folder_layouts(cx);
                 window.refresh();
                 Ok(())
             }),
