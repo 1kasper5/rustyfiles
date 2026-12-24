@@ -1267,27 +1267,26 @@ fn row(p: &Palette, s: &Settings, e: &Entry, slider: Option<AnyElement>, shell_h
         _ => both_on_line(e, s).or_else(|| e.desc.map(str::to_string)),
     };
     let is_slider = matches!(e.control, Control::Size(..) | Control::Opacity(..));
-    // (choices drawn as cards under the row's words instead of a list at its right, design 4.7)
-    if let (Some(preview), Control::Pick(get, set, choices)) = (card_preview(e), e.control) {
+    // (choices drawn as cards under the row's words instead of a list at its right, design 4.7; only the body differs: the row's tail
+    // below, the line that says the Dock is off with its Turn on above all, stays the same for these rows, design 4.5)
+    let body = if let (Some(preview), Control::Pick(get, set, choices)) = (card_preview(e), e.control) {
         let body = v_flex()
             .w_full()
             .child(card_body(p, e.icon, e.title.into(), desc.map(Into::into), None))
             .child(crate::settings_cards::pick_cards(e.id, p, get(s), choices(), preview, state != RowState::Inert, row_fields(e), set));
-        let body = dimmed(body, state);
-        let menu = row_menu(e, shell_holds_dock && e.field == "dock_enabled");
-        let changed = changes.any(&menu.fields);
-        return card_for(p, menu, changed, body).into_any_element();
-    }
-    let control = match slider {
-        Some(slider) if is_slider && state != RowState::Inert => slider,
-        // (the slider without its widget, as in a test, shows the value)
-        _ if state == RowState::Inert || is_slider => inert_control(p, s, e),
-        _ => live_control(p, s, e),
+        dimmed(body, state)
+    } else {
+        let control = match slider {
+            Some(slider) if is_slider && state != RowState::Inert => slider,
+            // (the slider without its widget, as in a test, shows the value)
+            _ if state == RowState::Inert || is_slider => inert_control(p, s, e),
+            _ => live_control(p, s, e),
+        };
+        // (the card notes its title and description for the Settings search, usable or not)
+        let body = card_body(p, e.icon, e.title.into(), desc.map(Into::into), Some(control));
+        // (the opacity is the card's own: it reaches the icon, the texts and the control)
+        dimmed(body, state)
     };
-    // (the card notes its title and description for the Settings search, usable or not)
-    let body = card_body(p, e.icon, e.title.into(), desc.map(Into::into), Some(control));
-    // (the opacity is the card's own: it reaches the icon, the texts and the control)
-    let body = dimmed(body, state);
     let held = shell_holds_dock && e.field == "dock_enabled";
     let menu = row_menu(e, held);
     let changed = changes.any(&menu.fields);
