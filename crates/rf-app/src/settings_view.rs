@@ -752,7 +752,7 @@ fn build_page(page: Page, p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyEle
             v.push(section(p, t!("Geliştirici araçları")));
             v.extend(dev(p, s, cx));
             part_at(v.len(), Sub::Privacy);
-            v.extend(privacy(p, s));
+            v.extend(privacy(p, s, cx));
             v
         }
         Page::Speed => crate::bench_view::page(p, cx),
@@ -8101,9 +8101,11 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
 /// System › Privacy at a glance (design 1.11, M21): everything that reads or sends data, each a row that opens its own page with
 /// the setting marked, and its state. WHY: these were on six pages, and nothing said in one place that rustyfiles sends no
 /// telemetry. Links only: each setting's one home stays where it is.
-fn privacy(p: &Palette, s: &Settings) -> Vec<AnyElement> {
+fn privacy(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     let on = |b: bool| if b { t!("Açık") } else { t!("Kapalı") };
-    let wide = LookSettings::load().look_system_wide;
+    // (this process's copy, which every switch of it updates: `LookSettings::load` reads the file, and may write it, and this runs
+    // on the interface thread at every draw of a System page and every search)
+    let wide = crate::look::config::get(cx).look_system_wide;
     // (the page, the title its row is marked by, if it has one there, the title shown, and the state or what it does)
     let rows: Vec<(Sub, Option<&'static str>, &'static str, String)> = vec![
         (Sub::Updates, Some("Güncellemeleri kendiliğinden indir"), t!("Güncellemeleri kendiliğinden indir"), format!("{} · GitHub", on(s.auto_update))),
