@@ -301,38 +301,55 @@ fn recordable(field: &str) -> bool {
         && crate::settings_view::row_of_id(field).is_some_and(|r| r.1.is_some())
 }
 
-/// The list of last changes after `before` became `after` (`None`: nothing worth keeping changed): each changed field once, the
-/// newest first with its value before the change as a TOML line (empty: the file had no key for it), at most [`RECENT_KEPT`].
+/// The record a changed field is kept under and the fields that record holds: the field alone, or for a field of a merged choice
+/// (the taskbar layout, the scroll choice) that choice's row with all its switches (`dock_page::merged_row_of`).
+fn record_of(field: &str) -> (String, Vec<String>) {
+    match crate::dock_page::merged_row_of(field) {
+        Some((main, fields)) => (main.to_string(), fields.into_iter().map(str::to_string).collect()),
+        None => (field.to_string(), vec![field.to_string()]),
+    }
+}
+
+/// The list of last changes after `before` became `after` (`None`: nothing worth keeping changed): each changed record once, the
+/// newest first with the values of its fields before the change as TOML lines (empty: the file had no key for them), at most
+/// [`RECENT_KEPT`].
 fn recorded(before: &toml::Table, after: &toml::Table, list: &[(String, String, i64)], now_ms: i64, keep: impl Fn(&str) -> bool) -> Option<Vec<(String, String, i64)>> {
-    let mut changed: Vec<&str> = after.keys().chain(before.keys()).map(String::as_str).filter(|k| before.get(*k) != after.get(*k) && keep(k)).collect();
+    let mut changed: Vec<(String, Vec<String>)> =
+        after.keys().chain(before.keys()).filter(|k| before.get(*k) != after.get(*k)).map(|k| record_of(k)).filter(|(key, _)| keep(key)).collect();
     changed.sort_unstable();
     changed.dedup();
     if changed.is_empty() {
         return None;
     }
     let mut out = list.to_vec();
-    for f in changed {
-        out.retain(|(g, ..)| g != f);
-        let old = before.get(f).map(|v| {
-            let mut one = toml::Table::new();
-            one.insert(f.to_string(), v.clone());
-            toml::to_string(&one).unwrap_or_default()
-        });
-        out.insert(0, (f.to_string(), old.unwrap_or_default(), now_ms));
+    for (key, fields) in changed {
+        out.retain(|(g, ..)| *g != key);
+        let mut olds = toml::Table::new();
+        for f in &fields {
+            if let Some(v) = before.get(f) {
+                olds.insert(f.clone(), v.clone());
+            }
+        }
+        let old = if olds.is_empty() { String::new() } else { toml::to_string(&olds).unwrap_or_default() };
+        out.insert(0, (key, old, now_ms));
     }
     out.truncate(RECENT_KEPT);
     Some(out)
 }
 
-/// `s` with `field` back at the value a [`recorded`] line holds.
+/// `s` with the fields of `field`'s record back at the values a [`recorded`] line holds (a field the line has no value for loses
+/// its key, as the file had none).
 fn with_old_value(s: &Settings, field: &str, old: &str) -> Option<Settings> {
     let mut table = toml::Table::try_from(s).ok()?;
-    match toml::from_str::<toml::Table>(old).ok().and_then(|t| t.get(field).cloned()) {
-        Some(v) => {
-            table.insert(field.to_string(), v);
-        }
-        None => {
-            table.remove(field);
+    let olds = toml::from_str::<toml::Table>(old).ok().unwrap_or_default();
+    for f in record_of(field).1 {
+        match olds.get(&f) {
+            Some(v) => {
+                table.insert(f, v.clone());
+            }
+            None => {
+                table.remove(&f);
+            }
         }
     }
     let mut back = Settings::parse_lenient_pub(&toml::to_string(&table).ok()?).ok()?;
@@ -435,6 +452,31 @@ mod tests {
             assert!(super::recordable(f), "{f}");
         }
         assert!(!super::recordable("starts") && !super::recordable("settings_recent") && !super::recordable("window"));
+        // a merged choice (design 4.7) is one change of its row, whichever of its switches changed, and its Undo puts all of them
+        // back: the taskbar layout's 0 to 1 changes only dock_left_centre, which has no row of its own
+        let layout = |v: u8| {
+            let mut s = Settings::default();
+            crate::dock_page::set_taskbar_layout(&mut s, v);
+            s
+        };
+        let (zero, one) = (layout(0), layout(1));
+        let l = recorded(&toml::Table::try_from(&zero).unwrap(), &toml::Table::try_from(&one).unwrap(), &[], 7, super::recordable).unwrap();
+        assert_eq!(l.len(), 1, "{l:?}");
+        assert_eq!(l[0].0, "dock_apps_left");
+        let back = with_old_value(&one, &l[0].0, &l[0].1).unwrap();
+        assert_eq!(crate::dock_page::taskbar_layout_of(&back), 0);
+        // the scroll choice from "the app's volume" to "the system's": one record, and Undo turns the overall switch off again (with
+        // only dock_scroll_volume put back, both would be on and read as the system's volume still)
+        let app = Settings { dock_scroll_volume: true, dock_scroll_volume_overall: false, ..Default::default() };
+        let mut system = app.clone();
+        crate::dock_page::set_scroll_volume(&mut system, 2);
+        assert_ne!(crate::dock_page::scroll_volume_of(&system), crate::dock_page::scroll_volume_of(&app));
+        let l = recorded(&toml::Table::try_from(&app).unwrap(), &toml::Table::try_from(&system).unwrap(), &[], 8, super::recordable).unwrap();
+        assert_eq!(l.iter().map(|e| e.0.as_str()).collect::<Vec<_>>(), ["dock_scroll_volume"]);
+        let back = with_old_value(&system, &l[0].0, &l[0].1).unwrap();
+        assert_eq!((back.dock_scroll_volume, back.dock_scroll_volume_overall), (true, false));
+        // a merged row's other field that has a row of its own (the style's maximized backdrop) stays a record of its own
+        assert!(crate::dock_page::merged_row_of("dock_maximized_backdrop").is_none());
     }
 
     fn list_value(t: &toml::Table, f: &str) -> String {

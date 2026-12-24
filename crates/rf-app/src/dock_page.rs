@@ -1541,6 +1541,21 @@ pub(crate) fn row_fields(e: &Entry) -> Vec<&'static str> {
     out
 }
 
+/// The merged row whose change a change of `field` is, and all that row's fields (`None`: the field is a row of its own): its main
+/// field, or one of its other fields that has no row of its own (the style's maximized backdrop has one). "Recently changed" keeps
+/// such a change as one change of that row with the old values of all its fields, so that its Undo puts the choice back whole: the
+/// layout's 0 to 1 changes `dock_left_centre` alone, which has no row, and an Undo of the scroll choice that put back one of its two
+/// switches would leave the other on (design 4.6, 4.7).
+pub(crate) fn merged_row_of(field: &str) -> Option<(&'static str, Vec<&'static str>)> {
+    let (main, more) = MERGED.iter().find(|(f, more)| *f == field || more.contains(&field))?;
+    if *main != field && entries().iter().any(|e| e.field == field) {
+        return None;
+    }
+    let mut out = vec![*main];
+    out.extend(more.iter().copied());
+    Some((*main, out))
+}
+
 /// The taskbar layout from its two switches, as the Dock reads them (`dock/control.rs`: the apps at the left win): 0 Start at the
 /// left and the apps in the middle, 1 Start and search in the middle (Windows 11), 2 everything at the left (Windows 10).
 pub(crate) fn taskbar_layout_of(s: &Settings) -> u8 {
