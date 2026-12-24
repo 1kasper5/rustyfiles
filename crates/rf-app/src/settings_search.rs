@@ -768,7 +768,8 @@ impl Index {
     }
 }
 
-/// [`Index::search`] over settings searched once.
+/// [`Index::search`] over settings searched once (the tests'; the window keeps its [`Index`]).
+#[cfg(test)]
 pub(crate) fn search(docs: &[Doc], query: &str) -> Vec<Hit> {
     Index::new(docs).search(query)
 }

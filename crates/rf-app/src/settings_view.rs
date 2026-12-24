@@ -107,8 +107,21 @@ struct Ui {
     /// How wide the Settings pane was at its last paint, logical px (0: not painted yet). The list of pages is drawn as a strip of
     /// icons when the pane is narrow ([`nav_is_strip`]).
     pane_w: f32,
+    /// The settings the search last folded ([`ranked_kept`]): kept while the pages give the same settings in the same language, so
+    /// that a redraw while results are shown (a hover, a refresh) only compares the query with them.
+    searched: Option<Searched>,
 }
 impl Global for Ui {}
+
+/// The settings searched, folded once (`settings_search::Index`), and what they were made from.
+struct Searched {
+    lang: Lang,
+    /// Every setting the pages gave, as collected (what says whether the index still holds).
+    collected: Vec<Found>,
+    /// The settings searched: each once, and only those of a page this system shows.
+    kept: Vec<Found>,
+    index: crate::settings_search::Index,
+}
 
 /// The pane's width under which the list of pages is a strip of icons, and the widths of the list in its two forms.
 const NAV_STRIP_BELOW: f32 = 640.0;
@@ -124,7 +137,7 @@ pub(crate) fn nav_is_strip(pane_w: f32) -> bool {
 
 fn ui(cx: &mut App) -> &mut Ui {
     if !cx.has_global::<Ui>() {
-        cx.set_global(Ui { at: Place::sub(Sub::GeneralLanguage), query_now: String::new(), result_for: None, open: HashSet::new(), opened_by_switch: HashSet::new(), search: None, hg_focus: Vec::new(), pane_w: 0.0 });
+        cx.set_global(Ui { at: Place::sub(Sub::GeneralLanguage), query_now: String::new(), result_for: None, open: HashSet::new(), opened_by_switch: HashSet::new(), search: None, hg_focus: Vec::new(), pane_w: 0.0, searched: None });
     }
     cx.global_mut::<Ui>()
 }
@@ -402,16 +415,46 @@ pub(crate) fn page_words(sub: Sub) -> String {
     words.join(" ")
 }
 
-/// The settings the search finds for `query`, best first, with how each was found (`settings_search`, design 3). A setting drawn
-/// twice on a page is one result, and one on a page this system leaves out (the Dock's on Linux) is none.
-fn ranked(all: &[Found], query: &str) -> Vec<(Found, crate::settings_search::Hit)> {
+/// The settings the search reads: a setting drawn twice on a page is one, and one on a page this system leaves out (the Dock's on
+/// Linux) is none.
+fn kept(all: &[Found]) -> Vec<Found> {
     let mut seen = HashSet::new();
-    let all: Vec<&Found> = all.iter().filter(|f| seen.insert((f.title.clone(), f.sub))).filter(|f| nav::on_this_system(f.sub)).collect();
-    let docs: Vec<crate::settings_search::Doc> = all
+    all.iter().filter(|f| seen.insert((f.title.clone(), f.sub))).filter(|f| nav::on_this_system(f.sub)).cloned().collect()
+}
+
+/// The settings' words folded for the search, with their pages' words.
+fn index_of(kept: &[Found]) -> crate::settings_search::Index {
+    let docs: Vec<crate::settings_search::Doc> = kept
         .iter()
         .map(|f| crate::settings_search::Doc { title: f.title.clone(), desc: f.desc.clone().unwrap_or_default(), page: page_words(f.sub) })
         .collect();
-    crate::settings_search::search(&docs, query).into_iter().map(|h| ((*all[h.index]).clone(), h)).collect()
+    crate::settings_search::Index::new(&docs)
+}
+
+/// The settings the search finds for `query`, best first, with how each was found (`settings_search`, design 3).
+fn ranked_in(kept: &[Found], index: &crate::settings_search::Index, query: &str) -> Vec<(Found, crate::settings_search::Hit)> {
+    index.search(query).into_iter().map(|h| (kept[h.index].clone(), h)).collect()
+}
+
+/// [`ranked_in`] over the settings the pages gave, folded again only when they or the language changed since the last search
+/// (the window is drawn again on every hover while results are shown; folding every setting and its page's words each time was
+/// work for nothing: review of M11).
+fn ranked_kept(all: &[Found], query: &str, cx: &mut App) -> Vec<(Found, crate::settings_search::Hit)> {
+    let lang = crate::i18n::active();
+    let u = ui(cx);
+    if !u.searched.as_ref().is_some_and(|s| s.lang == lang && s.collected == all) {
+        let kept = kept(all);
+        let index = index_of(&kept);
+        u.searched = Some(Searched { lang, collected: all.to_vec(), kept, index });
+    }
+    u.searched.as_ref().map(|s| ranked_in(&s.kept, &s.index, query)).unwrap_or_default()
+}
+
+/// The search over settings folded for it alone (the tests' way).
+#[cfg(test)]
+fn ranked(all: &[Found], query: &str) -> Vec<(Found, crate::settings_search::Hit)> {
+    let kept = kept(all);
+    ranked_in(&kept, &index_of(&kept), query)
 }
 
 /// [`ranked`] without the how (the tests' view of the order).
@@ -1601,7 +1644,7 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
     let searchable = crate::settings_search::is_searchable(&query);
     let results = (!page_shown && searchable).then(|| {
         let all = collect(p, &s, cx);
-        let found = ranked(&all, &query);
+        let found = ranked_kept(&all, &query, cx);
         (all, found)
     });
     let counts: Option<HashMap<nav::Cat, usize>> = results.as_ref().map(|(_, found)| {
