@@ -2192,7 +2192,9 @@ fn slide_delay(down: bool, kind: Kind) -> f32 {
 /// The windows are moved from the message loop, frame by frame; a later slide, or any show or hide at once ([`apply_visibility`]),
 /// stops this one.
 fn slide_tuck(mon: MonId, cx: &mut App) {
-    let on = cx.try_global::<Settings>().is_some_and(|s| s.dock_autohide_slide) && crate::settings::animations();
+    // (its own switch alone decides, not `animations()`: with the Dock's performance mode or Windows' animation effects off the
+    // slide played up to 1.3.3 and was asked for by turning it on, #5701)
+    let on = cx.try_global::<Settings>().is_some_and(|s| s.dock_autohide_slide);
     // (the slide's own clock runs at the chosen speed; one that changes meanwhile counts from the next slide on)
     let speed = f32::from(super::plan::animation_speed(cx.try_global::<Settings>())) / 100.0;
     let active = cx.try_global::<Host>().map(|h| h.active_dock().id);
