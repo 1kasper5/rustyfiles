@@ -3992,7 +3992,6 @@ pub const EN: &[(&str, &str)] = &[
     ("Hava durumu", "Weather"),
     ("Bir eklenti kuruluyken 6 saatte bir, eklenti mağazası açılınca da okunur", "Read every 6 hours while an add-on is installed, and when the add-on store opens"),
     ("Yalnızca Dock'ta bir şehir ya da konum seçiliyken Open-Meteo'dan alınır", "Taken from Open-Meteo only while the Dock has a city or the location set"),
-    ("yerel ağdaki cihazlar bu bilgisayarı görebilir", "devices on the local network can see this PC"),
     ("Açıkken bir klavye kancası Boşluk tuşunu her yerde dinler", "While on, a keyboard hook listens for Space everywhere"),
     ("rustyfiles telemetri ve çökme raporu göndermez. Bilgisayarın dışına bir şey gönderen ya da bir şey okuyan her ayar burada; birine tıklayınca kendi sayfası açılır.", "rustyfiles sends no telemetry and no crash reports. Every setting that sends something off this PC or reads something is here; click one to open its page."),
     ("{v} sürümünü atladınız: bu sürüm için güncelleme bildirimi gösterilmez.", "You skipped version {v}: no update notice is shown for it."),

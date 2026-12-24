@@ -8111,7 +8111,17 @@ fn privacy(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         (Sub::Updates, Some("Güncellemeleri kendiliğinden indir"), t!("Güncellemeleri kendiliğinden indir"), format!("{} · GitHub", on(s.auto_update))),
         (Sub::Addons, None, t!("Eklenti listesi"), t!("Bir eklenti kuruluyken 6 saatte bir, eklenti mağazası açılınca da okunur").to_string()),
         (Sub::DockLeft, None, t!("Hava durumu"), t!("Yalnızca Dock'ta bir şehir ya da konum seçiliyken Open-Meteo'dan alınır").to_string()),
-        (Sub::Ferry, None, "Ferry", if s.ferry_enabled { format!("{}: {}", on(true), t!("yerel ağdaki cihazlar bu bilgisayarı görebilir")) } else { on(false).to_string() }),
+        // (who sees this PC is the Ferry choice, not its switch: with "No one" or trusted devices only, the network at large does not)
+        (Sub::Ferry, Some("Bu bilgisayarı kimler görebilir"), "Ferry", if s.ferry_enabled {
+            let who = match s.ferry_visibility {
+                crate::settings::FerryVisibility::Off => t!("Hiç kimse"),
+                crate::settings::FerryVisibility::Trusted => t!("Yalnız güvenilir cihazlar"),
+                crate::settings::FerryVisibility::Everyone => t!("Herkes (10 dakika)"),
+            };
+            format!("{} · {}: {}", on(true), t!("Bu bilgisayarı kimler görebilir"), who)
+        } else {
+            on(false).to_string()
+        }),
         (Sub::HyperSearch, Some("Chrome ve Edge yer imlerini de ara"), t!("Chrome ve Edge yer imlerini de ara"), format!("{} · {}", on(s.quick_search_bookmarks), t!("Yer imleri bu bilgisayarda okunur, hiçbir yere gönderilmez"))),
         (Sub::Developer, Some("Betikler açık klasörleri okuyabilsin"), t!("Betikler açık klasörleri okuyabilsin"), on(s.state_api).to_string()),
         (Sub::LookWindow, Some("Explorer ve masaüstünde de Boşluk ile önizle"), t!("Explorer ve masaüstünde de Boşluk ile önizle"), format!("{} · {}", on(wide), t!("Açıkken bir klavye kancası Boşluk tuşunu her yerde dinler"))),
