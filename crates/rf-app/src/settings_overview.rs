@@ -195,23 +195,25 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     // Recently changed, with Undo; then how many settings differ from their defaults
     out.push(heading(p, t!("Son değiştirilenler")));
     let rows = drawn(s, |d| d.recent.clone());
-    let shown: Vec<(usize, Sub, String, String, i64)> = s
+    let shown: Vec<(usize, Sub, String, Option<String>, String, i64)> = s
         .settings_recent
         .iter()
         .zip(rows)
         .enumerate()
         .filter_map(|(i, ((_, old, at), row))| {
-            let (sub, title) = row?;
-            Some((i, sub, title?, old.clone(), *at))
+            let (sub, title, words) = row?;
+            Some((i, sub, title?, words, old.clone(), *at))
         })
         .take(RECENT_SHOWN)
         .collect();
     if shown.is_empty() {
         out.push(typography::BODY.apply(div()).px_1().text_color(p.text_secondary).child(t!("Henüz bir ayar değiştirilmedi.")).into_any_element());
     }
-    for (i, sub, title, old, at) in shown {
+    for (i, sub, title, words, old, at) in shown {
         let field = s.settings_recent[i].0.clone();
-        let line = format!("{} · {}", rf_core::format::datetime(at), path_text(sub));
+        // (time, old value and Undo, design 4.6; a value no short word says, a list or a text, is left out as the reset's list does)
+        let was = words.map(|w| format!(" · {}", t!("Önceki değer: {v}").replace("{v}", &w))).unwrap_or_default();
+        let line = format!("{}{was} · {}", rf_core::format::datetime(at), path_text(sub));
         let undo = button(("ov-undo", i), p, t!("Geri al"), move |_, cx| undo(&field, &old, cx));
         out.push(row(p, title.clone(), line, vec![undo, go_button(p, ("ov-recent", i), sub, Some(title))]));
     }
@@ -304,7 +306,28 @@ struct Drawn {
     changes: u64,
     differ: usize,
     tiles: Vec<(Sub, String, Option<String>)>,
-    recent: Vec<Option<(Sub, Option<String>)>>,
+    /// Each last change's page, title and old value in words (worked out for the rows shown only).
+    recent: Vec<Option<(Sub, Option<String>, Option<String>)>>,
+}
+
+/// The page, the title and the old value in words of each of the last changes, in the list's order (`None`: no row names it now).
+/// The old value is worked out for the rows the page shows, the first [`RECENT_SHOWN`] with a title: the settings as they were, with
+/// that change put back, said as the row says its value.
+fn recent_rows(s: &Settings) -> Vec<Option<(Sub, Option<String>, Option<String>)>> {
+    let mut titled = 0;
+    s.settings_recent
+        .iter()
+        .map(|(field, old, _)| {
+            let (sub, title) = crate::settings_view::row_of_id(field)?;
+            let words = if title.is_some() && titled < RECENT_SHOWN {
+                titled += 1;
+                with_old_value(s, field, old).and_then(|then| crate::settings_spec::value_words(field, &then))
+            } else {
+                None
+            };
+            Some((sub, title, words))
+        })
+        .collect()
 }
 
 /// [`Drawn`] for these settings, worked out again only when they changed since.
@@ -317,7 +340,7 @@ fn drawn<T>(s: &Settings, read: impl FnOnce(&Drawn) -> T) -> T {
                 changes,
                 differ: crate::settings_reset::changed_all(s).len(),
                 tiles: MOST_ASKED.iter().map(target).collect(),
-                recent: s.settings_recent.iter().map(|(f, ..)| crate::settings_view::row_of_id(f)).collect(),
+                recent: recent_rows(s),
             });
         }
         read(d.as_ref().expect("just set"))
@@ -513,6 +536,11 @@ mod tests {
         assert_eq!((back.dock_scroll_volume, back.dock_scroll_volume_overall), (true, false));
         // a merged row's other field that has a row of its own (the style's maximized backdrop) stays a record of its own
         assert!(crate::dock_page::merged_row_of("dock_maximized_backdrop").is_none());
+        // the old value in words, as the row says it (design 4.6): a labelled switch, the Dock's merged choice, the scroll's
+        let rows = super::recent_rows(&Settings { settings_recent: vec![l[0].clone(), list[0].clone()], ..system.clone() });
+        let words: Vec<Option<String>> = rows.into_iter().map(|r| r.and_then(|r| r.2)).collect();
+        let tr = |on: bool| if on { crate::t!("Açık") } else { crate::t!("Kapalı") }.to_string();
+        assert_eq!(words, [Some(crate::t!("Uygulamanın sesi").to_string()), Some(tr(d.show_hidden))]);
     }
 
     fn list_value(t: &toml::Table, f: &str) -> String {

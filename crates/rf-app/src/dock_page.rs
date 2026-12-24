@@ -1397,6 +1397,11 @@ fn value_words(e: &Entry, s: &Settings) -> Option<String> {
     }
 }
 
+/// The value in words of the Dock's row of `field` (`None`: no row of the Dock; `Some(None)`: a text, which a word cannot say).
+pub(crate) fn words_of(field: &str, s: &Settings) -> Option<Option<String>> {
+    entries().iter().find(|e| e.field == field).map(|e| value_words(e, s))
+}
+
 /// Puts an entry back to its default through its own control's setter, as a pick of the default in the control would (the style's
 /// setter keeps the backdrop it needs; the maximized backdrop's refuses Off while one bar is always on, and the menu then offers no
 /// reset).

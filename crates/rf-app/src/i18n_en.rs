@@ -4028,6 +4028,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Ana özellikler", "Features"),
     ("Son değiştirilenler", "Recently changed"),
     ("Henüz bir ayar değiştirilmedi.", "No setting has been changed yet."),
+    ("Önceki değer: {v}", "Was: {v}"),
     ("Varsayılandan farklı ayarlar: {n}", "Settings changed from their defaults: {n}"),
     ("Hepsini birden varsayılanlarına döndürmek: Yedekleme ve sıfırlama", "To put them all back at once: Backup and reset"),
     ("Bu sürümde yeni", "New in this version"),

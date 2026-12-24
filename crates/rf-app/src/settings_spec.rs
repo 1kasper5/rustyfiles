@@ -1310,6 +1310,26 @@ pub(crate) fn reset_lines(s: &Settings, changed: &[&'static str], page: &str) ->
     out
 }
 
+/// A setting's value in words as its row says it ("Açık", "Üç ada"), for the old value of "Recently changed" (design 4.6): the Dock's
+/// rows as their controls say it, the desktop's switches and the labelled ones "Açık"/"Kapalı". `None` for a value no short word says
+/// yet (a list, a number, a text: `Shown::Name`), which the reset's list leaves out too.
+pub(crate) fn value_words(field: &str, s: &Settings) -> Option<String> {
+    if let Some(words) = crate::dock_page::words_of(field, s) {
+        return words;
+    }
+    let words = |on: bool| if on { t!("Açık") } else { t!("Kapalı") }.to_string();
+    if let Some((on, _)) = crate::desktop_page::switch_of(s, field) {
+        return Some(words(on));
+    }
+    let (_, _, shown) = LABELS.iter().find(|(k, ..)| *k == field)?;
+    let on = toml::Table::try_from(s).ok()?.get(field)?.as_bool()?;
+    match shown {
+        Shown::Name => None,
+        Shown::Switch => Some(words(on)),
+        Shown::Flipped => Some(words(!on)),
+    }
+}
+
 /// "Gizli öğeleri göster: Açık → Kapalı", or the label alone.
 fn change_line(title: &str, values: Option<(String, String)>) -> String {
     match values {
