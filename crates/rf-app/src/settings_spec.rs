@@ -1017,6 +1017,12 @@ pub(crate) fn open_row_menu(row: &RowMenu, pos: Point<Pixels>, window: &mut Wind
         })
         .enabled(can_reset),
     ];
+    // (the row's address, for an answer on Discord or GitHub that opens it: design 4.13, M31)
+    if let Some(link) = row.fields.first().and_then(|f| link_of(f)) {
+        items.push(Item::action(t!("Bağlantıyı kopyala"), MenuIcon::Lucide(rf_ui::IconName::Link), move |_, cx| {
+            cx.write_to_clipboard(ClipboardItem::new_string(link.clone()));
+        }));
+    }
     let path = row.path.clone();
     items.push(Item::action(t!("Yolu kopyala"), MenuIcon::Lucide(rf_ui::IconName::Copy), move |_, cx| {
         cx.write_to_clipboard(ClipboardItem::new_string(path_words(&path, false)));
@@ -1373,6 +1379,54 @@ pub(crate) fn place_of(field: &str) -> Option<&'static Place> {
     PLACEMENT.iter().find(|p| p.field == field)
 }
 
+/// What the row's "Copy link" copies (design 4.13, M31): the command line that opens the setting's page at its row,
+/// `rustyfiles.exe --settings=dock/dock#dock_autohide`. `None` for a field with no page.
+pub(crate) fn link_of(field: &str) -> Option<String> {
+    let page = place_of(field)?.page?;
+    Some(format!("rustyfiles.exe --settings={}#{field}", page.address()))
+}
+
+// ---------------------------------------------------------------- the trail of the redesign's renames and moves (design 4.14, M31)
+
+/// The last version whose search results still say "Renamed from …" for the names this redesign changed (two versions after the
+/// one it ships in), and the last whose pages still say "Moved here from …" (one version). Set by the lead when the branch merges:
+/// the old names stay search words after that (`settings_search::OLD_NAMES`), only the lines go.
+pub(crate) const RENAMED_UNTIL: &str = "1.3.6";
+pub(crate) const MOVED_UNTIL: &str = "1.3.5";
+
+/// Whether a trail is still shown in version `now`: its release numbers are at most `until`'s (a beta of a version counts as that
+/// version; a number that cannot be read shows the trail, which is the harmless side).
+pub(crate) fn trail_shown(now: &str, until: &str) -> bool {
+    fn nums(v: &str) -> Option<(u32, u32, u32)> {
+        let core = v.trim().trim_start_matches('v').split(['-', '+']).next()?;
+        let mut it = core.split('.').map(|n| n.parse::<u32>().ok());
+        Some((it.next()??, it.next().flatten().unwrap_or(0), it.next().flatten().unwrap_or(0)))
+    }
+    match (nums(now), nums(until)) {
+        (Some(n), Some(u)) => n <= u,
+        _ => true,
+    }
+}
+
+/// The pages whose settings stood elsewhere, or under another name, before this redesign (design 3.6's old paths): the old name,
+/// a Turkish source, said once under the page's title while [`MOVED_UNTIL`] holds.
+pub(crate) const MOVED_HERE: &[(crate::settings_nav::Sub, &str)] = &[
+    (crate::settings_nav::Sub::DockLeft, "Dock: sol ada"),
+    (crate::settings_nav::Sub::DockMiddle, "Dock: orta ada"),
+    (crate::settings_nav::Sub::DockRight, "Dock: sağ ada"),
+    (crate::settings_nav::Sub::FilesCopy, "İşlemler ve bildirimler"),
+    (crate::settings_nav::Sub::Scrolling, "Kaydırma ve fare"),
+];
+
+/// The "Moved here from …" line of a page, while it is shown.
+pub(crate) fn moved_line(sub: crate::settings_nav::Sub) -> Option<String> {
+    if !trail_shown(env!("CARGO_PKG_VERSION"), MOVED_UNTIL) {
+        return None;
+    }
+    let (_, old) = MOVED_HERE.iter().find(|(s, _)| *s == sub)?;
+    Some(t!("Buraya ‘{x}’ sayfasından taşındı").replace("{x}", crate::i18n::t(old)))
+}
+
 /// The names of the fields of `struct Settings`, read from its source in declaration order (the way the Dock page's tests read
 /// it), so the tests see a new field the moment it is written, even one that leaves no key in the default's file.
 #[cfg(test)]
@@ -1644,5 +1698,46 @@ pub(crate) mod tests {
         for name in SAME_IN_BOTH {
             assert!(used.contains(name), "{name:?} is no longer a Settings text: take it off the list");
         }
+    }
+
+    /// Design 4.13 / 5.2 #9 (M31): the link a row's "Copy link" copies opens that row's page and names the row, for every setting
+    /// that has a row; with the page part in capitals too.
+    #[test]
+    fn every_copied_link_opens_its_page_at_its_row() {
+        let mut n = 0;
+        for pl in PLACEMENT.iter().filter(|pl| matches!(pl.role, Role::Hero | Role::Top | Role::Child)) {
+            let Some(page) = pl.page else { continue };
+            let link = link_of(pl.field).unwrap();
+            let arg = link.strip_prefix("rustyfiles.exe --settings=").expect("the command line");
+            for arg in [arg.to_string(), arg.replacen(page.address(), &page.address().to_uppercase(), 1)] {
+                let target = crate::settings_nav::place_from_arg(&arg);
+                assert_eq!(target.place.and_then(|p| p.sub), Some(crate::settings_nav::drawn_on(page)), "{link}");
+                assert_eq!(target.id.as_deref(), Some(pl.field), "{link}");
+            }
+            n += 1;
+        }
+        assert!(n > 300, "only {n} links");
+        assert_eq!(link_of("settings_recent"), None, "bookkeeping has no row to link to");
+    }
+
+    /// Design 4.14 (M31): "Renamed from" for two versions, "Moved here" for one; a beta counts as its version.
+    #[test]
+    fn the_trail_is_shown_until_its_version() {
+        assert!(trail_shown("1.3.4-beta.3", "1.3.6"));
+        assert!(trail_shown("1.3.6", "1.3.6"));
+        assert!(!trail_shown("1.3.7", "1.3.6"));
+        assert!(!trail_shown("1.4.0-beta.1", "1.3.6"));
+        assert!(trail_shown("garbage", "1.3.6"), "an unreadable version keeps the line");
+        // the running build shows both (a bump past them is the moment to take the lines out)
+        assert!(trail_shown(env!("CARGO_PKG_VERSION"), MOVED_UNTIL) && trail_shown(env!("CARGO_PKG_VERSION"), RENAMED_UNTIL));
+        assert!(trail_shown(MOVED_UNTIL, RENAMED_UNTIL), "the moves go before the renames");
+        let en: HashSet<&str> = crate::i18n_en::EN.iter().map(|(k, _)| *k).collect();
+        let mut subs = HashSet::new();
+        for (sub, old) in MOVED_HERE {
+            assert!(subs.insert(*sub), "{sub:?} twice");
+            assert!(en.contains(old), "{old} has no English");
+        }
+        crate::dock_page::while_turkish(|| assert!(moved_line(crate::settings_nav::Sub::DockLeft).unwrap().contains("Dock: sol ada")));
+        assert!(moved_line(crate::settings_nav::Sub::Overview).is_none());
     }
 }

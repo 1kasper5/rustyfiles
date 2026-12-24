@@ -4077,6 +4077,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Bu değişiklik kalsın mı?", "Keep this change?"),
     ("{n} saniye içinde Tut'a basılmazsa değişiklik geri alınır.", "Unless Keep is pressed within {n} seconds, the change is undone."),
     ("Tut", "Keep"),
+    // Copy link and the trail of moves (settings redesign, M31)
+    ("Buraya ‘{x}’ sayfasından taşındı", "Moved here from ‘{x}’"),
 ];
 
 

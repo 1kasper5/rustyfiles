@@ -72,6 +72,36 @@ const RECENT_SHOWN: usize = 5;
 /// release fills it (M31 draws the dots in the pages too); the part is left out while it is empty.
 pub(crate) const NEW_IN: &[(&str, &str)] = &[];
 
+/// Whether the row with this title (as shown) is a setting the running version added or renamed: its title gets the dot (design
+/// 4.3, M31). Nothing to look up while the table is empty; else the titles are worked out once per language.
+pub(crate) fn is_new_title(title: &str) -> bool {
+    if NEW_IN.is_empty() {
+        return false;
+    }
+    thread_local! {
+        static NEW_TITLES: RefCell<Option<(crate::i18n::Lang, Vec<String>)>> = const { RefCell::new(None) };
+    }
+    let lang = crate::i18n::active();
+    NEW_TITLES.with(|n| {
+        let mut n = n.borrow_mut();
+        if n.as_ref().is_none_or(|(l, _)| *l != lang) {
+            let titles = NEW_IN
+                .iter()
+                .filter(|(_, v)| new_in_this_version(v, env!("CARGO_PKG_VERSION")))
+                .filter_map(|(f, _)| crate::settings_view::row_of_id(f).and_then(|r| r.1))
+                .collect();
+            *n = Some((lang, titles));
+        }
+        n.as_ref().is_some_and(|(_, t)| t.iter().any(|x| x == title))
+    })
+}
+
+/// Whether a `NEW_IN` version is the running one (a beta of it counts: "1.3.5-beta.1" is new in 1.3.5).
+fn new_in_this_version(version: &str, running: &str) -> bool {
+    let core = |v: &str| v.trim().trim_start_matches('v').split(['-', '+']).next().unwrap_or("").to_string();
+    core(version) == core(running)
+}
+
 /// A tile's page, its title as shown, and the title its row is marked by there (`None`: a page with no row of it).
 fn target(t: &Tile) -> (Sub, String, Option<String>) {
     if t.title.is_none() {
@@ -556,5 +586,20 @@ mod tests {
         let mut one = toml::Table::new();
         one.insert(f.to_string(), t.get(f).unwrap().clone());
         toml::to_string(&one).unwrap()
+    }
+
+    /// Design 4.3 (M31): a NEW_IN version marks the running version's settings, its betas too, and no other version's.
+    #[test]
+    fn a_new_in_version_is_the_running_one_or_its_beta() {
+        assert!(super::new_in_this_version("1.3.5", "1.3.5-beta.2"));
+        assert!(super::new_in_this_version("1.3.5", "1.3.5"));
+        assert!(!super::new_in_this_version("1.3.4", "1.3.5"));
+        for (f, v) in super::NEW_IN {
+            assert!(crate::settings_view::row_of_id(f).is_some_and(|r| r.1.is_some()), "{f} has no row to mark");
+            assert!(!v.is_empty());
+        }
+        if super::NEW_IN.is_empty() {
+            assert!(!super::is_new_title("Dock boyutu"));
+        }
     }
 }

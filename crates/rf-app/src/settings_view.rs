@@ -526,7 +526,8 @@ fn result_rows(p: &Palette, found: Vec<(Found, crate::settings_search::Hit)>, qu
             let why = match &hit.why {
                 Why::Problem(line) if !line.is_empty() => Some(crate::i18n::t(line).to_string()),
                 Why::Word(w) => Some(t!("‘{x}’ ile eşleşiyor").replace("{x}", w)),
-                Why::OldName(name) => Some(t!("Eski adı: ‘{x}’").replace("{x}", name)),
+                // (for two versions after the rename, design 4.14; the old name still finds it after that)
+                Why::OldName(name) if crate::settings_spec::trail_shown(env!("CARGO_PKG_VERSION"), crate::settings_spec::RENAMED_UNTIL) => Some(t!("Eski adı: ‘{x}’").replace("{x}", name)),
                 _ => None,
             };
             let (target, q) = (f.clone(), query.to_string());
@@ -1294,6 +1295,8 @@ pub(crate) fn card_body_marked(p: &Palette, icon: L, title: SharedString, experi
                                 // (the title wraps inside the words' room: a long one, as the dock's ignored-apps row has, otherwise
                                 // stands on one line under the control and off the card, issue 3554)
                                 .child(typography::BODY.apply(div()).flex_1().min_w_0().whitespace_normal().child(title.clone()))
+                                // (a setting the running version added or renamed, design 4.3, M31: the Overview lists them)
+                                .when(crate::settings_overview::is_new_title(&title), |r| r.child(div().flex_shrink_0().size(px(6.)).rounded_full().bg(p.accent)))
                                 .when(experimental, |r| r.child(experimental_pill(p))),
                         )
                         .children(desc.map(|d| desc_view(p, title.clone(), d))),
@@ -1969,6 +1972,10 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
                 // the strip of icons lists no pages: the open category's are pills under the title instead (design 4.2)
                 if strip && nav::subs(at.cat).len() > 1 {
                     body.push(page_pills(p, at));
+                }
+                // (where the page's settings stood before, for one version, design 4.14, M31)
+                if let Some(line) = crate::settings_spec::moved_line(sub) {
+                    body.push(typography::CAPTION.apply(div()).pb(space::SM).text_color(p.text_secondary).child(line).into_any_element());
                 }
                 // (the page's own "Changed N", design 4.2, M29: the Changed view of this page)
                 if sub != Sub::Overview {
