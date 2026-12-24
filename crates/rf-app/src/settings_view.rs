@@ -8110,6 +8110,9 @@ fn privacy(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     let rows: Vec<(Sub, Option<&'static str>, &'static str, String)> = vec![
         (Sub::Updates, Some("Güncellemeleri kendiliğinden indir"), t!("Güncellemeleri kendiliğinden indir"), format!("{} · GitHub", on(s.auto_update))),
         (Sub::Addons, None, t!("Eklenti listesi"), t!("Bir eklenti kuruluyken 6 saatte bir, eklenti mağazası açılınca da okunur").to_string()),
+        // (addons_page::load_stats: the stars and downloads of each add-on's repository, asked of api.github.com when kept ones are
+        // older than 12 hours)
+        (Sub::Addons, None, t!("Eklentilerin yıldız ve indirme sayıları"), t!("Eklenti mağazası açılınca GitHub'dan okunur, en çok 12 saatte bir").to_string()),
         (Sub::DockLeft, None, t!("Hava durumu"), t!("Yalnızca Dock'ta bir şehir ya da konum seçiliyken Open-Meteo'dan alınır").to_string()),
         // (who sees this PC is the Ferry choice, not its switch: with "No one" or trusted devices only, the network at large does not)
         (Sub::Ferry, Some("Bu bilgisayarı kimler görebilir"), "Ferry", if s.ferry_enabled {
