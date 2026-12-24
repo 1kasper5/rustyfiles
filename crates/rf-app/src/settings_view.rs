@@ -3750,9 +3750,9 @@ fn glass_preset_card(p: &Palette, s: &Settings) -> AnyElement {
 /// with Mica could not tune the Dock's glass at all, which reads them too: design 1.2.2). Dimmed, with a line, only while nothing
 /// uses HyperGlass: neither the window nor a running Dock with glass islands.
 fn hyperglass_tuning(p: &Palette, s: &Settings, cx: &mut App) -> AnyElement {
-    let card = hyperglass_card(p, s, cx);
     let window = s.backdrop_in_use() == BackdropPref::Glass || crate::glass::forced();
-    if window || crate::dock_page::draws_glass(s) { card } else { inert_with_line(p, 56., t!("Şu an HyperGlass'ı kullanan bir şey yok: pencerenin arka planı HyperGlass değil, Dock da kapalı ya da düz."), card) }
+    let unused = (!(window || crate::dock_page::draws_glass(s))).then_some(t!("Şu an HyperGlass'ı kullanan bir şey yok: pencerenin arka planı HyperGlass değil, Dock da kapalı ya da düz."));
+    hyperglass_card(p, s, unused, cx)
 }
 
 /// The five HyperGlass values, in the order of the card. The number is also the slider's id.
@@ -4092,44 +4092,61 @@ pub(crate) fn hg_focus(cx: &mut App, i: usize) -> FocusHandle {
     ui(cx).hg_focus[i].clone()
 }
 
-/// The HyperGlass card: five sliders for the look of the glass, each with its value, and a button back to the shipped look. Shown
-/// under the backdrop card while the backdrop is Glass.
-fn hyperglass_card(p: &Palette, s: &Settings, cx: &mut App) -> AnyElement {
+/// The HyperGlass card: five sliders for the look of the glass, each with its value, and a button back to the shipped look. An
+/// expander, closed until opened (design 1.2.2: seven rows of fine tuning would otherwise always fill the Glass page). `unused` is
+/// the line for while nothing uses HyperGlass: then the rows are dimmed under it, and the header still opens the card.
+fn hyperglass_card(p: &Palette, s: &Settings, unused: Option<&'static str>, cx: &mut App) -> AnyElement {
     let reset = button("hg-reset", p, t!("Varsayılana dön"), |_, cx| settings::update(cx, |s| s.reset_hyperglass()));
-    let mut rows: Vec<AnyElement> = Vec::new();
-    if !cx.has_active_drag() {
+    let drag_on = cx.has_active_drag();
+    if !drag_on {
         // No drag is on: whatever slider the flag still names lost its mouse-up (the page went away with the button down), and must not
         // show as held when some other drag starts.
         HG_DRAG.store(usize::MAX, std::sync::atomic::Ordering::Relaxed);
     }
-    for which in Hg::ALL {
-        let value = which.get(s);
-        // dragged right now: the drag is on and it is this slider's (a flag left over from a drag that ended does not count)
-        let dragging = cx.has_active_drag() && HG_DRAG.load(std::sync::atomic::Ordering::Relaxed) == which as usize;
-        let control = h_flex()
-            .gap_3()
-            .items_center()
-            .child(slider(which, p, value, hg_focus(cx, which as usize), dragging))
-            .child(div().w(px(32.)).flex_shrink_0().text_right().text_sm().text_color(p.text_secondary).child(value.to_string()))
-            .into_any_element();
-        rows.push(sub(p, which.title(), Some(which.desc()), control));
-    }
-    rows.push(sub(
-        p, t!("Ekranı kaplayan pencerelerde kenar kırılmasını kapat"), None,
-        sw("hg-flat-maximized", p, s.hg_flat_maximized, |s, v| s.hg_flat_maximized = v),
-    ));
-    // not a look but a cost: the glass of a window that is not in front stops following the screen (off by default)
-    rows.push(sub(
+    // (the rows are made inside the expander's call, so the search notes them as its children; the focus handles need `cx` first)
+    let focus = Hg::ALL.map(|which| hg_focus(cx, which as usize));
+    expander(
+        "hyperglass",
         p,
-        t!("Odakta değilken camı dondur"),
-        Some(t!("Öndeki pencere değilse ve imleç üstünde durmuyorsa camın son görüntüsü kalır; arkada ne değişirse değişsin hiçbir şey yakalanmaz ya da çizilmez. Pencere öne gelince cam yeniden akar.")),
-        sw("hg-freeze", p, s.hg_freeze_behind, |s, v| s.hg_freeze_behind = v),
-    ));
-    shell(p)
-        .child(card_body(p, L::Sparkles, t!("HyperGlass ayarları").into(), Some(t!("Cam görünümünü ayarlayın. Değişiklikler açık tüm pencerelerde hemen görünür.").into()), Some(reset)))
-        .child(div().h(px(1.)).bg(p.divider))
-        .child(v_flex().py_1().children(rows))
-        .into_any_element()
+        L::Sparkles,
+        t!("HyperGlass ayarları"),
+        Some(t!("Cam görünümünü ayarlayın. Değişiklikler açık tüm pencerelerde hemen görünür.")),
+        Some(reset),
+        move || {
+            let mut rows: Vec<AnyElement> = Vec::new();
+            for (which, focus) in Hg::ALL.into_iter().zip(focus) {
+                let value = which.get(s);
+                // dragged right now: the drag is on and it is this slider's (a flag left over from a drag that ended does not count)
+                let dragging = drag_on && HG_DRAG.load(std::sync::atomic::Ordering::Relaxed) == which as usize;
+                let control = h_flex()
+                    .gap_3()
+                    .items_center()
+                    .child(slider(which, p, value, focus, dragging))
+                    .child(div().w(px(32.)).flex_shrink_0().text_right().text_sm().text_color(p.text_secondary).child(value.to_string()))
+                    .into_any_element();
+                rows.push(sub(p, which.title(), Some(which.desc()), control));
+            }
+            rows.push(sub(
+                p, t!("Ekranı kaplayan pencerelerde kenar kırılmasını kapat"), None,
+                sw("hg-flat-maximized", p, s.hg_flat_maximized, |s, v| s.hg_flat_maximized = v),
+            ));
+            // not a look but a cost: the glass of a window that is not in front stops following the screen (off by default)
+            rows.push(sub(
+                p,
+                t!("Odakta değilken camı dondur"),
+                Some(t!("Öndeki pencere değilse ve imleç üstünde durmuyorsa camın son görüntüsü kalır; arkada ne değişirse değişsin hiçbir şey yakalanmaz ya da çizilmez. Pencere öne gelince cam yeniden akar.")),
+                sw("hg-freeze", p, s.hg_freeze_behind, |s, v| s.hg_freeze_behind = v),
+            ));
+            match unused {
+                Some(why) => {
+                    let line = div().pl(px(56.)).pr_4().py_2().child(typography::CAPTION.apply(div()).whitespace_normal().text_color(p.text_secondary).child(why)).into_any_element();
+                    std::iter::once(line).chain(rows.into_iter().map(inert_row)).collect()
+                }
+                None => rows,
+            }
+        },
+        cx,
+    )
 }
 
 /// The pointer motion blur's sliders: which setting, its slider id (0..=4 are HyperGlass, 5 and 6 the Dock's), its range.
