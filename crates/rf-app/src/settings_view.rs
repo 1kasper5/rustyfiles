@@ -89,7 +89,7 @@ pub(crate) fn experimental_pill(p: &Palette) -> Div {
 
 /// Which page is shown and which expanders are open (kept while the app runs).
 struct Ui {
-    /// Where Settings stands: a category, and a sub-page in it or its list of cards (`settings_nav`).
+    /// Where Settings stands: a category and a sub-page in it (`settings_nav`).
     at: Place,
     /// The search box's text at the last paint (Back needs to know whether the results are on screen).
     query_now: String,
@@ -787,14 +787,12 @@ pub(crate) fn open_addons(window: &mut Window, cx: &mut App) {
     });
 }
 
-/// Opens a place of Settings. A category with one sub-page opens that sub-page (it has no list of cards).
+/// Opens a place of Settings. A category opens its first sub-page (there is no list of cards, design 6.5).
 pub fn open_place(place: Place, cx: &mut App) {
-    let subs = nav::subs(place.cat);
     let place = match place.sub {
         // (a page this system leaves out, asked for by `--settings=dock` or a notice: its category instead)
-        Some(sub) if !nav::on_this_system(sub) && subs.len() == 1 => Place::sub(subs[0].sub),
         Some(sub) if !nav::on_this_system(sub) => Place::cat(place.cat),
-        None if subs.len() == 1 => Place::sub(subs[0].sub),
+        None => Place::cat(place.cat),
         _ => place,
     };
     if ui(cx).at != place {
@@ -820,7 +818,7 @@ fn shows_page(query: &str, result_for: Option<&str>) -> bool {
 enum BackStep {
     /// From a page opened from the search back to its results.
     Results,
-    /// One level up (a sub-page to its category's cards).
+    /// One level up (`nav::up`).
     To(Place),
     /// Out of Settings: the tab's own Back (the results themselves are on screen, or Settings is at its top).
     Leave,
@@ -859,7 +857,7 @@ fn shows_results_again(ev: &rf_ui::input::InputEvent) -> bool {
 }
 
 /// Back in Settings (the tab's Back, Alt+Left, the mouse's back button): from a page opened from the search back to its results;
-/// else one level up, from a sub-page to its category's cards. False when the tab's own Back is to go on.
+/// else one level up (`nav::up`). False when the tab's own Back is to go on.
 pub fn go_up(cx: &mut App) -> bool {
     let step = { let u = ui(cx); back_step(&u.query_now, u.result_for.as_deref(), u.at) };
     if step == BackStep::Results {
@@ -1778,21 +1776,12 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
     let mut path: Option<AnyElement> = None;
     let (title, body): (String, Vec<AnyElement>) = if page_shown {
         match at.sub {
-            // a category: the cards of its sub-pages
-            None => {
-                let mut cards: Vec<AnyElement> = nav::subs(at.cat).into_iter().enumerate().map(|(i, info)| sub_card(p, i, info)).collect();
-                // "How rustyfiles runs" stands above General's sub-pages: the choice people ask about most (`run_mode`)
-                if at.cat == nav::Cat::General {
-                    cards.insert(0, run_mode_card(p, &s));
-                    cards.insert(1, launch_window_card(p, &s));
-                    cards.insert(2, reuse_window_card(p, &s));
-                }
-                (cat_name.to_string(), cards)
-            }
+            // (a category with no sub-page on this system: the list does not show it, so nothing asks for it but an old link)
+            None => (cat_name.to_string(), Vec::new()),
             Some(sub) => {
                 let info = nav::info(sub);
-                // the path on top, when the category has a list to go back to
-                if nav::up(at).is_some() {
+                // the path on top, when the category has several pages (design 4.2: a click opens its first page)
+                if nav::subs(at.cat).len() > 1 {
                     path = Some(path_row(p, at.cat, cat_name));
                 }
                 let name = crate::i18n::t(info.shown_name());
@@ -2088,7 +2077,7 @@ fn path_text(sub: Sub) -> String {
     if nav::subs(info.cat).len() > 1 { format!("{cat} › {}", crate::i18n::t(info.shown_name())) } else { cat.to_string() }
 }
 
-/// The path above a sub-page's title: its category's name, a click away from the category's cards.
+/// The path above a sub-page's title: its category's name, a click away from the category's first page.
 fn path_row(p: &Palette, cat: Cat, cat_name: &str) -> AnyElement {
     h_flex()
         .id("settings-path")
@@ -2132,29 +2121,6 @@ fn page_pills(p: &Palette, at: Place) -> AnyElement {
                 })
                 .child(crate::i18n::t(info.shown_name()))
         }))
-        .into_any_element()
-}
-
-/// A sub-page's card in its category: icon, name, one line on what is in it; a click opens it.
-fn sub_card(p: &Palette, i: usize, info: &'static nav::SubInfo) -> AnyElement {
-    let sub = info.sub;
-    let name = crate::i18n::t(info.shown_name());
-    let title = if experimental_sub(sub) { format!("{name} ({})", t!("deneysel")) } else { name.to_string() };
-    shell(p)
-        .id(("settings-sub", i))
-        .cursor_pointer()
-        .hover(|s| s.bg(p.pressed))
-        .on_click(move |_, window, cx| {
-            open_place(Place::sub(sub), cx);
-            window.refresh();
-        })
-        .child(card_body(
-            p,
-            info.icon,
-            title.into(),
-            Some(crate::i18n::t(info.blurb).into()),
-            Some(Icon::new(L::ChevronRight).size(icon::SM).text_color(p.text_secondary).into_any_element()),
-        ))
         .into_any_element()
 }
 
@@ -7158,7 +7124,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     out.push(reset_all_card(p));
     part_at(out.len(), Sub::GeneralStartup);
     out.extend(vec![
-        // (also at the top of General's own page, above its sub-pages; here the search finds it)
+        // (these three stood above General's list of cards too, until the lists went: design 6.5)
         run_mode_card(p, s),
         launch_window_card(p, s),
         reuse_window_card(p, s),
@@ -9001,7 +8967,8 @@ mod placement_tests {
         let sub = Place::sub(Sub::FilesCopy);
         assert_eq!(back_step("kopya", Some("kopya"), sub), BackStep::Results);
         assert_eq!(back_step("kopya", None, sub), BackStep::Leave, "the results are on screen");
-        assert_eq!(back_step("", None, sub), BackStep::To(Place::cat(Cat::Files)));
+        // (no list of cards to go up to: the tab's own Back)
+        assert_eq!(back_step("", None, sub), BackStep::Leave);
         assert_eq!(back_step("", None, Place::cat(Cat::Files)), BackStep::Leave);
         // a box cleared since a result was picked: that pick is over
         assert_eq!(super::result_for_now("", Some("kopya")), None);

@@ -1,5 +1,9 @@
-//! Where a setting lives in Settings: twelve categories in the list on the left, each with its sub-pages (Windows 11's Settings: a
-//! category is a list of cards, a card opens a sub-page, a path on top). Pure data and the rules on it; `settings_view` draws it.
+//! Where a setting lives in Settings: twelve categories in the list on the left, each with its sub-pages, which the open category
+//! lists under it (category › page, a path on top). Pure data and the rules on it; `settings_view` draws it.
+//!
+//! WHY no list of cards (2026-12-24, notes/settings-redesign/design.md 6.5, decided by the owner): a category used to open a page
+//! of cards, one per sub-page, as Windows 11's Settings does. That was a level of its own between the list and the settings, four
+//! levels in all with the expanders; the research counts it as one too many. A category opens its first page now.
 //!
 //! WHY (2026-12-07): seventeen flat pages of about 290 settings, five of them very long. People looked for a setting where it was
 //! not: Create shortcut under the context menu while its switch "every command" was under General (Discord, Dugl: "There're so many
@@ -95,7 +99,7 @@ pub const CATS: [(Cat, L, &str); 12] = [
     (Cat::About, L::Info, "Hakkında"),
 ];
 
-/// A sub-page: its card in the category (icon, name, one line on what is in it). `ready`: it has its settings already (the pages
+/// A sub-page: its icon, name and one line on what is in it (the search reads the line). `ready`: it has its settings already (the pages
 /// are split one by one; a sub-page that is not ready yet is not listed).
 #[derive(Debug)]
 pub struct SubInfo {
@@ -123,7 +127,7 @@ const fn s(sub: Sub, cat: Cat, icon: L, name: &'static str, blurb: &'static str,
     SubInfo { sub, cat, icon, name, blurb, ready }
 }
 
-/// Every sub-page, in the order of its category's cards.
+/// Every sub-page, in the order its category lists them.
 pub static SUBS: [SubInfo; 47] = [
     s(Sub::GeneralLanguage, Cat::General, L::Languages, "Dil ve bölge", "Arayüzün dili, tarih ve boyut biçimi", true),
     s(Sub::GeneralStartup, Cat::General, L::Power, "Başlangıç", "Açılışta ne açılır, Windows ile başlatma, arka planda çalışma", true),
@@ -196,7 +200,8 @@ pub fn subs(cat: Cat) -> Vec<&'static SubInfo> {
     SUBS.iter().filter(|i| i.cat == cat && i.ready && on_this_system(i.sub)).collect()
 }
 
-/// Where Settings stands: a category, and in it a sub-page or (`None`) the category's list of cards.
+/// Where Settings stands: a category and a sub-page in it. `sub` is `None` only for a category with no sub-page on this system,
+/// which the list does not show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Place {
     pub cat: Cat,
@@ -207,15 +212,15 @@ impl Place {
     pub fn sub(sub: Sub) -> Place {
         Place { cat: cat_of(sub), sub: Some(sub) }
     }
+    /// A category: its first sub-page (there is no list of cards to stand on any more).
     pub fn cat(cat: Cat) -> Place {
-        Place { cat, sub: None }
+        Place { cat, sub: subs(cat).first().map(|i| i.sub) }
     }
 }
 
-/// One level up (Back in Settings): a sub-page to its category's list of cards; `None` at the top (a category's list, or the
-/// one sub-page of a category that has no list).
-pub fn up(place: Place) -> Option<Place> {
-    place.sub.filter(|_| subs(place.cat).len() > 1).map(|_| Place::cat(place.cat))
+/// One level up (Back in Settings): `None`, as the categories have no list of cards to go up to; the tab's own Back goes on.
+pub fn up(_place: Place) -> Option<Place> {
+    None
 }
 
 /// The place the old flat page is drawn on while the pages are split (and what a caller that still names a `Page` opens).
@@ -262,7 +267,7 @@ pub fn place_from_arg(name: &str) -> Place {
         "about" => Place::sub(Sub::About),
         // (DirectLook's own "Settings": its page, as before the categories)
         "directlook" => Place::sub(Sub::LookWindow),
-        // a category's own name: its list of cards; anything else is DirectLook's, what the argument was first made for
+        // a category's own name: its first page; anything else is DirectLook's, what the argument was first made for
         other => CATS.iter().find(|c| arg_of_cat(c.0) == other).map_or(Place::sub(Sub::LookWindow), |c| Place::cat(c.0)),
     }
 }
@@ -368,11 +373,14 @@ mod tests {
     }
 
     #[test]
-    fn going_up_from_a_sub_page_lands_on_its_category() {
-        // a category of several sub-pages: from one of them up to the list of cards, and no further
-        assert_eq!(up(Place::sub(Sub::FilesLayout)), Some(Place::cat(Cat::Files)));
-        assert_eq!(up(Place::cat(Cat::Files)), None);
-        // a category of one sub-page has no list of cards: its sub-page is the top
+    fn a_category_is_its_first_page() {
+        // no list of cards (design 6.5): a category's place is its first sub-page, and nothing is above a sub-page
+        for (cat, _, _) in CATS {
+            assert_eq!(Place::cat(cat).sub, subs(cat).first().map(|i| i.sub), "{cat:?}");
+            assert_eq!(Place::cat(cat).cat, cat);
+        }
+        assert_eq!(Place::cat(Cat::Files), Place::sub(Sub::FilesView));
+        assert_eq!(up(Place::sub(Sub::FilesLayout)), None);
         assert_eq!(up(Place::sub(Sub::About)), None);
     }
 
@@ -391,11 +399,11 @@ mod tests {
         ] {
             assert_eq!(place_from_arg(arg), from_old(page), "--settings={arg}");
         }
-        // the three that named a whole page of many parts open the category now
+        // the three that named a whole page of many parts open the category now (its first page)
         assert_eq!(place_from_arg("general"), Place::cat(Cat::General));
         assert_eq!(place_from_arg("appearance"), Place::cat(Cat::Appearance));
         assert_eq!(place_from_arg("advanced"), Place::cat(Cat::Advanced));
-        // a category's own name opens it (its list of cards)
+        // a category's own name opens it (its first page)
         assert_eq!(place_from_arg("files"), Place::cat(Cat::Files));
         assert_eq!(place_from_arg("shell"), Place::cat(Cat::Shell));
         // DirectLook's own "Settings" (its tray menu) opens its page, as it always did (review)
