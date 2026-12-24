@@ -5,6 +5,17 @@
 //! the page that becomes its one home in the new layout and what it is there (design section 1, as data). No page reads it yet;
 //! the test below holds it against the struct, so a new field fails until it is placed, and against the reset lists of
 //! `settings_reset`, so a field cannot be bookkeeping in one place and a setting in another.
+//!
+//! It also holds what a row needs before it does anything and how a row that does nothing is drawn (design 4.5). They were the
+//! Dock page's own and moved here unchanged (step M1), so every page can use them as it moves onto the registry.
+
+use gpui::{AnyElement, Div, IntoElement, ParentElement, SharedString, Styled, div, px};
+use rf_ui::{FluentBuilder as _, h_flex};
+
+use crate::settings::Settings;
+use crate::settings_view::switch;
+use crate::t;
+use crate::theme::Palette;
 
 /// The pages of the new layout (design section 1, "Categories and pages"), in the order of the left list. The old
 /// `settings_nav::Sub` keeps drawing the window until each page moves over (design 5.1).
@@ -740,6 +751,97 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("props_size", None, Bookkeeping),
     ]
 };
+
+/// What a setting needs before it does anything.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Needs {
+    /// Nothing: it is the switch that starts the dock.
+    Nothing,
+    /// The dock runs: the islands, the panels and the shell host are all one process, started only by the dock switch.
+    DockOn,
+    /// The dock runs and hides automatically: the settings of how it hides and comes back do nothing otherwise (the user, 2026-12-20:
+    /// "Slide away" looked like a setting of its own while auto-hide was off).
+    AutoHide,
+    /// The dock runs with HyperIsland on: the settings of what HyperIsland shows.
+    HyperIsland,
+}
+
+impl Needs {
+    /// Whether the control can be used with these settings.
+    pub(crate) fn met(self, s: &Settings) -> bool {
+        match self {
+            Needs::Nothing => true,
+            Needs::DockOn => s.dock_enabled,
+            Needs::AutoHide => s.dock_enabled && s.dock_autohide,
+            Needs::HyperIsland => s.dock_enabled && s.dock_hyperisland,
+        }
+    }
+
+    /// The one line shown under a control that cannot be used yet.
+    pub(crate) fn reason(self) -> &'static str {
+        match self {
+            Needs::Nothing => "",
+            Needs::DockOn => t!("Dock kapalı: bu ayar yalnızca Dock çalışırken işe yarar. Açmak için sayfanın başındaki Dock anahtarını kullanın."),
+            Needs::AutoHide => t!("Otomatik gizleme kapalı: bu ayar yalnızca \"Dock'u otomatik gizle\" açıkken işe yarar."),
+            Needs::HyperIsland => t!("HyperIsland kapalı: bu ayar yalnızca HyperIsland açıkken işe yarar."),
+        }
+    }
+}
+
+/// How an entry is drawn with the current settings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RowState {
+    /// Fully usable.
+    Live,
+    /// The dock is off: dimmed, nothing to click, one line says why.
+    Inert,
+}
+
+/// A row's body as its state draws it: an inert one dimmed (the opacity is the body's own: it reaches the icon, the texts and
+/// the control).
+pub(crate) fn dimmed<E: Styled>(body: E, state: RowState) -> E {
+    if state == RowState::Inert { body.opacity(0.55) } else { body }
+}
+
+/// The line under an inert row that says what it needs.
+pub(crate) fn reason_line(p: &Palette, needs: Needs) -> Div {
+    note_line(p, needs.reason(), false)
+}
+
+/// A line under a row, lined up with the row's texts: why it is inert, or another note about it (`warning` in the danger colour).
+pub(crate) fn note_line(p: &Palette, text: impl Into<SharedString>, warning: bool) -> Div {
+    div().pl(px(50.)).pr_4().pb_3().text_xs().text_color(if warning { p.danger } else { p.text_secondary }).child(text.into())
+}
+
+/// What stands where a switch would be on an inert row: its state, with nothing to click.
+pub(crate) fn inert_switch(id: &'static str, p: &Palette, on: bool) -> AnyElement {
+    // over glass the same liquid switch as the live ones (a click does nothing); the card around it is dimmed
+    if p.liquid {
+        return switch(id, p, on, |_, _| {});
+    }
+    h_flex()
+        .gap_3()
+        .items_center()
+        .child(div().text_sm().text_color(p.text_secondary).child(if on { t!("Açık") } else { t!("Kapalı") }))
+        .child(
+            h_flex()
+                .w(px(40.))
+                .h(px(20.))
+                .px(px(3.))
+                .items_center()
+                .rounded_full()
+                .border_1()
+                .border_color(p.text_secondary)
+                .when(on, |d| d.justify_end())
+                .child(div().size(px(12.)).rounded_full().bg(p.text_secondary)),
+        )
+        .into_any_element()
+}
+
+/// What stands where any other control would be on an inert row: the current value in a plain box, nothing to click.
+pub(crate) fn inert_value(p: &Palette, text: String) -> AnyElement {
+    div().h(px(32.)).px_3().flex().items_center().rounded(crate::theme::RADIUS_SM).border_1().border_color(p.border).text_sm().child(text).into_any_element()
+}
 
 /// The place of `field`, if it is a field of `Settings`.
 #[cfg_attr(not(test), allow(dead_code))]

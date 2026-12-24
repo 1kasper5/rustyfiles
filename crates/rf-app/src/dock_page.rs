@@ -18,7 +18,8 @@ use rf_ui::{FluentBuilder as _, h_flex, v_flex};
 use crate::dock::{parts, parts_status};
 use crate::dock::size_pref::DockSizePref;
 use crate::settings::{self, DockAppsWhere, DockMagnify, DockMaximizedBackdrop, Settings};
-use crate::settings_view::{SliderSpec, button, card_body, dropdown, dropdown_with_disabled, hg_focus, section, shell, slider_dragged, slider_for, sw, switch};
+use crate::settings_spec::{Needs, RowState, dimmed, inert_switch, inert_value, note_line, reason_line};
+use crate::settings_view::{SliderSpec, button, card_body, dropdown, dropdown_with_disabled, hg_focus, section, shell, slider_dragged, slider_for, sw};
 use crate::t;
 use crate::theme::Palette;
 
@@ -65,42 +66,6 @@ impl Section {
     }
 }
 
-/// What a setting needs before it does anything.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Needs {
-    /// Nothing: it is the switch that starts the dock.
-    Nothing,
-    /// The dock runs: the islands, the panels and the shell host are all one process, started only by the dock switch.
-    DockOn,
-    /// The dock runs and hides automatically: the settings of how it hides and comes back do nothing otherwise (the user, 2026-12-20:
-    /// "Slide away" looked like a setting of its own while auto-hide was off).
-    AutoHide,
-    /// The dock runs with HyperIsland on: the settings of what HyperIsland shows.
-    HyperIsland,
-}
-
-impl Needs {
-    /// Whether the control can be used with these settings.
-    pub(crate) fn met(self, s: &Settings) -> bool {
-        match self {
-            Needs::Nothing => true,
-            Needs::DockOn => s.dock_enabled,
-            Needs::AutoHide => s.dock_enabled && s.dock_autohide,
-            Needs::HyperIsland => s.dock_enabled && s.dock_hyperisland,
-        }
-    }
-
-    /// The one line shown under a control that cannot be used yet.
-    pub(crate) fn reason(self) -> &'static str {
-        match self {
-            Needs::Nothing => "",
-            Needs::DockOn => t!("Dock kapalı: bu ayar yalnızca Dock çalışırken işe yarar. Açmak için sayfanın başındaki Dock anahtarını kullanın."),
-            Needs::AutoHide => t!("Otomatik gizleme kapalı: bu ayar yalnızca \"Dock'u otomatik gizle\" açıkken işe yarar."),
-            Needs::HyperIsland => t!("HyperIsland kapalı: bu ayar yalnızca HyperIsland açıkken işe yarar."),
-        }
-    }
-}
-
 /// "rustyfiles as the Windows shell" was turned on: the Dock is the shell from the next sign-in, so its switch goes on too (issue 1085:
 /// the shell's host ran with the switch off, its parts off). The shell's own dock holds it on whatever the file says
 /// (`dock::parts::hold_on_as_shell`); this keeps the page saying the same.
@@ -137,15 +102,6 @@ pub(crate) enum Control {
     Color(fn(&Settings) -> &str, fn(&mut Settings, String)),
     /// Custom image path for the dock's Start button (Browse + Reset).
     StartIcon(fn(&Settings) -> &str, fn(&mut Settings, String)),
-}
-
-/// How an entry is drawn with the current settings.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RowState {
-    /// Fully usable.
-    Live,
-    /// The dock is off: dimmed, nothing to click, one line says why.
-    Inert,
 }
 
 /// One setting of the page.
@@ -1241,7 +1197,7 @@ pub(crate) fn page(p: &Palette, s: &Settings, size_slider: Option<AnyElement>, s
             // (the last entry of the section: the language at the caret, after the clock's seconds)
             if e.field == "dock_language_hint" {
                 let live = Needs::DockOn.met(s);
-                out.push(crate::dock::status_card::card(p, s, live).when(!live, |d| d.child(note_line(p, Needs::DockOn.reason(), false))).into_any_element());
+                out.push(crate::dock::status_card::card(p, s, live).when(!live, |d| d.child(reason_line(p, Needs::DockOn))).into_any_element());
             }
         }
     }
@@ -1294,12 +1250,12 @@ fn row(p: &Palette, s: &Settings, e: &Entry, slider: Option<AnyElement>, shell_h
     // (the card notes its title and description for the Settings search, usable or not)
     let body = card_body(p, e.icon, e.title.into(), desc.map(Into::into), Some(control));
     // (the opacity is the card's own: it reaches the icon, the texts and the control)
-    let body = if state == RowState::Inert { body.opacity(0.55) } else { body };
+    let body = dimmed(body, state);
     shell(p)
         .child(body)
         // (tokume_, Discord 2026-12-07: switched on to make a 4K screen's dock bigger, which is the size slider's job)
         .when(e.id == "dock-side-tall", |d| d.child(note_line(p, t!("Dock'un tamamını büyütmek için Dock boyutu'nu kullanın."), false)))
-        .when(state == RowState::Inert && !(shell_holds_dock && e.field == "dock_enabled"), |d| d.child(note_line(p, e.needs.reason(), false)))
+        .when(state == RowState::Inert && !(shell_holds_dock && e.field == "dock_enabled"), |d| d.child(reason_line(p, e.needs)))
         .when(shell_holds_dock && e.field == "dock_enabled", |d| {
             d.child(note_line(p, t!("rustyfiles bu oturumda Windows kabuğu. Dock açık kalır, çünkü kapatılırsa görev çubuğu kalmaz. Explorer'a dönmek için kabuk modunu kapatıp yeniden oturum açın."), false))
         })
@@ -1354,10 +1310,6 @@ fn held_off_card(p: &Palette, s: &Settings) -> Option<AnyElement> {
 /// A small line under a card's text (aligned with it: past the icon).
 /// Whether the Dock switch's "How it works" notes are open (closed at every start).
 static HOW_OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-fn note_line(p: &Palette, text: impl Into<SharedString>, warning: bool) -> Div {
-    div().pl(px(50.)).pr_4().pb_3().text_xs().text_color(if warning { p.danger } else { p.text_secondary }).child(text.into())
-}
 
 fn apps_where_choices() -> Vec<(DockAppsWhere, String)> {
     vec![(DockAppsWhere::All, t!("Her ekranda hepsi").into()), (DockAppsWhere::Window, t!("Pencerenin olduğu ekranda").into()), (DockAppsWhere::Main, t!("Ana ekranda hepsi, diğerlerinde pencereninki").into())]
@@ -1638,32 +1590,9 @@ fn text_editor(
 
 /// What stands where the control would be while the dock is off: the current value, with nothing to click.
 fn inert_control(p: &Palette, s: &Settings, e: &Entry) -> AnyElement {
-    let label = |text: String| {
-        div().h(px(32.)).px_3().flex().items_center().rounded(crate::theme::RADIUS_SM).border_1().border_color(p.border).text_sm().child(text).into_any_element()
-    };
+    let label = |text: String| inert_value(p, text);
     match e.control {
-        // over glass the same liquid switch as the live ones (a click does nothing); the card around it is dimmed
-        Control::Switch(get, _) if p.liquid => switch(e.id, p, get(s), |_, _| {}),
-        Control::Switch(get, _) => {
-            let on = get(s);
-            h_flex()
-                .gap_3()
-                .items_center()
-                .child(div().text_sm().text_color(p.text_secondary).child(if on { t!("Açık") } else { t!("Kapalı") }))
-                .child(
-                    h_flex()
-                        .w(px(40.))
-                        .h(px(20.))
-                        .px(px(3.))
-                        .items_center()
-                        .rounded_full()
-                        .border_1()
-                        .border_color(p.text_secondary)
-                        .when(on, |d| d.justify_end())
-                        .child(div().size(px(12.)).rounded_full().bg(p.text_secondary)),
-                )
-                .into_any_element()
-        }
+        Control::Switch(get, _) => inert_switch(e.id, p, get(s)),
         Control::Size(get, _) => label(get(s).percent_text(crate::i18n::is_tr())),
         Control::Opacity(get, _) => label(format!("{}%", displayed_opacity_of(s, get(s)))),
         Control::Magnify(get, _) => label(magnify_choices().into_iter().find(|(v, _)| *v == get(s)).map(|(_, l)| l).unwrap_or_default()),
