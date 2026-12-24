@@ -1295,8 +1295,9 @@ fn row(p: &Palette, s: &Settings, e: &Entry, slider: Option<AnyElement>, shell_h
 /// What the row's … menu and Modified bar know of an entry (design 4.3, step M9): its one field, where it is, its default in words,
 /// and its reset through its own setter. `held`: the Dock switch while rustyfiles is the shell, which nothing here may turn off.
 fn row_menu(e: &Entry, held: bool) -> RowMenu {
+    // (every part as the page shows it: the title is translated already, see `RowMenu::path`)
     let mut path = vec![t!("Ayarlar")];
-    path.extend(crate::settings_view::path_sources(e.section.sub()));
+    path.extend(crate::settings_view::path_sources(e.section.sub()).into_iter().map(crate::i18n::t));
     path.push(e.title);
     let entry = *e;
     RowMenu {
@@ -2020,6 +2021,31 @@ mod tests {
             assert!(path_words(&autohide.path, true).starts_with("Settings › "));
             assert!(!path_words(&autohide.path, true).contains("Ayarlar"));
         });
+    }
+
+    /// "Copy path in English" gives, from any language, the path the English interface shows, every part of it: the titles are
+    /// translated when the page's list is made, and a German title used to stay German beside the English category
+    /// ("Einstellungen › Dock and shell › Dock › …").
+    #[test]
+    fn the_path_in_english_is_the_same_from_every_language() {
+        use crate::i18n::Lang;
+        let paths = |english: bool| -> Vec<String> { entries().iter().map(|e| path_words(&row_menu(e, false).path, english)).collect() };
+        // (the language a test sets is its own thread's, so this does not reach the tests that read Turkish)
+        crate::i18n::set(Lang::En);
+        let english = paths(false);
+        assert_eq!(paths(true), english);
+        for path in &english {
+            assert!(path.starts_with("Settings › "), "{path}");
+            assert!(path.replace(" › ", "").is_ascii(), "a part of {path:?} is not English");
+        }
+        for lang in [Lang::Tr, Lang::from_code("de")] {
+            crate::i18n::set(lang);
+            let shown = paths(false);
+            assert!(shown.iter().all(|p| p.starts_with(&format!("{} › ", crate::t!("Ayarlar")))), "{lang:?}");
+            assert_ne!(shown, english, "{lang:?} shows its own words");
+            assert_eq!(paths(true), english, "the English path from {lang:?}");
+        }
+        crate::i18n::set(Lang::Tr);
     }
 
     #[test]

@@ -878,7 +878,9 @@ pub(crate) struct RowMenu {
     pub id: &'static str,
     /// The fields the row's control writes: the bar shows while one of them differs from its default.
     pub fields: Vec<&'static str>,
-    /// Where the row is, as Turkish sources: "Ayarlar", the category, the page (when the category has more than one) and the title.
+    /// Where the row is, in the interface's language as the page shows it: "Ayarlar", the category, the page (when the category has
+    /// more than one) and the title. (Shown texts, not Turkish sources: an entry's title is translated when the page's list is made,
+    /// so a path of sources mixed with shown parts gave "Einstellungen › Dock and shell › …" in English from a German interface.)
     pub path: Vec<&'static str>,
     /// The default in words ("Kapalı"), for "Varsayılana döndür (Kapalı)" and the bar's tip; `None` where no short word says it (a
     /// text, a list).
@@ -1005,17 +1007,12 @@ pub(crate) fn changed_tip(default: Option<&str>) -> String {
     }
 }
 
-/// A row's path as one line ("Ayarlar › Dock ve kabuk › Dock › Dock'u otomatik gizle"): each part in the interface's language, or
-/// in English (`english`) from the English table, the Turkish source where it has no English.
+/// A row's path as one line ("Ayarlar › Dock ve kabuk › Dock › Dock'u otomatik gizle"): the parts as shown (`RowMenu::path`), or
+/// in English (`english`) through the table from shown text back to English the Settings search uses (issue 381); a part with no
+/// English, or already English, stays as it is.
 pub(crate) fn path_words(path: &[&'static str], english: bool) -> String {
     path.iter()
-        .map(|part| {
-            if english {
-                rf_i18n::i18n_en::EN.iter().find(|(tr, _)| tr == part).map_or(*part, |(_, en)| *en)
-            } else {
-                crate::i18n::t(part)
-            }
-        })
+        .map(|part| if english { crate::i18n::english_of(part).unwrap_or(*part) } else { *part })
         .collect::<Vec<_>>()
         .join(" › ")
 }
@@ -1282,7 +1279,8 @@ pub(crate) fn reset_lines(s: &Settings, changed: &[&'static str]) -> Vec<String>
             Shown::Switch => switch(f).map(|(now, default)| (words(now), words(default))),
             Shown::Flipped => switch(f).map(|(now, default)| (words(!now), words(!default))),
         };
-        lines.push(change_line(title, values));
+        // (a label is a Turkish source; the Dock's titles above are shown texts already)
+        lines.push(change_line(crate::i18n::t(title), values));
     }
     let more = lines.len().saturating_sub(RESET_LINES) + unnamed;
     lines.truncate(RESET_LINES);
@@ -1293,10 +1291,10 @@ pub(crate) fn reset_lines(s: &Settings, changed: &[&'static str]) -> Vec<String>
 }
 
 /// "Gizli öğeleri göster: Açık → Kapalı", or the label alone.
-fn change_line(title: &'static str, values: Option<(String, String)>) -> String {
+fn change_line(title: &str, values: Option<(String, String)>) -> String {
     match values {
-        Some((now, default)) => format!("{}: {now} → {default}", crate::i18n::t(title)),
-        None => crate::i18n::t(title).to_string(),
+        Some((now, default)) => format!("{title}: {now} → {default}"),
+        None => title.to_string(),
     }
 }
 
