@@ -13,11 +13,11 @@
 //! The interface language is kept too (the issue asks for it), so resetting the language page leaves the language as it is and
 //! resets the date format and the size format drawn there with it.
 //!
-//! Where a field is drawn on more than one page it is reset by each of those pages (and by the reset-all): `menu` and `columns`
-//! are whole groups drawn on two pages each, and they go back to `MenuPrefs::default()` / `ColumnPrefs::default()` as a whole.
-//! A field that no page draws (the picker dialogs' remembered size and pane, the sidebar's folded sections, the bookmarks
-//! bar's height) is reset only by the reset-all — except the picker and window placements, which are in [`KEEP_PRIVATE`] here
-//! too.
+//! Which page resets a field is not a list of its own any more: it is the field's one home in the settings registry
+//! (`settings_spec::PLACEMENT`, design 4.1 and step M25), on the sub-page that draws that home today (`settings_nav::drawn_on`).
+//! WHY: the hand-kept lists drifted from the pages in every inventory of the redesign (a field reset by two pages, by none, or by
+//! a page that no longer drew it). A field kept with its page without a control of its own (the sidebar's width, the bookmarks
+//! bar's height, a migrated switch) is reset by that page too; the reset-all reaches every field a page resets.
 //!
 //! This module is pure: it names fields and copies values. The page applies the result through `settings::update`, so the saved
 //! file, the dock process, DirectLook's reload and the icon caches all follow the usual path.
@@ -71,22 +71,8 @@ pub(crate) const KEEP_PRIVATE: &[&str] = &[
     "recent_hidden", "recent_removed", "sidebar_groups",
 ];
 
-/// Fields that belong to no page: only the reset-all puts them back (the legacy switches are migrated on load, so the file
-/// already reads them as defaults and they hold nothing to reset), plus the state a control sets from elsewhere (the sidebar's
-/// width, the preview pane's size) and the drives' own places and icons, which the sidebar draws itself.
-/// Newer fields whose page is not mapped above yet: until a page lists them, only the reset-all puts them back.
-pub(crate) const ONLY_RESET_ALL: &[&str] = &[
-
-    "dock_hide_places", "drive_place_icons", "drive_places", "explorer_sidebar_width", 
-    "hd_pinned_top", "own_thumbnails", "restore_session", "sidebar_bin_in_list", 
-    "archive_choices", "dialog_placement", "dock_backdrop_hide_maximized", "dock_bar_app_theme", "dock_hyperisland", "dock_hyperisland_lock_keys", "dock_icon_shadow", "dock_keep_thin_on_hover", "dock_middle_low", "dock_language_hint", "dock_left_centre", "dock_left_centre_space", "dock_reveal_delay", "dock_show_task_manager", "dock_start_app_overview", "dock_start_icon", "dock_tray_all_icons", "dock_volume_mixer", "dock_win_search", "dock_window_titles", "double_click_closes_tab", "folder_animations", "heatmap_style", "hg_flat_maximized", "home_drives_list", "new_tabs_beside", "shell_volume_keys", "sidebar_groups_on", "sidebar_recent", "vertical_tabs", "vertical_tabs_collapsed", "vertical_tabs_width",
-    // (HyperSearch's result cap and what a theme bundle replaced: no page resets them yet; the theme page's reset also clears
-    // `before_bundle`, see `reset_fields`)
-    "search_max_results", "before_bundle",
-];
-
 /// DirectLook's own settings, in `directlook.toml` (look/config.rs: a file of its own, so the two processes do not write over each
-/// other's changes): the fields each of its pages puts back, by the rule of [`FIELDS_ON`] (what the page draws, and the state kept
+/// other's changes): the fields each of its pages puts back, by the rule of [`fields_on`] (what the page draws, and the state kept
 /// with no control of its own). WHY: the DirectLook pages' "Reset to defaults" reset nothing of this file (design 1.7, inventory-d
 /// §6); only the three switches kept in `settings.toml` went back.
 pub(crate) const LOOK_FIELDS_ON: &[(Sub, &[&str])] = &[
@@ -132,17 +118,29 @@ pub fn reset_look_fields(look: &mut LookSettings, sub: Sub) {
     }
 }
 
+/// Whether a page reset may touch a placed field: a setting of a page, not bookkeeping and not this PC's own history.
+fn reset_by_a_page(place: &crate::settings_spec::Place) -> bool {
+    place.role != crate::settings_spec::Role::Bookkeeping && !KEEP_PRIVATE.contains(&place.field)
+}
+
+/// The sub-page whose reset puts `field` back: the one that draws its home today. `None` for bookkeeping, this PC's own
+/// history and a name that is no field.
+pub(crate) fn sub_of_field(field: &str) -> Option<Sub> {
+    let place = crate::settings_spec::place_of(field).filter(|p| reset_by_a_page(p))?;
+    place.page.map(crate::settings_nav::drawn_on)
+}
+
 /// The fields drawn on a sub-page: resetting that page puts exactly these back to their defaults.
 ///
-/// The list is what the page draws, including the settings drawn there without a control of their own (the sidebar's pinned
-/// folders and hidden sections are set from the sidebar itself, the bookmarks bar's height from its own menu), and the
-/// settings of another page that this page also draws (the related rows are links, not controls, so they do not count).
+/// Read from the registry (each field's one home, on the sub-page that draws that page), so it is what the page draws, including
+/// the settings kept there without a control of their own (the sidebar's pinned folders and hidden sections are set from the
+/// sidebar itself, the bookmarks bar's height from its own menu). A link to another page's setting is not its field.
 pub fn fields_on(sub: Sub) -> Vec<&'static str> {
-    FIELDS_ON
+    crate::settings_spec::PLACEMENT
         .iter()
-        .find(|(s, _)| *s == sub)
-        .map(|(_, fields)| fields.to_vec())
-        .unwrap_or_default()
+        .filter(|p| reset_by_a_page(p) && p.page.map(crate::settings_nav::drawn_on) == Some(sub))
+        .map(|p| p.field)
+        .collect()
 }
 
 /// The fields a reset of `sub` puts back to their defaults in `settings`, leaving everything else as it is. `language` is kept
@@ -204,227 +202,51 @@ pub fn changed_all(settings: &Settings) -> Vec<&'static str> {
     let defaults = Settings::default();
     let mine = toml::Table::try_from(settings.clone()).unwrap_or_default();
     let theirs = toml::Table::try_from(&defaults).unwrap_or_default();
-    let mut out: Vec<&'static str> = Vec::new();
-    for sub in FIELDS_ON.iter().map(|(s, _)| *s) {
-        for f in fields_on(sub) {
-            if f != "language" && !out.contains(&f) && mine.get(f) != theirs.get(f) {
-                out.push(f);
-            }
-        }
-    }
-    for f in ONLY_RESET_ALL {
-        if mine.get(*f) != theirs.get(*f) {
-            out.push(f);
-        }
-    }
-    out
+    // (every field a page resets: since the resets come from the registry no setting is left to the reset-all alone)
+    crate::settings_spec::PLACEMENT
+        .iter()
+        .filter(|p| reset_by_a_page(p) && p.field != "language" && mine.get(p.field) != theirs.get(p.field))
+        .map(|p| p.field)
+        .collect()
 }
-
-/// The names of every field of `Settings` as the file knows them, in declaration order — the list the coverage test checks
-/// [`fields_on`], [`KEEP_ALWAYS`], [`KEEP_PRIVATE`] and [`ONLY_RESET_ALL`] against, so a new field cannot slip in unlisted.
-/// Kept by hand because a struct field that serialises to nothing at its default leaves no key in the default's table to
-/// discover it from; the test also holds it against the default's table, so a serde rename fails loudly instead of silently.
-const FIELD_NAMES: &[&str] = &[
-
-    "theme", "language", "default_view", "default_row_size", "default_grid_size", "show_hidden", 
-    "preview_open", "picker_preview_open", "picker_sidebar_rail", "picker_see_through", 
-    "picker_size", "sidebar_open", "sidebar_rail", "sidebar_width", "explorer_sidebar_width", 
-    "sidebar_hidden", "sidebar_folded", "sidebar_text_percent", "sidebar_compact", 
-    "sidebar_medium", "sidebar_extra_compact", "drive_places", "drive_place_icons", "home_hidden", 
-    "home_split_drives", "recent_cleared_ms", "search_history", "toolbar_hidden", "toolbar_extra", 
-    "toolbar_order", "toolbar_right_order", "toolbar_look", "toolbar_icon_size", 
-    "toolbar_windows_icons", "sidebar_windows_icons", "toolbar_accent_icons", "menu_windows_icons", 
-    "toolbar_commands", "preview_width", "preview_position", "props_size", "app_icon", 
-    "preview_height", "preview_picture_height", "preview_details", "renderer", "restore_session", "session_tabs", 
-    "session_active", "session_panes", "session_tab_marks", "saved_sessions", "pinned", 
-    "folder_aliases", "hidden_drives", "hidden_places", "accent_color", "open_rules", 
-    "open_packaged_alone", "run_in_background", "show_perf_info", "notify_long_ops", 
-    "sound_long_ops", "auto_update", "beta_updates", "first_start_ms", "starts", "star_asked", 
-    "donate_next_ms", "donate_never", "donate_seen",
-    "strip_answered_ms", "discord_shown_ms", "discord_answered_ms", "discord_next_ms",
-    "review_shown_ms", "review_answered_ms", "review_next_ms",
-    "quick_setup_closed", "quick_setup_clicked",
-    "tips_off", "tips_done", "tips_waiting", "tip_answered_ms", "adaptive_offered", 
-    "background_offered", "background_notice_due", "flight_offered", "show_extensions", "hide_shortcut_extensions", "hide_shortcut_arrows", 
-    "keybindings", "dialog_folders", "dialog_last_folders", "dialog_windows_apps", "window", 
-    "window_display", "date_format", "startup", "startup_pages", "focus_new_tab", "reuse_existing_tab", "new_tab_opens", 
-    "new_tab_folder", "last_tab_close", "tab_close_buttons", "tabs_reach_top", "menu_side_buttons", 
-    "menu_show_all", "new_tab_address", "backspace_to_parent", "tc_keys", "tc_confirm_ops", "tc_arrows_unmark", "this_pc_opens_home", "ctrl_number_tabs", 
-    "ctrl_9_last_tab", "pages_in_new_tab", "item_hover_details", "launch_in_new_window", "reuse_window_on_launch", 
-    "sessions_in_this_window", "dual_pane_new_tabs", "reveal_single_pane", "dual_pane_close", 
-    "dual_pane_vertical", "dual_pane_paths", "pane_nav_buttons", "dual_pane_tab_titles", "dual_pane_tab_card", "dual_pane_split", "menu",
-    "convert_defaults", "smooth_scroll", "show_scrollbar", "scrollbar_always", "icon_theme", 
-    "icon_theme_pack", "animations", "windows_file_explorer_theme", "menu_material", 
-    "compact_window", "explorer_metrics", "compact_menus", "commandbar_over_list", 
-    "commandbar_on_home", "commandbar_on_home_explorer_look", "picker_search_everywhere", 
-    "command_bar_height", "compact_items", "alternating_rows", "heatmap", "tile_name_lines", 
-    "tile_size_line", "video_badge", "video_badge_corner", "thumb_app_badge", "backdrop", 
-    "solid_cleartype", "tint", "background_image", "background_opacity", "hg_frost", "hg_tint", 
-    "hg_refraction", "hg_saturation", "hg_surface", "hg_freeze_behind", "font", "text_percent", 
-    "seasonal_decor", "seasonal_desktop_snow", "seasonal_snow_density", "seasonal_snow_amount", "seasonal_snow_size", "seasonal_snow_speed", "seasonal_snow_sway", "seasonal_notice", "seasonal_strip_seen", "show_toolbar", "show_statusbar", 
-    "statusbar_media_duration", "sync_layout", "default_sort", "default_sort_desc", "default_sort_then", 
-    "default_group", "folders_first", "files_first", "columns", "show_system_files", 
-    "show_dot_files", "show_thumbnails", "list_thumbnails", "windows_placeholder_icons", 
-    "windows_preview_icons", "bookmarks_bar", "bookmarks_live_drag", "bookmarks_bar_tab_height", 
-    "show_overlays", "show_checkboxes", "state_api", "single_click", "open_folders_in_new_tab", 
-    "confirm_delete", "delete_to_bin", "warn_extension_change", "fix_name_characters", 
-    "rename_several_in_place", "rename_new_item", "select_on_hover", "tabs_fit_names", "list_columns_first", 
-    "list_item_width", "ctrl_wheel_layouts", "ctrl_wheel_scrolls", "pinch_zoom", "recent_arrivals", "tab_shows_path", 
-    "catch_explorer_windows", "theme_folder", "tab_terminal_button", "type_to_filter", 
-    "filter_arrow_navigation", "type_to_search", "double_click_up", "ctrl_double_new_tab", "parent_row", "row_selection_box",
-    "select_previous_on_up", "decimal_sizes", "binary_prefixes", "calculate_folder_sizes", 
-    "preview_folder_size_on_request", "folder_sizes_on_network", "folder_sizes_everything", 
-    "duplicates_min_mb", "folder_size_on_disk", "fast_file_ops", "copy_disk_kinds", "fast_recycle", 
-    "copy_verify", "wsl_drop_zone", "copy_speed_limit", "copy_queue_one", "transfer_progress", "status_clear_hours", 
-    "thumb_cache_mb", "thumb_disk_cache", "thumb_disk_mb", "show_libraries", 
-    "sidebar_user_folders", "hd_pinned_top", "hd_own_window", "hyperdrive_enabled", "hyperdrive_letters", "sidebar_bin_in_list",
-    "sidebar_recycle_place", "recycle_pin_position", "addons_auto_update", "sidebar_drive_space", 
-    "sidebar_drive_bars", "sidebar_drive_free", "sidebar_network_drives_apart", "sidebar_tree", 
-    "sidebar_tree_follow", "address_commands", "address_real_names", "browse_archives", "archive_remember_passwords", 
-    "archives_open_in", "quick_compress", "quick_extract", "plain_drag", "spring_folders", 
-    "own_thumbnails", "open_after_extract", "extract_taken", "search_index", "name_index", "index_excluded", 
-    "index_hard_drives", "index_drives", "index_clouds", "ide_button", "ide_path", "terminal_path", 
-    "terminal_profile", "terminal_arguments", "text_editor_path", "git_path", "git_integration", "show_flatten",
-    "directlook_enabled", "space_quicklook", "look_pictures_open", "quick_search", 
-    "quick_search_keys", "web_search", "quick_search_bookmarks", "quick_search_file_limit", 
-    "quick_search_recent", "quick_search_bar", "quick_search_bar_moved", "palette_folder_history", "tab_focus_cycle", "emoji_panel", "dock_enabled", "dock_reserve",
-    "dock_maximized_backdrop", "dock_backdrop_always", "dock_position", "dock_weather_city", 
-    "dock_weather_location", "dock_own_start", "dock_own_control_centre", "dock_monitor_brightness", 
-    "dock_volume_preview_sound", "dock_volume_right_click_menu", "dock_cc_hidden", "dock_own_calendar", "dock_own_notifications", 
-    "dock_status_order", "dock_status_hidden", "dock_side_tall", "dock_side_same", 
-    "dock_side_size", "dock_autohide", "dock_autohide_windows", "dock_autohide_delay", 
-    "dock_autohide_slide", "dock_start_main_only", "dock_calendar_url", "dock_opaque", 
-    "dock_adaptive_tone", "dock_performance", "dock_show_desktop", "dock_hypertask", "hypertask_key", "hypersnip_snip", 
-    "dock_clock_seconds", "dock_clock_hide_date", "dock_battery_level", "dock_battery_block", "dock_labels", "dock_text_color", "dock_pins_left", "dock_apps_left", 
-    "dock_hide_places", "dock_hide_recycle_bin", "dock_hide_downloads", "dock_running_divider", "dock_recent_apps", 
-    "dock_switcher_hover_selects", "dock_switcher_leave_grave", "dock_app_badges", "dock_attention_bounce", "dock_lively", "dock_lock_icons", 
-    "dock_corner_radius", "dock_preview_size", "dock_ignored_apps", "dock_search", 
-    "dock_search_hypersearch", "dock_tray_compact", "dock_tray_two_rows", "dock_scroll_volume", "dock_scroll_volume_overall", 
-    "dock_magnify", "dock_hover_previews", "dock_preview_middle_close", "dock_app_menu", 
-    "dock_gap_menu", "dock_edge_gap", "dock_thin_when_maximized", "dock_compact_when_thin", "dock_window_title_size", "dock_pins_main_only", 
-    "dock_start_recommended", "dock_power_skip_confirmation", "dock_start_grow", "dock_start_size", "dock_size", "dock_all_monitors", "shell_clip_panel", 
-    "dock_apps_where", "shell_desktop_cover", "shell_win_key", "shell_own_switcher", 
-    "shell_tray_host", "shell_hide_taskbar", "shell_taskbar_fully_hidden", "dock_minimize_flight", 
-    "snip_autosave", "dock_one_switch", "parts_unnamed_in_old_file", "desktop_icon_this_pc", 
-    "desktop_icon_user_files", "desktop_icon_network", "desktop_icon_recycle_bin", 
-    "desktop_icon_control_panel", "desktop_show_icons", "desktop_corner_radius", 
-    "desktop_live_wallpaper", "live_wallpaper_offered", "live_wallpaper_notice_due", 
-    "desktop_copy_windows", "ferry_enabled", "ferry_visibility", "ferry_name", "ferry_inbox", 
-    "hd_downloads", "ferry_auto_accept_trusted", "show_whats_new", "whats_new_seen", 
-    "accent_active_tab", "accent_address_bar", "accent_commandbar", "archive_choices", "cursor_blur", "cursor_blur_hide", "cursor_blur_length", "cursor_blur_opacity", "cursor_blur_speed", "cursor_shake", "details_name_only", "dialog_placement", "dock_backdrop_hide_maximized", "dock_bar_app_theme", "dock_hyperisland", "dock_hyperisland_lock_keys", "dock_icon_shadow", "dock_keep_thin_on_hover", "dock_middle_low", "dock_language_hint", "dock_left_centre", "dock_left_centre_space", "dock_reveal_delay", "dock_show_task_manager", "dock_start_app_overview", "dock_start_icon", "dock_tray_all_icons", "dock_volume_mixer", "dock_win_search", "dock_window_titles", "double_click_closes_tab", "folder_animations", "folder_size_on_hover", "heatmap_style", "hg_flat_maximized", "home_drives_list", "new_tabs_beside", "paste_image_format", "preview_autoplay_video", "preview_compare", "preview_narrow_mode", "quicklook_path", "seasonal_decor_no_dock", "seasonal_reset_done", "shell_volume_keys", "sidebar_groups_on", "sidebar_recent", "snip_sound", "space_seer", "usb_stop_hotkey", "usb_stop_hotkey_keys", "vertical_tabs", "vertical_tabs_collapsed", "vertical_tabs_width",
-    "hide_tray_icon", "dock_opacity", "dock_switcher_glass", "dock_fullscreen_ignored_apps", "dismissed_update",
-    "search_max_results", "before_bundle", "sidebar_groups", "recent_hidden", "recent_removed",
-];
-
-/// The fields each sub-page draws (see the module doc). Fields drawn on no page are in [`ONLY_RESET_ALL`] (reset by the
-/// reset-all alone) or kept ([`KEEP_ALWAYS`] / [`KEEP_PRIVATE`]).
-pub(crate) const FIELDS_ON: &[(Sub, &[&str])] = &[
-
-    // (Quick setup and the tips are Help and tips' alone since M21: the Language page reset them too)
-    (Sub::GeneralLanguage, &["binary_prefixes", "date_format", "decimal_sizes", "language"]),
-    (Sub::GeneralStartup, &["quick_setup_closed", "tips_off"]),
-    (Sub::WindowsExplorer, &["catch_explorer_windows"]),
-    (Sub::WindowsStartup, &["hide_tray_icon", "run_in_background"]),
-    (Sub::WindowsDialogs, &["dialog_windows_apps", "picker_see_through", "picker_sidebar_rail"]),
-    (Sub::GeneralBackup, &[]),
-    (Sub::GeneralSeasonal, &["seasonal_decor", "seasonal_decor_no_dock", "seasonal_desktop_snow", "seasonal_snow_density", "seasonal_snow_amount", "seasonal_snow_size", "seasonal_snow_speed", "seasonal_snow_sway"]),
-    (Sub::AppearanceTheme, &["accent_active_tab", "accent_address_bar", "accent_color", "accent_commandbar", "app_icon", "background_image", "background_opacity", "icon_theme", "icon_theme_pack", "theme", "theme_folder", "tint", "toolbar_accent_icons"]),
-    (Sub::AppearanceGlass, &["backdrop", "dock_adaptive_tone", "dock_opacity", "dock_opaque", "dock_performance", "hg_freeze_behind", "hg_frost", "hg_refraction", "hg_saturation", "hg_surface", "hg_tint", "menu_material", "solid_cleartype"]),
-    // (design 1.2.3, M22: the font, the text sizes and how tight the window and the sidebar are; the Windows icons of three pages
-    // on Window, the accent cluster under the accent colour, which no page reset reached)
-    (Sub::AppearanceText, &["compact_window", "font", "sidebar_compact", "sidebar_extra_compact", "sidebar_medium", "sidebar_text_percent", "text_percent"]),
-    (Sub::AppearanceWindow, &["animations", "commandbar_over_list", "compact_menus", "explorer_metrics", "menu_windows_icons", "scrollbar_always", "show_perf_info", "show_scrollbar", "show_statusbar", "sidebar_windows_icons", "statusbar_media_duration", "toolbar_windows_icons", "windows_file_explorer_theme"]),
-    (Sub::AppearanceBars, &["bookmarks_bar", "bookmarks_bar_tab_height", "bookmarks_live_drag", "command_bar_height", "commandbar_on_home", "commandbar_on_home_explorer_look", "show_toolbar", "toolbar_commands", "toolbar_extra", "toolbar_hidden", "toolbar_icon_size", "toolbar_look", "toolbar_order", "toolbar_right_order"]),
-    (Sub::AppearanceSidebar, &["hidden_drives", "hidden_places", "pinned", "recycle_pin_position", "show_libraries", "sidebar_drive_bars", "sidebar_drive_free", "sidebar_drive_space", "sidebar_hidden", "sidebar_network_drives_apart", "sidebar_open", "sidebar_rail", "sidebar_recycle_place", "sidebar_tree", "sidebar_tree_follow", "sidebar_user_folders", "sidebar_width"]),
-    (Sub::AppearanceHome, &["home_hidden", "home_split_drives", "recent_arrivals"]),
-    // (what opens where and at the start, design 1.5.1: one home each; the start was reset by the Language page too)
-    (Sub::TabsOpening, &["launch_in_new_window", "open_folders_in_new_tab", "pages_in_new_tab", "reuse_existing_tab", "reuse_window_on_launch", "sessions_in_this_window", "startup", "startup_pages"]),
-    (Sub::Tabs, &["ctrl_9_last_tab", "ctrl_number_tabs", "focus_new_tab", "last_tab_close", "new_tab_address", "new_tab_folder", "new_tab_opens", "tab_close_buttons", "tab_shows_path", "tab_terminal_button", "tabs_fit_names", "tabs_reach_top"]),
-    (Sub::TwinPane, &["dual_pane_close", "dual_pane_new_tabs", "dual_pane_paths", "pane_nav_buttons", "dual_pane_split", "dual_pane_tab_card", "dual_pane_tab_titles", "dual_pane_vertical", "reveal_single_pane"]),
-    (Sub::FilesView, &["alternating_rows", "columns", "compact_items", "files_first", "heatmap", "hide_shortcut_arrows", "hide_shortcut_extensions", "list_columns_first", "list_item_width", "list_thumbnails", "parent_row", "show_checkboxes", "show_dot_files", "show_extensions", "show_hidden", "show_overlays", "show_system_files", "show_thumbnails", "thumb_app_badge", "tile_name_lines", "tile_size_line", "video_badge", "video_badge_corner", "windows_placeholder_icons", "windows_preview_icons"]),
-    (Sub::FilesLayout, &["columns", "default_grid_size", "default_group", "default_row_size", "default_sort", "default_sort_desc", "default_sort_then", "default_view", "files_first", "folders_first", "list_columns_first", "list_item_width", "sync_layout"]),
-    // (show_hidden is What the list shows' alone now, one home per setting; details_name_only is drawn here, design 1.4.3)
-    (Sub::FilesBehaviour, &["address_commands", "address_real_names", "ctrl_double_new_tab", "details_name_only", "double_click_up", "filter_arrow_navigation", "item_hover_details", "row_selection_box", "select_on_hover", "select_previous_on_up", "single_click", "this_pc_opens_home", "type_to_filter", "type_to_search"]),
-    (Sub::FilesDelete, &["confirm_delete", "delete_to_bin", "fast_recycle", "fix_name_characters", "rename_new_item", "rename_several_in_place", "warn_extension_change"]),
-    // (with General's operations and notifications, and the pasted picture's format from Behaviour: design 1.4.5)
-    (Sub::FilesCopy, &["copy_disk_kinds", "copy_queue_one", "copy_speed_limit", "copy_verify", "fast_file_ops", "notify_long_ops", "paste_image_format", "plain_drag", "sound_long_ops", "spring_folders", "status_clear_hours", "transfer_progress", "wsl_drop_zone"]),
-    (Sub::FilesArchives, &["archive_remember_passwords", "archives_open_in", "browse_archives", "convert_defaults", "extract_taken", "open_after_extract", "quick_compress", "quick_extract"]),
-    // (the three folder-size settings meet here, design 1.4.7: the one on hover from Behaviour, the preview's from its pane)
-    (Sub::FilesSizes, &["calculate_folder_sizes", "duplicates_min_mb", "folder_size_on_disk", "folder_size_on_hover", "folder_sizes_everything", "folder_sizes_on_network", "preview_folder_size_on_request"]),
-    // (the three rows added after the list was written are reset by their page too, design 1.7.1)
-    (Sub::FilesPreview, &["preview_autoplay_video", "preview_compare", "preview_details", "preview_height", "preview_narrow_mode", "preview_open", "preview_picture_height", "preview_position", "preview_width"]),
-    (Sub::Tags, &[]),
-    (Sub::Aliases, &["folder_aliases"]),
-    (Sub::FileTypes, &["open_packaged_alone", "open_rules"]),
-    (Sub::ContextMenu, &["menu", "menu_show_all", "menu_side_buttons", "show_flatten"]),
-    // (design 1.9, M20: Backspace and the Total Commander keys from Clicking and selecting; the keys that work everywhere on their own
-    // page, with the snip's sound and the USB key, which no page reset reached; Ctrl+wheel and the pinch from Layout and sorting)
-    (Sub::Shortcuts, &["backspace_to_parent", "keybindings", "palette_folder_history", "tab_focus_cycle", "tc_arrows_unmark", "tc_confirm_ops", "tc_keys"]),
-    (Sub::ShortcutsGlobal, &["emoji_panel", "shell_clip_panel", "snip_autosave", "snip_sound", "usb_stop_hotkey", "usb_stop_hotkey_keys"]),
-    (Sub::Scrolling, &["ctrl_wheel_layouts", "ctrl_wheel_scrolls", "pinch_zoom", "smooth_scroll"]),
-    // (the HyperMouse page had no row here: its "Reset to defaults" changed nothing, reported on Discord for 1.3.0)
-    (Sub::HyperMouse, &["cursor_blur", "cursor_blur_hide", "cursor_blur_length", "cursor_blur_opacity", "cursor_blur_speed", "cursor_shake"]),
-    (Sub::HyperSearch, &["quick_search", "quick_search_bar", "quick_search_bar_moved", "quick_search_bookmarks", "quick_search_file_limit", "quick_search_keys", "quick_search_recent", "web_search"]),
-    (Sub::FileSearch, &["index_clouds", "index_drives", "index_excluded", "index_hard_drives", "name_index", "search_index"]),
-    (Sub::DockGeneral, &["dock_all_monitors", "dock_apps_where", "dock_autohide", "dock_autohide_delay", "dock_autohide_slide", "dock_autohide_windows", "dock_edge_gap", "dock_enabled", "dock_fullscreen_ignored_apps", "dock_gap_menu", "dock_minimize_flight", "dock_pins_main_only", "dock_position", "dock_reserve", "dock_side_same", "dock_side_size", "dock_side_tall", "dock_size", "dock_start_main_only", "shell_hide_taskbar", "shell_taskbar_fully_hidden"]),
-    (Sub::DockLook, &["dock_backdrop_always", "dock_compact_when_thin", "dock_corner_radius", "dock_labels", "dock_lively", "dock_lock_icons", "dock_magnify", "dock_maximized_backdrop", "dock_middle_low", "dock_start_grow", "dock_text_color", "dock_thin_when_maximized", "dock_window_title_size"]),
-    (Sub::DockLeft, &["dock_apps_left", "dock_own_start", "dock_power_skip_confirmation", "dock_search", "dock_search_hypersearch", "dock_start_recommended", "dock_start_size", "dock_weather_location", "shell_win_key"]),
-    (Sub::DockMiddle, &["dock_app_badges", "dock_app_menu", "dock_attention_bounce", "dock_hide_downloads", "dock_hide_recycle_bin", "dock_hover_previews", "dock_ignored_apps", "dock_pins_left", "dock_preview_middle_close", "dock_preview_size", "dock_recent_apps", "dock_running_divider", "dock_scroll_volume", "dock_scroll_volume_overall"]),
-    (Sub::DockRight, &["dock_battery_block", "dock_battery_level", "dock_calendar_url", "dock_cc_hidden", "dock_clock_hide_date", "dock_clock_seconds", "dock_monitor_brightness", "dock_own_calendar", "dock_own_control_centre", "dock_own_notifications", "dock_show_desktop", "dock_status_hidden", "dock_status_order", "dock_tray_compact", "dock_tray_two_rows", "dock_volume_preview_sound", "dock_volume_right_click_menu", "shell_tray_host"]),
-    (Sub::DockAltTab, &["dock_switcher_glass", "dock_switcher_hover_selects", "dock_switcher_leave_grave", "shell_own_switcher"]),
-    (Sub::Desktop, &["desktop_copy_windows", "desktop_corner_radius", "desktop_icon_control_panel", "desktop_icon_network", "desktop_icon_recycle_bin", "desktop_icon_this_pc", "desktop_icon_user_files", "desktop_live_wallpaper", "desktop_show_icons", "shell_desktop_cover"]),
-    // (QuickLook's path and "Space opens Seer" are drawn here and were reset by no page, design 1.7.2; DirectLook's own settings are in
-    // its file, `LOOK_FIELDS_ON`)
-    (Sub::LookWindow, &["directlook_enabled", "look_pictures_open", "quicklook_path", "space_quicklook", "space_seer"]),
-    (Sub::LookContent, &[]),
-    // (one page per installed add-on, design 1.10, M23)
-    (Sub::Addons, &["addons_auto_update"]),
-    (Sub::AddonHyperDownload, &["hd_downloads", "hd_own_window"]),
-    (Sub::AddonHyperTask, &["dock_hypertask", "hypertask_key"]),
-    (Sub::AddonInalterm, &[]),
-    (Sub::AddonHypersnip, &["hypersnip_snip"]),
-    (Sub::AddonHyperdrive, &["hyperdrive_enabled", "hyperdrive_letters"]),
-    (Sub::Ferry, &["ferry_auto_accept_trusted", "ferry_enabled", "ferry_visibility"]),
-    (Sub::Organizer, &[]),
-    (Sub::Performance, &["renderer", "thumb_cache_mb", "thumb_disk_cache", "thumb_disk_mb"]),
-    (Sub::Admin, &[]),
-    (Sub::Developer, &["git_integration", "git_path", "ide_button", "ide_path", "state_api", "terminal_path", "terminal_profile", "terminal_arguments", "text_editor_path"]),
-    (Sub::Diagnostics, &[]),
-    // (System › Updates, M21: About's update rows, and the skipped version, which no page reset reached and no row showed)
-    (Sub::Updates, &["auto_update", "beta_updates", "dismissed_update", "show_whats_new"]),
-    (Sub::Privacy, &[]),
-    (Sub::About, &[]),
-];
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Every field is accounted for exactly as named: on a page, kept always, kept private, or reset-all only. A new field of
-    /// `Settings` fails here until it is put in one of the lists (and, where it belongs, on its page).
+    /// Every field is accounted for once: reset by exactly one page (its home's), or kept always, or kept private. A new field
+    /// of `Settings` fails here (and in `settings_spec`'s placement test) until it is placed. The kept lists name only fields,
+    /// and the file's keys are the struct's fields, so a serde rename fails loudly instead of silently resetting nothing.
     #[test]
-    fn every_field_is_on_a_page_or_kept_or_named() {
-        let mut named: Vec<&str> = Vec::new();
-        for (_, fields) in FIELDS_ON.iter() {
-            named.extend(fields.iter().copied());
-        }
-        named.extend(KEEP_ALWAYS.iter().copied());
-        named.extend(KEEP_PRIVATE.iter().copied());
-        named.extend(ONLY_RESET_ALL.iter().copied());
-        let mut missing: Vec<&str> = FIELD_NAMES.iter().copied().filter(|f| !named.contains(f)).collect();
-        let mut extra: Vec<&str> = named.iter().copied().filter(|f| !FIELD_NAMES.contains(f)).collect();
-        missing.sort(); extra.sort(); missing.dedup(); extra.dedup();
-        assert!(missing.is_empty(), "fields on no list (put each on its page, or in KEEP_ALWAYS / KEEP_PRIVATE / ONLY_RESET_ALL): {missing:?}");
-        assert!(extra.is_empty(), "names that are not fields of Settings (a serde rename?): {extra:?}");
-        // the hand-kept names agree with the default's table wherever the default writes a key
-        let table = toml::Table::try_from(Settings::default()).unwrap();
-        let renamed: Vec<&str> = table.keys().map(String::as_str).filter(|k| !FIELD_NAMES.contains(k)).collect();
-        assert!(renamed.is_empty(), "keys of the default's table that FIELD_NAMES does not name (a serde rename?): {renamed:?}");
-        // and against the struct's source, which also sees the fields that write no key at their default (ten of them were
-        // missing from FIELD_NAMES until the settings redesign's first step, so this test passed without them)
+    fn every_field_is_on_one_page_or_kept() {
         let in_struct = crate::settings_spec::struct_fields();
-        let unnamed: Vec<&str> = in_struct.iter().copied().filter(|f| !FIELD_NAMES.contains(f)).collect();
-        assert!(unnamed.is_empty(), "fields of struct Settings that FIELD_NAMES does not name: {unnamed:?}");
+        let subs: Vec<Sub> = crate::settings_nav::SUBS.iter().map(|i| i.sub).collect();
+        for f in &in_struct {
+            let kept = KEEP_ALWAYS.contains(f) || KEEP_PRIVATE.contains(f);
+            let pages: Vec<Sub> = subs.iter().copied().filter(|s| fields_on(*s).contains(f)).collect();
+            assert!(kept != (pages.len() == 1), "{f}: kept {kept}, reset by {pages:?} (exactly one of the two)");
+            assert_eq!(sub_of_field(f), pages.first().copied(), "{f}");
+        }
+        for f in KEEP_ALWAYS.iter().chain(KEEP_PRIVATE.iter()) {
+            assert!(in_struct.contains(f), "{f} is kept but is no field of Settings (a serde rename?)");
+        }
+        let table = toml::Table::try_from(Settings::default()).unwrap();
+        let renamed: Vec<&str> = table.keys().map(String::as_str).filter(|k| !in_struct.contains(k)).collect();
+        assert!(renamed.is_empty(), "keys of the default's table that are no field of struct Settings (a serde rename?): {renamed:?}");
+    }
+
+    /// What the reset-all lists as changed is what it puts back: every field a page resets, and nothing it keeps.
+    #[test]
+    fn the_reset_all_lists_every_page_field() {
+        let mut s = Settings::default();
+        s.vertical_tabs = !s.vertical_tabs;
+        s.dock_hyperisland = !s.dock_hyperisland;
+        s.starts = 7;
+        s.search_history = vec!["x".into()];
+        s.language = crate::i18n::Lang::En;
+        let mut changed = changed_all(&s);
+        changed.sort();
+        assert_eq!(changed, ["dock_hyperisland", "vertical_tabs"]);
     }
 
     /// A reset puts a page's fields back and leaves the rest: a field of another page, and the language, stay.

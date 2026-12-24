@@ -665,7 +665,7 @@ pub(crate) fn note_as(sub: Sub) {
 const SOURCES: &[(Page, &[Sub])] = &[
     (Page::General, &[Sub::GeneralLanguage, Sub::TabsOpening, Sub::GeneralStartup, Sub::Tabs, Sub::ContextMenu, Sub::TwinPane, Sub::Scrolling, Sub::HyperMouse, Sub::GeneralSeasonal]),
     (Page::Actions, &[Sub::Shortcuts, Sub::ShortcutsGlobal]),
-    (Page::Files, &[Sub::FilesView, Sub::FilesBehaviour, Sub::FilesDelete, Sub::FilesArchives, Sub::FilesCopy, Sub::FileSearch, Sub::GeneralLanguage, Sub::FilesSizes, Sub::AppearanceSidebar, Sub::Aliases]),
+    (Page::Files, &[Sub::FilesView, Sub::FilesBehaviour, Sub::AppearanceBars, Sub::FilesDelete, Sub::FilesArchives, Sub::FilesCopy, Sub::FileSearch, Sub::GeneralLanguage, Sub::FilesSizes, Sub::AppearanceSidebar, Sub::Aliases]),
     (Page::Appearance, &[Sub::AppearanceTheme, Sub::AppearanceGlass, Sub::AppearanceText, Sub::AppearanceWindow, Sub::Tabs, Sub::AppearanceBars, Sub::AppearanceSidebar, Sub::FilesView, Sub::FilesPreview, Sub::AppearanceHome]),
     (Page::Advanced, &[Sub::FilesArchives, Sub::GeneralBackup, Sub::WindowsStartup, Sub::FilesCopy, Sub::FilesDelete, Sub::Performance, Sub::WindowsExplorer, Sub::Admin, Sub::WindowsDialogs, Sub::Diagnostics, Sub::Developer, Sub::Privacy]),
     (Page::Look, &[Sub::LookWindow, Sub::LookContent]),
@@ -816,7 +816,7 @@ pub(crate) fn row_of_id(id: &str) -> Option<(Sub, Option<String>)> {
         return Some((Sub::Desktop, Some(e.title.to_string())));
     }
     let (_, title, _) = crate::settings_spec::LABELS.iter().find(|(f, ..)| *f == id)?;
-    let sub = crate::settings_reset::FIELDS_ON.iter().find(|(_, fields)| fields.contains(&id))?.0;
+    let sub = crate::settings_reset::sub_of_field(id)?;
     Some((sub, Some(crate::i18n::t(title).to_string())))
 }
 
@@ -1656,6 +1656,11 @@ pub(crate) fn section(p: &Palette, title: &str) -> AnyElement {
     if CURRENT_PART.with(|c| c.get()).is_some_and(|sub| heading_repeats(title, crate::i18n::t(nav::info(sub).shown_name()))) {
         return div().into_any_element();
     }
+    group_heading(p, title)
+}
+
+/// A group's heading, drawn whatever the page is called ([`section`] leaves out one that repeats the page's name).
+fn group_heading(p: &Palette, title: &str) -> AnyElement {
     typography::LABEL.apply(div()).pt_5().pb(space::XS).text_color(p.text).child(title.to_string()).into_any_element()
 }
 
@@ -5923,7 +5928,10 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         sw("details-name-only", p, s.details_name_only, |s, v| s.details_name_only = v),
     ));
     v.push(card(p, L::FolderUp, t!("Yukarı çıkınca önceki klasörü seç"), None, sw("prev-sel", p, s.select_previous_on_up, |s, v| s.select_previous_on_up = v)));
-    v.push(section(p, t!("Adres çubuğu")));
+    // (the address bar's two rows are on Toolbar and address bar, design 1.2.5: their one home, which resets them since M25. The
+    // heading is drawn as it is although the page's name holds its words: under the toolbar's groups it is its own group)
+    part_at(v.len(), Sub::AppearanceBars);
+    v.push(group_heading(p, t!("Adres çubuğu")));
     v.push(card(
         p,
         L::SquareTerminal,
@@ -9626,7 +9634,7 @@ mod placement_tests {
             // (the sub-page is the one that draws the row: its table's, or one whose reset lists the field)
             let drawn = dock.iter().any(|e| e.field == place.field && e.section.sub() == sub)
                 || desktop.iter().any(|e| e.field == place.field && sub == Sub::Desktop)
-                || crate::settings_reset::FIELDS_ON.iter().any(|(s, f)| *s == sub && f.contains(&place.field));
+                || crate::settings_reset::fields_on(sub).contains(&place.field);
             assert!(drawn, "{} resolves to {sub:?}, which does not draw it", place.field);
         }
         for f in crate::settings_spec::LABELS.iter().map(|l| l.0).chain(dock.iter().map(|e| e.field)).chain(desktop.iter().map(|e| e.field)) {

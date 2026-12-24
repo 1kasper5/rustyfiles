@@ -660,9 +660,10 @@ mod tests {
         [P::Overview, P::Privacy, P::About, P::AddonInalterm]
     };
 
-    /// Whether the rows of an old sub-page go to a new page (the placement's map, `settings_spec`), or the page holds nothing yet.
+    /// Whether the rows of an old sub-page go to a new page (the sub-page draws that page, so the page's fields are reset there:
+    /// `settings_reset::fields_on`, from the registry since M25), or the page holds nothing yet.
     fn holds(sub: Sub, page: crate::settings_spec::Page) -> bool {
-        crate::settings_spec::tests::new_pages_of(sub).contains(&page) || HOLD_NOTHING_YET.contains(&page)
+        drawn_on(page) == sub || HOLD_NOTHING_YET.contains(&page)
     }
 
     /// The sub-pages the redesign made, or moved to a category it renamed (5.1, M14 on): their pair is their new address, no old

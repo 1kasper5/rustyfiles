@@ -998,7 +998,7 @@ mod tests {
 
     /// The page a field's row is on today (for the test settings' page words).
     fn sub_of(field: &str) -> Sub {
-        crate::settings_reset::FIELDS_ON.iter().find(|(_, f)| f.contains(&field)).map_or(Sub::GeneralLanguage, |x| x.0)
+        crate::settings_reset::sub_of_field(field).unwrap_or(Sub::GeneralLanguage)
     }
 
     /// The settings as the window finds them, as far as they can be made without a window: every Dock and desktop entry, every

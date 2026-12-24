@@ -167,10 +167,12 @@ mod tests {
     /// field of a linked key is reset (or drawn) here.
     #[test]
     fn the_shortcuts_everywhere_links_are_not_copies() {
-        use crate::settings_reset::FIELDS_ON;
-        let here = FIELDS_ON.iter().find(|(s, _)| *s == Sub::ShortcutsGlobal).expect("the page resets its fields").1;
-        for (sub, fields) in FIELDS_ON.iter().filter(|(s, _)| *s != Sub::ShortcutsGlobal) {
-            for f in here {
+        use crate::settings_reset::fields_on;
+        let here = fields_on(Sub::ShortcutsGlobal);
+        assert!(!here.is_empty(), "the page resets its fields");
+        for sub in crate::settings_nav::SUBS.iter().map(|i| i.sub).filter(|s| *s != Sub::ShortcutsGlobal) {
+            let fields = fields_on(sub);
+            for f in &here {
                 assert!(!fields.contains(f), "{f} is on Shortcuts everywhere and is reset by {sub:?} too");
             }
         }

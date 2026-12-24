@@ -1361,120 +1361,22 @@ pub(crate) mod tests {
         assert!(wrong.is_empty(), "a setting with no page, or bookkeeping with one: {wrong:?}");
     }
 
-    /// Guard 2 of the design (5.2), in the form it has until the resets are derived from the registry (M25): the reset lists
-    /// and the table agree on what is a setting. Bookkeeping is exactly what no reset touches and that has no page; every
-    /// setting is reset by a page or by the reset-all, or kept as this PC's own.
+    /// Guard 2 of the design (5.2), in its form since M25: the page resets are read from this table (`settings_reset::fields_on`),
+    /// so a field's reset page is its home's, by construction. What is left to hold is what is a setting: bookkeeping is exactly
+    /// what no reset touches and has no page, a field kept private is reset by no page, and every other field by its home's.
     #[test]
     fn the_reset_lists_agree_with_the_placement() {
         use crate::settings_reset as r;
-        let kept: HashSet<&str> = r::KEEP_ALWAYS.iter().chain(r::KEEP_PRIVATE.iter()).copied().collect();
-        let on_pages: HashSet<&str> = r::FIELDS_ON.iter().flat_map(|(_, f)| f.iter().copied()).collect();
-        let reset_all: HashSet<&str> = r::ONLY_RESET_ALL.iter().copied().collect();
         for place in PLACEMENT {
             let f = place.field;
+            let kept = r::KEEP_ALWAYS.contains(&f) || r::KEEP_PRIVATE.contains(&f);
             if place.role == Role::Bookkeeping {
-                assert!(kept.contains(f), "{f} is bookkeeping (design 1.14) but a reset touches it");
-                assert!(!on_pages.contains(f) && !reset_all.contains(f), "{f} is bookkeeping but on a reset list");
+                assert!(kept, "{f} is bookkeeping (design 1.14) but a reset touches it");
             } else {
                 assert!(!r::KEEP_ALWAYS.contains(&f), "{f} has a page but is in KEEP_ALWAYS");
-                assert!(on_pages.contains(f) || reset_all.contains(f) || kept.contains(f), "{f} has a page but nothing resets or keeps it");
             }
-        }
-    }
-
-    /// The new pages that the rows of each old sub-page go to (design section 1, with 4.13 for the sub-pages that reset
-    /// nothing). An old page can split over several new ones, so this is a list; until M25 derives the resets from the
-    /// registry, it is what holds the hand-kept `FIELDS_ON` lists against the table page by page. The match has no `_` arm,
-    /// so a new old-style sub-page fails to build here until it is mapped.
-    pub(crate) fn new_pages_of(sub: crate::settings_nav::Sub) -> &'static [Page] {
-        use crate::settings_nav::Sub as S;
-        use Page::*;
-        match sub {
-            S::GeneralLanguage => &[Language],
-            S::GeneralStartup => &[Help],
-            S::WindowsExplorer => &[WindowsExplorer],
-            S::WindowsStartup => &[WindowsStartup],
-            S::WindowsDialogs => &[WindowsDialogs],
-            S::GeneralBackup => &[Backup],
-            S::GeneralSeasonal => &[AppearanceDecorations],
-            S::AppearanceTheme => &[AppearanceTheme],
-            S::AppearanceText => &[AppearanceText],
-            S::AppearanceGlass => &[AppearanceGlass],
-            S::AppearanceWindow => &[AppearanceWindow],
-            S::AppearanceBars => &[AppearanceBars],
-            S::AppearanceSidebar => &[AppearanceSidebar],
-            S::AppearanceHome => &[AppearanceHome],
-            S::TabsOpening => &[TabsOpening],
-            S::Tabs => &[Tabs],
-            S::TwinPane => &[DualPane],
-            S::FilesView => &[FilesView, FilesLayout],
-            S::FilesLayout => &[FilesLayout],
-            S::FilesBehaviour => &[FilesBehaviour, AppearanceBars],
-            S::FilesDelete => &[FilesDelete],
-            S::FilesCopy => &[FilesCopy],
-            S::FilesArchives => &[FilesArchives],
-            S::FilesSizes => &[FilesSizes],
-            S::FilesPreview => &[PreviewPane],
-            S::Tags => &[FilesTags],
-            S::Aliases => &[FilesAliases],
-            S::FileTypes => &[FilesTypes],
-            S::ContextMenu => &[ContextMenu],
-            S::Shortcuts => &[Shortcuts],
-            S::ShortcutsGlobal => &[ShortcutsGlobal],
-            S::Scrolling => &[Mouse],
-            S::HyperMouse => &[HyperMouse],
-            S::HyperSearch => &[HyperSearch],
-            S::FileSearch => &[SearchFiles],
-            S::DockGeneral => &[Dock],
-            S::DockLook => &[DockLook],
-            S::DockLeft => &[DockStart],
-            S::DockMiddle => &[DockApps],
-            S::DockRight => &[DockTray],
-            S::DockAltTab => &[DockAltTab],
-            S::Desktop => &[DockDesktop],
-            S::LookWindow => &[DirectLook],
-            S::LookContent => &[DirectLookContent],
-            S::Addons => &[AddonStore],
-            S::AddonHyperDownload => &[AddonHyperDownload],
-            S::AddonHyperTask => &[AddonHyperTask],
-            S::AddonInalterm => &[AddonInalterm],
-            S::AddonHypersnip => &[AddonHypersnip],
-            S::AddonHyperdrive => &[AddonHyperdrive],
-            S::Ferry => &[Ferry],
-            S::Organizer => &[Organizer],
-            S::Performance => &[Performance],
-            S::Admin => &[Permissions],
-            S::Developer => &[Tools],
-            S::Diagnostics => &[Diagnostics],
-            S::Updates => &[Updates],
-            S::Privacy => &[Privacy],
-            S::About => &[About],
-        }
-    }
-
-    /// Guard 2 of the design (5.2), page by page, until M25: a field that an old page's "Reset to defaults" resets is placed on
-    /// one of the new pages that old page's rows go to, so a field reset by the wrong page fails here. And no old page claims a
-    /// new page that none of its fields is placed on, so the map above cannot quietly allow more than the lists hold.
-    #[test]
-    fn each_page_reset_holds_the_fields_placed_on_its_pages() {
-        use crate::settings_reset as r;
-        for (sub, fields) in r::FIELDS_ON {
-            let pages = new_pages_of(*sub);
-            for f in fields.iter() {
-                let page = place_of(f).and_then(|p| p.page);
-                assert!(
-                    page.is_some_and(|p| pages.contains(&p)),
-                    "{f} is reset by the old page {sub:?}, but it is placed on {page:?}, not on one of {pages:?}"
-                );
-            }
-            if !fields.is_empty() {
-                for page in pages {
-                    assert!(
-                        fields.iter().any(|f| place_of(f).and_then(|p| p.page) == Some(*page)),
-                        "{sub:?} is mapped to {page:?}, but none of the fields it resets is placed there"
-                    );
-                }
-            }
+            let want = (!kept).then(|| crate::settings_nav::drawn_on(place.page.unwrap()));
+            assert_eq!(r::sub_of_field(f), want, "{f}");
         }
     }
 
@@ -1523,12 +1425,11 @@ pub(crate) mod tests {
     #[test]
     fn every_label_is_drawn_with_its_field() {
         let src = page_sources();
-        let reset: HashSet<&str> = crate::settings_reset::FIELDS_ON.iter().flat_map(|(_, f)| f.iter().copied()).collect();
         let en: HashSet<&str> = crate::i18n_en::EN.iter().map(|(k, _)| *k).collect();
         let mut seen = HashSet::new();
         for (field, title, _) in LABELS {
             assert!(seen.insert(*field), "{field} has two labels");
-            assert!(reset.contains(field), "{field} is reset by no page: it never shows in a page reset's list");
+            assert!(crate::settings_reset::sub_of_field(field).is_some(), "{field} is reset by no page: it never shows in a page reset's list");
             assert!(en.contains(title), "no English for the label {title:?}");
             let lit = format!("t!(\"{}\")", title.replace('"', "\\\""));
             let near = src.match_indices(&lit).any(|(i, _)| {
