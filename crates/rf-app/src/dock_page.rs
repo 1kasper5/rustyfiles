@@ -2748,7 +2748,9 @@ mod tests {
             assert!(path.starts_with("Settings › "), "{path}");
             assert!(path.replace(" › ", "").is_ascii(), "a part of {path:?} is not English");
         }
-        for lang in [Lang::Tr, Lang::from_code("de")] {
+        for lang in [Lang::Tr, Lang::from_code("de-DE")] {
+            // ("de" is no locale's code: it was System, which is English on an English PC, CI's runner)
+            assert_ne!(lang, Lang::System);
             crate::i18n::set(lang);
             let shown = paths(false);
             assert!(shown.iter().all(|p| p.starts_with(&format!("{} › ", crate::t!("Ayarlar")))), "{lang:?}");
