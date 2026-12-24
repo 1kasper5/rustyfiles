@@ -6508,6 +6508,12 @@ fn ldropdown<T: Copy + PartialEq + 'static>(id: &'static str, p: &Palette, curre
 }
 
 /// DirectLook (Hızlı Bakış, ayrı program) ayarları.
+/// Turns DirectLook on, as its switch does (the Turn on of the rows that need it).
+fn directlook_on(_: &mut Window, cx: &mut App) {
+    settings::update(cx, |s| s.directlook_enabled = true);
+    crate::look::ipc::send(crate::look::ipc::Msg::Wake, true);
+}
+
 fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     use crate::settings::{LookBackdrop, LookImageTheme};
     // DirectLook da yazabilir: sayfa her açılışta dosyadan okunur
@@ -6518,13 +6524,11 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         L::Eye,
         t!("DirectLook'u kullan"),
         Some(t!("Boşluk ile önizleme. Ayrı bir program olarak çalışır: rustyfiles'ı yavaşlatmaz, biri kapanınca öteki etkilenmez.")),
-        switch("dl-enabled", p, enabled, move |_, cx| {
-            settings::update(cx, |s| s.directlook_enabled = !enabled);
-            if enabled {
-                crate::look::ipc::send(crate::look::ipc::Msg::Quit, false);
-            } else {
-                crate::look::ipc::send(crate::look::ipc::Msg::Wake, true);
-            }
+        switch("dl-enabled", p, enabled, move |window, cx| if enabled {
+            settings::update(cx, |s| s.directlook_enabled = false);
+            crate::look::ipc::send(crate::look::ipc::Msg::Quit, false);
+        } else {
+            directlook_on(window, cx);
         }),
     )];
     // QuickLook instead (asked on Discord): shown with DirectLook off too, as that is how it is meant to be used
@@ -6579,13 +6583,17 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             })
             .into_any_element(),
     ));
-    if !enabled {
-        return v;
-    }
+    // The rows below do something only with DirectLook on. They are there with it off too, dimmed, each with a Turn on (design
+    // 1.7.2, F9): the page used to end here, and its Content and Files to preview pages were empty, so the search found none of them.
+    let n = std::cell::Cell::new(0usize);
+    let dl = |row: AnyElement| -> AnyElement {
+        n.set(n.get() + 1);
+        needs_on(p, ("dl-needs", n.get()), enabled, t!("DirectLook'u kullan"), row, directlook_on)
+    };
     // Opening a picture with a double click: the system's photo viewer was opening instead, and the arrows of the preview window
     // are how a folder of pictures gets flipped through (asked for)
     let po = s.look_pictures_open;
-    v.push(card(
+    v.push(dl(card(
         p,
         L::Image,
         t!("Resimleri DirectLook'ta aç"),
@@ -6593,8 +6601,8 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             "Bir resme çift tıklamak ya da Enter onu sistemin fotoğraf görüntüleyicisi yerine önizleme penceresinde gösterir; oklarla klasördeki resimler arasında gezilir."
         )),
         switch("dl-pictures-open", p, po, move |_, cx| settings::update(cx, |s| s.look_pictures_open = !po)),
-    ));
-    v.push(card(
+    )));
+    v.push(dl(card(
         p,
         L::Monitor,
         t!("Explorer ve masaüstünde de Boşluk ile önizle"),
@@ -6611,9 +6619,9 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 crate::look::ipc::send(crate::look::ipc::Msg::Wake, true);
             }
         }),
-    ));
+    )));
     if l.look_system_wide && !l.look_ignore_quicklook && crate::look::system::quicklook_running() {
-        v.push(card(
+        v.push(dl(card(
             p,
             L::TriangleAlert,
             t!("QuickLook çalışıyor"),
@@ -6622,12 +6630,12 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 look_update(cx, |s| s.look_ignore_quicklook = true);
                 window.refresh();
             }),
-        ));
+        )));
     }
     let _ = cx;
     v.extend([
         section(p, t!("Pencere")),
-        card(
+        dl(card(
             p,
             L::Layers,
             t!("Arka plan"),
@@ -6644,26 +6652,26 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 ],
                 |s, v| s.look_backdrop = v,
             ),
-        ),
-        card(p, L::PictureInPicture, t!("Her zaman üstte"), None, lsw("look-top", p, l.look_topmost, |s, v| s.look_topmost = v)),
-        card(p, L::PanelBottom, t!("Görev çubuğunda göster"), None, lsw("look-taskbar", p, l.look_show_in_taskbar, |s, v| s.look_show_in_taskbar = v)),
-        card(
+        )),
+        dl(card(p, L::PictureInPicture, t!("Her zaman üstte"), None, lsw("look-top", p, l.look_topmost, |s, v| s.look_topmost = v))),
+        dl(card(p, L::PanelBottom, t!("Görev çubuğunda göster"), None, lsw("look-taskbar", p, l.look_show_in_taskbar, |s, v| s.look_show_in_taskbar = v))),
+        dl(card(
             p,
             L::AppWindow,
             t!("Bildirim alanında DirectLook simgesi"),
             Some(t!("rustyfiles arka planda çalışırken gösterilmez: tek simge rustyfiles'ınkidir")),
             lsw("look-tray", p, l.look_tray_icon, |s, v| s.look_tray_icon = v),
-        ),
-        card(p, L::MousePointerClick, t!("Açılınca pencereyi odakla"), Some(t!("Kapalıyken klavye Explorer'da kalır: oklarla dosyalar arasında gezinilir")), lsw("look-focus", p, l.look_focus_on_open, |s, v| s.look_focus_on_open = v)),
-        card(p, L::CircleX, t!("Başka pencereye geçince kapat"), Some(t!("Sabitlenmiş pencereler açık kalır")), lsw("look-lostfocus", p, l.look_close_on_lost_focus, |s, v| s.look_close_on_lost_focus = v)),
-        card(p, L::Zap, t!("Geçiş animasyonu"), None, lsw("look-transition", p, l.look_transition, |s, v| s.look_transition = v)),
-        card(p, L::RefreshCw, t!("Yeniden yükle düğmesi"), None, lsw("look-reload", p, l.look_show_reload, |s, v| s.look_show_reload = v)),
-        card(p, L::FolderSync, t!("Dosya değişince yeniden yükle"), None, lsw("look-autoreload", p, l.look_auto_reload, |s, v| s.look_auto_reload = v)),
+        )),
+        dl(card(p, L::MousePointerClick, t!("Açılınca pencereyi odakla"), Some(t!("Kapalıyken klavye Explorer'da kalır: oklarla dosyalar arasında gezinilir")), lsw("look-focus", p, l.look_focus_on_open, |s, v| s.look_focus_on_open = v))),
+        dl(card(p, L::CircleX, t!("Başka pencereye geçince kapat"), Some(t!("Sabitlenmiş pencereler açık kalır")), lsw("look-lostfocus", p, l.look_close_on_lost_focus, |s, v| s.look_close_on_lost_focus = v))),
+        dl(card(p, L::Zap, t!("Geçiş animasyonu"), None, lsw("look-transition", p, l.look_transition, |s, v| s.look_transition = v))),
+        dl(card(p, L::RefreshCw, t!("Yeniden yükle düğmesi"), None, lsw("look-reload", p, l.look_show_reload, |s, v| s.look_show_reload = v))),
+        dl(card(p, L::FolderSync, t!("Dosya değişince yeniden yükle"), None, lsw("look-autoreload", p, l.look_auto_reload, |s, v| s.look_auto_reload = v))),
     ]);
     part_at(v.len(), Sub::LookContent);
     v.extend([
         section(p, t!("İçerik")),
-        card(
+        dl(card(
             p,
             L::Image,
             t!("Resim zemini"),
@@ -6675,15 +6683,15 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 vec![(LookImageTheme::Dark, t!("Koyu").into()), (LookImageTheme::Light, t!("Açık").into())],
                 |s, v| s.look_image_theme = v,
             ),
-        ),
-        card(p, L::RotateCw, t!("Videoları döngüde oynat"), None, lsw("look-loop", p, l.look_loop, |s, v| s.look_loop = v)),
-        card(p, L::List, t!("Metinde satır numaraları"), Some(t!("Önizlemede Alt+L")), lsw("look-lines", p, l.look_text_line_numbers, |s, v| s.look_text_line_numbers = v)),
-        card(p, L::TextAlignJustify, t!("Metinde sözcük kaydırma"), Some(t!("Önizlemede Alt+Z")), lsw("look-wrap", p, l.look_text_wrap, |s, v| s.look_text_wrap = v)),
+        )),
+        dl(card(p, L::RotateCw, t!("Videoları döngüde oynat"), None, lsw("look-loop", p, l.look_loop, |s, v| s.look_loop = v))),
+        dl(card(p, L::List, t!("Metinde satır numaraları"), Some(t!("Önizlemede Alt+L")), lsw("look-lines", p, l.look_text_line_numbers, |s, v| s.look_text_line_numbers = v))),
+        dl(card(p, L::TextAlignJustify, t!("Metinde sözcük kaydırma"), Some(t!("Önizlemede Alt+Z")), lsw("look-wrap", p, l.look_text_wrap, |s, v| s.look_text_wrap = v))),
     ]);
     // text font and size
     let font_label = if l.look_text_font.is_empty() { t!("Varsayılan").to_string() } else { l.look_text_font.clone() };
     let cur_font = l.look_text_font.clone();
-    v.push(card(
+    v.push(dl(card(
         p,
         L::Type,
         t!("Metin yazı tipi"),
@@ -6701,9 +6709,9 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 })
                 .collect()
         }),
-    ));
+    )));
     let cur_size = l.look_text_font_size.round() as u32;
-    v.push(card(
+    v.push(dl(card(
         p,
         L::ALargeSmall,
         t!("Metin boyutu"),
@@ -6714,10 +6722,10 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 .map(|n| Choice::new(format!("{n} px"), n == cur_size, move |_, cx| look_update(cx, |s| s.look_text_font_size = n as f32)))
                 .collect()
         }),
-    ));
+    )));
     // which file types DirectLook previews
     part_at(v.len(), Sub::LookTypes);
-    v.push(card(
+    v.push(dl(card(
         p,
         L::ListFilter,
         t!("Önizlenecek dosyalar"),
@@ -6729,11 +6737,11 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             vec![(false, t!("Hepsi, listedekiler hariç").to_string()), (true, t!("Yalnızca listedekiler").to_string())],
             |s, v| s.look_ext_allow_mode = v,
         ),
-    ));
+    )));
     let allow = l.look_ext_allow_mode;
     let list = if allow { l.look_ext_allowlist.clone() } else { l.look_ext_blocklist.clone() };
     let shown = if list.trim().is_empty() { "—".to_string() } else { list.clone() };
-    v.push(card(
+    v.push(dl(card(
         p,
         L::CircleSlash,
         if allow { t!("Önizlenecek uzantılar") } else { t!("Önizlenmeyecek uzantılar") },
@@ -6753,7 +6761,7 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 cx,
             );
         }),
-    ));
+    )));
     v
 }
 
@@ -8996,6 +9004,16 @@ mod no_value_hides_tests {
         for part in parts_of(fn_body(VIEW, "files"), "FileSearch") {
             assert_eq!(value_hidden_rows(part), Vec::<String>::new());
         }
+    }
+
+    /// Previews › DirectLook and its two other pages (M7): `look` no longer returns early with DirectLook off. The one card it still
+    /// makes by a condition is a warning that stands for this PC's state, not a value (QuickLook running: `Hidden::Data`).
+    #[test]
+    fn the_directlook_pages_leave_no_row_out_by_a_value() {
+        for found in value_hidden_rows(fn_body(VIEW, "look")) {
+            assert!(found.contains("quicklook_running()"), "{found}");
+        }
+        assert!(fn_body(VIEW, "look").contains("needs_on(p, (\"dl-needs\""));
     }
 
     /// Tabs and windows › Dual pane (M4).
