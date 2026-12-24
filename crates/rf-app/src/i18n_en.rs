@@ -3863,6 +3863,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Varsayılana döndür", "Reset to default"),
     ("varsayılan:", "default:"),
     ("Yolu İngilizce kopyala", "Copy path in English"),
+    // Settings: the page reset lists what changes (settings redesign 4.6)
+    ("ve {n} ayar daha", "and {n} more settings"),
 ];
 
 

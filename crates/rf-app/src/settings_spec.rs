@@ -1020,6 +1020,286 @@ pub(crate) fn path_words(path: &[&'static str], english: bool) -> String {
         .join(" › ")
 }
 
+// ---------------------------------------------------------------- the page reset's list of what changes (design 4.6, step M10)
+
+/// How the reset's list says a field's change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Shown {
+    /// By its label alone (a list, a number, a text: its value has no short word yet).
+    Name,
+    /// A switch: "Açık → Kapalı".
+    Switch,
+    /// A switch that shows the field turned round (`tips_off` is drawn as "Öneriler", on while the field is false).
+    Flipped,
+}
+
+/// The label of each setting a page's reset puts back, outside the Dock's pages (their entries hold their own titles): the Turkish
+/// title of the row that writes the field, as the pages draw it today, and how its change is said. Read from the page code on
+/// cd69626c6 and held against it by `every_label_is_drawn_with_its_field`, so a title that changes on the page fails there. Rows
+/// whose title the code could not tie to one field are left out (the sidebar's and the toolbar's lists, the context menu's group,
+/// the startup page list...): the dialog counts them in "and N more" instead of naming them wrong. The registry (design 4.1) takes
+/// this over: once a page is drawn from its specs, its labels come from there and its lines here go.
+pub(crate) const LABELS: &[(&str, &str, Shown)] = &[
+    ("binary_prefixes", "Boyut biçimi", Shown::Name),
+    ("date_format", "Tarih biçimi", Shown::Name),
+    ("decimal_sizes", "Boyut biçimi", Shown::Name),
+    ("language", "Dil", Shown::Name),
+    ("quick_setup_closed", "Hızlı kurulum", Shown::Name),
+    ("tips_off", "Öneriler", Shown::Flipped),
+    ("hide_tray_icon", "Hide system tray icon", Shown::Switch),
+    ("run_in_background", "Pencere kapatılınca arka planda çalışmaya devam et", Shown::Switch),
+    ("notify_long_ops", "Uzun işlemler bitince bildirim göster", Shown::Switch),
+    ("sound_long_ops", "Uzun işlemler bitince ses çal", Shown::Switch),
+    ("status_clear_hours", "Biten işlemleri temizle", Shown::Name),
+    ("transfer_progress", "Aktarım ilerlemesi", Shown::Name),
+    ("seasonal_decor", "Yılbaşı süsleri", Shown::Switch),
+    ("seasonal_decor_no_dock", "No decorations on the Dock", Shown::Switch),
+    ("background_opacity", "Görünürlük", Shown::Name),
+    ("font", "Yazı tipi", Shown::Name),
+    ("hg_freeze_behind", "Odakta değilken camı dondur", Shown::Switch),
+    ("menu_material", "Açılır menü malzemesi", Shown::Name),
+    ("solid_cleartype", "ClearType yazı", Shown::Switch),
+    ("text_percent", "Yazı boyutu", Shown::Name),
+    ("theme", "Tema", Shown::Name),
+    ("tint", "Arka plan rengi", Shown::Name),
+    ("animations", "Animasyonlar", Shown::Name),
+    ("compact_menus", "Kompakt menüler", Shown::Switch),
+    ("compact_window", "Kompakt pencere", Shown::Switch),
+    ("explorer_metrics", "Dosya Gezgini'nin ölçüleri", Shown::Switch),
+    ("scrollbar_always", "Kaydırma çubuğu hep görünsün", Shown::Switch),
+    ("show_scrollbar", "Kaydırma çubuğunu göster", Shown::Switch),
+    ("show_statusbar", "Durum çubuğunu göster", Shown::Switch),
+    ("statusbar_media_duration", "Durum çubuğunda toplam medya süresi", Shown::Switch),
+    ("windows_file_explorer_theme", "Windows Dosya Gezgini görünümü", Shown::Switch),
+    ("bookmarks_bar", "Yer imleri çubuğu", Shown::Switch),
+    ("bookmarks_live_drag", "Sürüklenen yer imine yer açılsın", Shown::Switch),
+    ("command_bar_height", "Komut çubuğunun yüksekliği", Shown::Name),
+    ("commandbar_on_home", "Komut çubuğu Ana Sayfa'da da dursun", Shown::Switch),
+    ("commandbar_on_home_explorer_look", "Komut çubuğu Ana Sayfa'da da dursun", Shown::Switch),
+    ("commandbar_over_list", "Komut çubuğu yalnızca listenin üstünde", Shown::Switch),
+    ("show_toolbar", "Araç çubuğunu göster", Shown::Switch),
+    ("toolbar_accent_icons", "Simgeler vurgu renginde", Shown::Switch),
+    ("toolbar_icon_size", "Simge boyutu", Shown::Name),
+    ("toolbar_windows_icons", "Windows simgeleri", Shown::Switch),
+    ("show_libraries", "Kütüphaneler", Shown::Switch),
+    ("sidebar_compact", "Kenar çubuğu satırları", Shown::Name),
+    ("sidebar_drive_bars", "Sürücülerin doluluk çubuğu", Shown::Switch),
+    ("sidebar_drive_free", "Boş alanı göster", Shown::Switch),
+    ("sidebar_drive_space", "Sürücülerin doluluğunu sayıyla göster", Shown::Switch),
+    ("sidebar_extra_compact", "Kenar çubuğu satırları", Shown::Name),
+    ("sidebar_medium", "Kenar çubuğu satırları", Shown::Name),
+    ("sidebar_network_drives_apart", "Ağ sürücüleri Ağ bölümünde", Shown::Switch),
+    ("sidebar_rail", "Kenar çubuğu simge şeridi", Shown::Switch),
+    ("sidebar_recycle_place", "Geri Dönüşüm Kutusu'nun yeri", Shown::Name),
+    ("sidebar_text_percent", "Kenar çubuğunda yazı boyutu", Shown::Name),
+    ("sidebar_tree", "Klasör ağacı", Shown::Switch),
+    ("sidebar_tree_follow", "Açık klasörü izle", Shown::Switch),
+    ("sidebar_user_folders", "Kullanıcı klasörleri", Shown::Switch),
+    ("sidebar_windows_icons", "Kenar çubuğunda ve sekmelerde Windows simgeleri", Shown::Switch),
+    ("recent_arrivals", "Son kullanılanlarda indirilen ve kopyalanan dosyalar", Shown::Switch),
+    ("ctrl_9_last_tab", "Ctrl+9 son sekmeye geçsin", Shown::Switch),
+    ("ctrl_number_tabs", "Ctrl+1–9 ile sekmeler arasında geç", Shown::Switch),
+    ("focus_new_tab", "Yeni sekmede açılan klasöre her zaman geç", Shown::Switch),
+    ("last_tab_close", "Son sekme kapatılınca", Shown::Name),
+    ("launch_in_new_window", "Başka yerden açılan klasörler", Shown::Name),
+    ("reuse_window_on_launch", "rustyfiles'ı yeniden başlatmak açık pencereyi öne getirsin", Shown::Switch),
+    ("new_tab_address", "Yeni sekmede adres çubuğuna yaz", Shown::Switch),
+    ("new_tab_folder", "Yeni sekmenin klasörü", Shown::Name),
+    ("new_tab_opens", "Yeni sekme şunu açar", Shown::Name),
+    ("pages_in_new_tab", "Ayarlar ve Geri Dönüşüm Kutusu yeni sekmede açılsın", Shown::Switch),
+    ("reuse_existing_tab", "Klasör zaten bir sekmede açıksa yenisini açmak yerine o sekmeye geç", Shown::Switch),
+    ("sessions_in_this_window", "Kayıtlı oturumlar bu pencerede açılsın", Shown::Switch),
+    ("tab_close_buttons", "Sekmelerde kapatma düğmesi", Shown::Switch),
+    ("tab_shows_path", "Sekmede klasörün yolu", Shown::Switch),
+    ("tab_terminal_button", "Sekmelerde terminal düğmesi", Shown::Switch),
+    ("tabs_fit_names", "Sekmeler adları kadar geniş", Shown::Switch),
+    ("tabs_reach_top", "Pencere büyükken sekmeler ekranın üst kenarına kadar", Shown::Switch),
+    ("dual_pane_close", "Çift bölme kapanınca kapanan bölme", Shown::Name),
+    ("dual_pane_new_tabs", "Yeni sekmeleri çift bölmeyle aç", Shown::Switch),
+    ("dual_pane_paths", "Çift bölmede her bölmenin yolu", Shown::Switch),
+    ("pane_nav_buttons", "Çift bölmede her bölmenin Geri ve Yukarı düğmeleri", Shown::Switch),
+    ("dual_pane_tab_card", "Çift bölmeli sekmenin üzerine gelince öbür bölmenin klasörü", Shown::Switch),
+    ("dual_pane_tab_titles", "Çift bölmede sekmede iki bölmenin klasörü", Shown::Switch),
+    ("dual_pane_vertical", "Çift bölme yönü", Shown::Name),
+    ("reveal_single_pane", "\"Klasörde göster\" istekleri tek bölmede açılsın", Shown::Switch),
+    ("alternating_rows", "Dönüşümlü satır renkleri", Shown::Switch),
+    ("columns", "Sütunlar", Shown::Name),
+    ("compact_items", "Sıkışık öğeler", Shown::Switch),
+    ("heatmap", "Son değişiklikler ısı haritası", Shown::Switch),
+    ("hide_shortcut_arrows", "Kısayol oklarını gizle", Shown::Switch),
+    ("hide_shortcut_extensions", "Kısayol uzantılarını gizle", Shown::Switch),
+    ("list_thumbnails", "Liste düzeninde de küçük resim göster", Shown::Switch),
+    ("parent_row", "Listenin başında üst klasör (..) satırı", Shown::Switch),
+    ("show_checkboxes", "Seçerken onay kutularını göster", Shown::Switch),
+    ("show_dot_files", "Nokta ile başlayan dosyaları göster", Shown::Switch),
+    ("show_extensions", "Dosya uzantılarını göster", Shown::Switch),
+    ("show_hidden", "Gizli öğeleri göster", Shown::Switch),
+    ("show_overlays", "Diğer programların simge işaretlerini göster", Shown::Switch),
+    ("show_system_files", "Korunan işletim sistemi dosyalarını göster", Shown::Switch),
+    ("show_thumbnails", "Küçük resimleri göster", Shown::Switch),
+    ("thumb_app_badge", "Küçük resimlerde uygulamanın simgesi", Shown::Switch),
+    ("tile_name_lines", "Izgarada ad satırları", Shown::Name),
+    ("tile_size_line", "Izgarada adın altında boyut", Shown::Switch),
+    ("video_badge", "Videolarda oynat işareti", Shown::Name),
+    ("video_badge_corner", "Videolarda oynat işareti", Shown::Name),
+    ("windows_placeholder_icons", "Yüklenirken Windows simgeleri", Shown::Name),
+    ("windows_preview_icons", "Önizleme paneli", Shown::Name),
+    ("ctrl_wheel_layouts", "Ctrl+tekerlek düzeni değiştirsin", Shown::Switch),
+    ("ctrl_wheel_scrolls", "Ctrl+tekerlek yalnızca kaydırsın", Shown::Switch),
+    ("pinch_zoom", "Dokunmatik yüzeyle sıkıştırınca boyut değişsin", Shown::Switch),
+    ("default_grid_size", "Varsayılan simge boyutu", Shown::Name),
+    ("default_group", "Gruplandır", Shown::Name),
+    ("default_row_size", "Varsayılan satır boyutu", Shown::Name),
+    ("default_sort", "Sırala", Shown::Name),
+    ("default_sort_desc", "Azalan sırada", Shown::Switch),
+    ("default_view", "Varsayılan düzen", Shown::Name),
+    ("folders_first", "Önce klasörler", Shown::Switch),
+    ("sync_layout", "Düzen ve sıralamayı tüm klasörlerde eşitle", Shown::Switch),
+    ("address_commands", "Adres çubuğundan komut çalıştır", Shown::Switch),
+    ("address_real_names", "Adres çubuğunda klasörlerin gerçek adları", Shown::Switch),
+    ("backspace_to_parent", "Backspace ile üst klasöre git", Shown::Switch),
+    ("ctrl_double_new_tab", "Ctrl+çift tıklamayla klasörü yeni sekmede aç", Shown::Switch),
+    ("double_click_up", "Boş alana çift tıklayınca üst klasöre çık", Shown::Switch),
+    ("filter_arrow_navigation", "Klasörde yazmaya başlamak", Shown::Name),
+    ("item_hover_details", "Üzerine gelince ayrıntıları göster", Shown::Switch),
+    ("open_folders_in_new_tab", "Klasörleri yeni sekmede aç", Shown::Switch),
+    ("row_selection_box", "Satırın boş yerinden seçim kutusu başlat", Shown::Switch),
+    ("select_on_hover", "Üzerine gelince seç", Shown::Switch),
+    ("select_previous_on_up", "Yukarı çıkınca önceki klasörü seç", Shown::Switch),
+    ("single_click", "Öğeleri tek tıklamayla aç", Shown::Name),
+    ("tc_keys", "Total Commander tuşları (F5 kopyala, F6 taşı, F7 yeni klasör, Insert işaretle)", Shown::Switch),
+    ("tc_confirm_ops", "Total Commander tuşları önce sorsun (F5, F6, F8)", Shown::Switch),
+    ("tc_arrows_unmark", "Total Commander tuşlarında oklar işaretleri kaldırsın", Shown::Switch),
+    ("this_pc_opens_home", "Bu bilgisayar yerine Ana Sayfayı aç", Shown::Switch),
+    ("type_to_filter", "Klasörde yazmaya başlamak", Shown::Name),
+    ("type_to_search", "Klasörde yazmaya başlamak", Shown::Name),
+    ("confirm_delete", "Silmeden önce onay iste", Shown::Name),
+    ("delete_to_bin", "Silinenleri Geri Dönüşüm Kutusu'na taşı", Shown::Switch),
+    ("fast_recycle", "Hızlı Geri Dönüşüm Kutusu", Shown::Switch),
+    ("fix_name_characters", "Adlardaki geçersiz karakterleri düzelt", Shown::Switch),
+    ("rename_new_item", "Yeni öğeyi hemen yeniden adlandır", Shown::Switch),
+    ("rename_several_in_place", "F2 birden çok öğeyi yerinde yeniden adlandırır", Shown::Switch),
+    ("warn_extension_change", "Uzantı değişince uyar", Shown::Switch),
+    ("copy_disk_kinds", "Kopyalamada disk türleri", Shown::Name),
+    ("copy_queue_one", "Kopyalama ve taşıma işlerini sırayla çalıştır", Shown::Switch),
+    ("copy_speed_limit", "Kopyalama hız sınırı", Shown::Name),
+    ("copy_verify", "Kopyaları doğrula", Shown::Name),
+    ("fast_file_ops", "Hızlı dosya işlemleri", Shown::Switch),
+    ("plain_drag", "Sürükleyip bırakınca", Shown::Name),
+    ("spring_folders", "Sürüklerken üzerinde bekletilen klasör açılsın", Shown::Switch),
+    ("wsl_drop_zone", "WSL'e kopyalarken indirme işaretini bırakma", Shown::Switch),
+    ("archive_remember_passwords", "Şifreli arşiv parolalarını oturum boyunca hatırla", Shown::Switch),
+    ("archives_open_in", "Arşivler nerede açılsın", Shown::Name),
+    ("browse_archives", "Arşivleri klasör gibi aç", Shown::Switch),
+    ("extract_taken", "Çıkarılan dosyanın adı zaten varsa", Shown::Name),
+    ("open_after_extract", "Çıkardıktan sonra klasörü aç", Shown::Switch),
+    ("quick_compress", "Sıkıştır'a tıklayınca", Shown::Name),
+    ("quick_extract", "Çıkar'a tıklayınca", Shown::Name),
+    ("calculate_folder_sizes", "Klasör boyutlarını hesapla", Shown::Switch),
+    ("duplicates_min_mb", "En küçük kopya dosya", Shown::Name),
+    ("folder_size_on_disk", "Klasörlerde disk üzerindeki boyutu göster", Shown::Switch),
+    ("folder_sizes_everything", "Klasör boyutlarını Everything'den al", Shown::Switch),
+    ("folder_sizes_on_network", "Ağ sürücülerinde de hesapla", Shown::Switch),
+    ("preview_details", "Önizlemede dosya bilgileri", Shown::Switch),
+    ("preview_folder_size_on_request", "Klasör boyutu yalnızca istenince", Shown::Switch),
+    ("preview_open", "Önizleme paneli", Shown::Switch),
+    ("preview_position", "Önizleme paneli yeri", Shown::Name),
+    ("open_packaged_alone", "Windows'un kendi uygulamaları klasörü değil, yalnızca dosyayı açsın", Shown::Switch),
+    ("menu_show_all", "Sağ tık menüsünde her zaman tüm komutlar", Shown::Switch),
+    ("menu_side_buttons", "Benzer komutlar satırın yanında düğme olarak", Shown::Switch),
+    ("menu_windows_icons", "Menülerde Windows simgeleri", Shown::Switch),
+    ("show_flatten", "Düzleştirme seçeneğini göster", Shown::Switch),
+    ("shell_clip_panel", "Win+V ile rustyfiles pano geçmişini aç", Shown::Switch),
+    ("emoji_panel", "Win+. ile rustyfiles emoji panelini aç", Shown::Switch),
+    ("palette_folder_history", "Komut paletinde geçmiş klasörleri göster", Shown::Switch),
+    ("tab_focus_cycle", "Tab ile sekmeler, kenar çubuğu ve paneller arasında dolaş", Shown::Switch),
+    ("smooth_scroll", "Akıcı kaydırma", Shown::Switch),
+    ("cursor_blur_hide", "Hızlıyken gerçek imleci gizle", Shown::Switch),
+    ("cursor_shake", "Sallayınca imleci büyüt", Shown::Switch),
+    ("quick_search_bar", "Çubuk görünümü", Shown::Switch),
+    ("quick_search_bookmarks", "Chrome ve Edge yer imlerini de ara", Shown::Switch),
+    ("quick_search_file_limit", "Dosya ve klasör sonuç sınırı", Shown::Name),
+    ("quick_search_recent", "Boşken son kullanılanları göster", Shown::Switch),
+    ("web_search", "Web araması", Shown::Name),
+    ("index_hard_drives", "Sabit diskleri de dizinle", Shown::Switch),
+    ("name_index", "Hızlı arama dizini", Shown::Switch),
+    ("search_index", "Aramada Windows dizinini kullan", Shown::Switch),
+    ("catch_explorer_windows", "Explorer'da açılan klasör pencereleri", Shown::Switch),
+    ("picker_see_through", "Aç / Kaydet penceresinde de HyperGlass", Shown::Switch),
+    ("picker_sidebar_rail", "Aç / Kaydet penceresinde kenar çubuğu açık", Shown::Flipped),
+    ("directlook_enabled", "DirectLook'u kullan", Shown::Switch),
+    ("look_pictures_open", "Resimleri DirectLook'ta aç", Shown::Switch),
+    ("addons_auto_update", "Eklentileri kendiliğinden güncelle", Shown::Switch),
+    ("hd_downloads", "İndirme klasörü", Shown::Name),
+    ("hd_own_window", "İndirilenler ayrı pencerede açılsın", Shown::Switch),
+    ("hypertask_key", "Ctrl+Shift+Esc HyperTask'i açsın", Shown::Switch),
+    ("hypersnip_snip", "Ekran alıntısını hypersnip alsın", Shown::Switch),
+    ("hyperdrive_enabled", "hyperdrive hesaplarını göster", Shown::Switch),
+    ("renderer", "Çizim yöntemi", Shown::Name),
+    ("show_perf_info", "Durum çubuğunda performans bilgisi", Shown::Switch),
+    ("git_integration", "Git durumunu göster", Shown::Switch),
+    ("ide_button", "Durum çubuğunda \"Düzenleyicide aç\" düğmesi", Shown::Name),
+    ("ide_path", "Düzenleyici", Shown::Name),
+    ("state_api", "Betikler açık klasörleri okuyabilsin", Shown::Switch),
+    ("text_editor_path", "Metin düzenleyici (F4)", Shown::Name),
+    ("auto_update", "Güncellemeleri kendiliğinden indir", Shown::Switch),
+    ("show_whats_new", "Güncellemeden sonra yenilikleri göster", Shown::Switch),
+];
+
+/// The most lines the page reset's dialog names; the rest are counted.
+pub(crate) const RESET_LINES: usize = 12;
+
+/// The lines of the page reset's dialog: the changed settings `changed` (from `settings_reset::changed_on`) by their labels, with
+/// "now → default" where a word says the value (a switch, a Dock row), in the page's order, one line per row (two fields of one
+/// row make one line), at most [`RESET_LINES`], then "ve N ayar daha" for the rest and for fields that have no label here.
+pub(crate) fn reset_lines(s: &Settings, changed: &[&'static str]) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    let mut left: Vec<&'static str> = changed.to_vec();
+    // (the Dock's rows first: their entries know their titles and say their values as their controls do)
+    for (title, now, default, fields) in crate::dock_page::changed_rows(s) {
+        if !fields.iter().any(|f| changed.contains(f)) {
+            continue;
+        }
+        left.retain(|f| !fields.contains(f));
+        lines.push(change_line(title, now.zip(default)));
+    }
+    let mine = toml::Table::try_from(s).unwrap_or_default();
+    let switch = |f: &str| mine.get(f).and_then(|v| v.as_bool()).zip(default_table().get(f).and_then(|v| v.as_bool()));
+    let mut named: Vec<&str> = Vec::new();
+    let mut unnamed = 0;
+    for f in left {
+        let Some((_, title, shown)) = LABELS.iter().find(|(k, ..)| *k == f) else {
+            unnamed += 1;
+            continue;
+        };
+        if named.contains(title) {
+            continue;
+        }
+        named.push(title);
+        let words = |on: bool| if on { t!("Açık") } else { t!("Kapalı") }.to_string();
+        let values = match shown {
+            Shown::Name => None,
+            Shown::Switch => switch(f).map(|(now, default)| (words(now), words(default))),
+            Shown::Flipped => switch(f).map(|(now, default)| (words(!now), words(!default))),
+        };
+        lines.push(change_line(title, values));
+    }
+    let more = lines.len().saturating_sub(RESET_LINES) + unnamed;
+    lines.truncate(RESET_LINES);
+    if more > 0 {
+        lines.push(t!("ve {n} ayar daha").replace("{n}", &more.to_string()));
+    }
+    lines
+}
+
+/// "Gizli öğeleri göster: Açık → Kapalı", or the label alone.
+fn change_line(title: &'static str, values: Option<(String, String)>) -> String {
+    match values {
+        Some((now, default)) => format!("{}: {now} → {default}", crate::i18n::t(title)),
+        None => crate::i18n::t(title).to_string(),
+    }
+}
+
 /// The place of `field`, if it is a field of `Settings`.
 #[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn place_of(field: &str) -> Option<&'static Place> {
@@ -1182,5 +1462,109 @@ mod tests {
             let id = page.address().strip_prefix("addons/").unwrap();
             assert!(list.contains(&format!("\"id\": \"{id}\"")), "{id} is not an add-on of addons.json");
         }
+    }
+
+    /// The page code the labels were read from (`LABELS`).
+    fn page_sources() -> String {
+        [include_str!("settings_view.rs"), include_str!("open_rules_page.rs"), include_str!("addons_page.rs")].concat()
+    }
+
+    /// Whether `window` writes `field` of the settings (`s.field = …`, its setter, or a change of a list in it).
+    fn writes(window: &str, field: &str) -> bool {
+        let at = format!("s.{field}");
+        window.match_indices(&at).any(|(i, _)| {
+            let rest = &window[i + at.len()..];
+            let next = rest.chars().next().unwrap_or(' ');
+            if next.is_ascii_alphanumeric() || next == '_' {
+                return false;
+            }
+            // (a group's own field counts: `s.columns.modified = v`)
+            let rest = match rest.strip_prefix('.') {
+                Some(r) if r.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_').trim_start().starts_with('=') => {
+                    r.trim_start_matches(|c: char| c.is_ascii_alphanumeric() || c == '_')
+                }
+                _ => rest,
+            };
+            let t = rest.trim_start();
+            (t.starts_with('=') && !t.starts_with("==")) || ["push", "retain", "insert", "remove", "clear", "toggle", "set"].iter().any(|m| rest.starts_with(&format!(".{m}")))
+        }) || window.contains(&format!("s.set_{field}("))
+    }
+
+    /// Every label of the reset's list is the title of a row that writes its field (read from the page code), so a title changed
+    /// or moved on a page fails here instead of the dialog naming the wrong setting; and every label has its English.
+    #[test]
+    fn every_label_is_drawn_with_its_field() {
+        let src = page_sources();
+        let reset: HashSet<&str> = crate::settings_reset::FIELDS_ON.iter().flat_map(|(_, f)| f.iter().copied()).collect();
+        let en: HashSet<&str> = crate::i18n_en::EN.iter().map(|(k, _)| *k).collect();
+        let mut seen = HashSet::new();
+        for (field, title, _) in LABELS {
+            assert!(seen.insert(*field), "{field} has two labels");
+            assert!(reset.contains(field), "{field} is reset by no page: it never shows in a page reset's list");
+            // (two titles are still English-only sources, design 2.5: they show as they are)
+            assert!(en.contains(title) || title.is_ascii(), "no English for the label {title:?}");
+            let lit = format!("t!(\"{}\")", title.replace('"', "\\\""));
+            let near = src.match_indices(&lit).any(|(i, _)| {
+                let end = (i + lit.len() + 1300).min(src.len());
+                let end = (end..src.len()).find(|e| src.is_char_boundary(*e)).unwrap_or(src.len());
+                writes(&src[i..end], field)
+            });
+            assert!(near, "no row titled {title:?} writes {field}");
+        }
+    }
+
+    /// The page reset's list names the changed rows by their labels with "now → default", one line for a row of two fields, the
+    /// Dock's rows by their entries, at most `RESET_LINES` lines and the rest counted.
+    #[test]
+    fn the_reset_list_names_what_changes() {
+        use crate::settings_nav::Sub;
+        use crate::settings_reset::changed_on;
+        crate::dock_page::while_turkish(|| {
+            let d = Settings::default();
+            let s = Settings { show_hidden: !d.show_hidden, show_extensions: !d.show_extensions, ..Default::default() };
+            let lines = reset_lines(&s, &changed_on(&s, Sub::FilesView));
+            let word = |on: bool| if on { "Açık" } else { "Kapalı" };
+            assert!(lines.contains(&format!("Gizli öğeleri göster: {} → {}", word(s.show_hidden), word(d.show_hidden))), "{lines:?}");
+            assert!(lines.contains(&format!("Dosya uzantılarını göster: {} → {}", word(s.show_extensions), word(d.show_extensions))), "{lines:?}");
+            assert_eq!(lines.len(), 2, "{lines:?}");
+            // a switch drawn turned round says what the switch shows
+            let s = Settings { tips_off: !d.tips_off, ..Default::default() };
+            let lines = reset_lines(&s, &changed_on(&s, Sub::GeneralLanguage));
+            assert_eq!(lines, [format!("Öneriler: {} → {}", word(!s.tips_off), word(!d.tips_off))]);
+            // two fields of one row: one line, by the label alone
+            let s = Settings { decimal_sizes: !d.decimal_sizes, binary_prefixes: !d.binary_prefixes, ..Default::default() };
+            assert_eq!(reset_lines(&s, &changed_on(&s, Sub::GeneralLanguage)), ["Boyut biçimi"]);
+            // the Dock's rows by their entries' titles and words
+            let s = Settings { dock_autohide: !d.dock_autohide, ..Default::default() };
+            let title = crate::dock_page::entries().into_iter().find(|e| e.field == "dock_autohide").unwrap().title;
+            assert_eq!(reset_lines(&s, &changed_on(&s, Sub::DockGeneral)), [format!("{title}: {} → {}", word(s.dock_autohide), word(d.dock_autohide))]);
+            // nothing changed, nothing listed
+            assert!(reset_lines(&d, &changed_on(&d, Sub::FilesView)).is_empty());
+        });
+    }
+
+    /// More changes than the dialog names: the first `RESET_LINES` by label, then one line counting the rest and the fields that
+    /// have no label.
+    #[test]
+    fn a_long_reset_list_counts_the_rest() {
+        use crate::settings_nav::Sub;
+        use crate::settings_reset::{changed_on, fields_on};
+        crate::dock_page::while_turkish(|| {
+            let page = fields_on(Sub::FilesView);
+            let switches: Vec<&str> = LABELS.iter().filter(|(f, _, shown)| *shown == Shown::Switch && page.contains(f)).map(|(f, ..)| *f).collect();
+            assert!(switches.len() > RESET_LINES, "the test needs more switches than lines");
+            // every one of them turned the other way, through the file as a table (they are plain booleans)
+            let mut table = toml::Table::try_from(Settings::default()).unwrap();
+            for f in &switches {
+                let on = table.get(*f).and_then(|v| v.as_bool()).unwrap();
+                table.insert(f.to_string(), toml::Value::Boolean(!on));
+            }
+            let s = Settings::parse_lenient_pub(&toml::to_string(&table).unwrap()).unwrap();
+            let changed = changed_on(&s, Sub::FilesView);
+            let lines = reset_lines(&s, &changed);
+            assert_eq!(lines.len(), RESET_LINES + 1, "{lines:?}");
+            let rest = changed.len() - RESET_LINES;
+            assert_eq!(lines.last().unwrap(), &format!("ve {rest} ayar daha"));
+        });
     }
 }

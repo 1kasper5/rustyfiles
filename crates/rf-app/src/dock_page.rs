@@ -1309,6 +1309,20 @@ fn row_menu(e: &Entry, held: bool) -> RowMenu {
     }
 }
 
+/// The Dock's rows that differ from their defaults in `s`, in the page's order, for the page reset's list
+/// (`settings_spec::reset_lines`): each row's title, its value now and its default in words (where a word says them), and its fields.
+pub(crate) fn changed_rows(s: &Settings) -> Vec<(&'static str, Option<String>, Option<String>, Vec<&'static str>)> {
+    let changes = Changes::of(s);
+    let d = Settings::default();
+    entries()
+        .iter()
+        .filter_map(|e| {
+            let fields = row_menu(e, false).fields;
+            changes.any(&fields).then(|| (e.title, value_words(e, s), value_words(e, &d), fields))
+        })
+        .collect()
+}
+
 /// An entry's value in words as its control shows it ("Kapalı", "Ayrı adalar", "%100"); `None` for a text, which a word cannot say.
 fn value_words(e: &Entry, s: &Settings) -> Option<String> {
     fn label_of<T: PartialEq>(choices: Vec<(T, String)>, v: T) -> Option<String> {
