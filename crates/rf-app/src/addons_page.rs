@@ -2032,11 +2032,25 @@ fn themes_section(p: &Palette, cols: usize, cx: &mut App) -> Vec<AnyElement> {
     out
 }
 
+/// The store's own setting. It is made before the list is read, and while the search reads the pages: it was drawn only once the
+/// list had come from the web, so it was missing while the list loaded or could not be read, and the search never found it
+/// (settings redesign 1.10).
+fn auto_update_card(p: &Palette, cx: &mut App) -> AnyElement {
+    let auto = cx.global::<crate::settings::Settings>().addons_auto_update;
+    card(
+        p,
+        L::RefreshCw,
+        t!("Eklentileri kendiliğinden güncelle"),
+        Some(t!("Yeni sürüm çıkınca kendiliğinden kurulur; HyperDownload bir şey indiriyorsa indirme bitene kadar bekler. Kapalıyken yeni sürüm durum çubuğunda haber verilir.")),
+        crate::settings_view::switch("addons-auto-update", p, auto, move |_, cx| crate::settings::update(cx, |s| s.addons_auto_update = !auto)),
+    )
+}
+
 pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
     // Settings' search reads every page: the installed add-ons' settings are found by name, the list from the web or not
     if crate::settings_view::collecting() {
         let manifest = state(cx).manifest.clone().and_then(Result::ok);
-        let mut out = Vec::new();
+        let mut out = vec![auto_update_card(p, cx)];
         for id in [crate::hyperdownload::ID, "hypertask", crate::ctx_menu::INALTERM, "hyperdrive"] {
             if installed_on_page(id, cx).is_some() {
                 let info = manifest.as_ref().and_then(|m| m.addons.iter().find(|i| i.id == id).cloned());
@@ -2054,6 +2068,7 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
             // (the page's title, "Eklenti mağazası", is the Settings shell's own)
             .child(div().max_w(px(640.)).text_sm().text_color(p.text_secondary).child(t!("Eklentiler rustyfiles'a ayrı programlar olarak eklenir: yalnızca siz kurunca indirilir, rustyfiles'ın listesindeki parmak iziyle (SHA-256) denetlenir ve istediğiniz zaman kaldırılır.")))
             .into_any_element(),
+        auto_update_card(p, cx),
     ];
     let st = state(cx);
     let manifest = match &st.manifest {
@@ -2077,14 +2092,6 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
         }
         Some(Ok(m)) => m.clone(),
     };
-    let auto = cx.global::<crate::settings::Settings>().addons_auto_update;
-    out.push(card(
-        p,
-        L::RefreshCw,
-        t!("Eklentileri kendiliğinden güncelle"),
-        Some(t!("Yeni sürüm çıkınca kendiliğinden kurulur; HyperDownload bir şey indiriyorsa indirme bitene kadar bekler. Kapalıyken yeni sürüm durum çubuğunda haber verilir.")),
-        crate::settings_view::switch("addons-auto-update", p, auto, move |_, cx| crate::settings::update(cx, |s| s.addons_auto_update = !auto)),
-    ));
     // the list read now, and every waiting update at once (the user, 2026-12-18)
     let (refreshing, refresh_error) = {
         let st = state(cx);

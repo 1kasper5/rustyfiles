@@ -9027,6 +9027,19 @@ mod no_value_hides_tests {
         assert_eq!(page.matches("v.push(need(card(").count(), 5, "the four settings and the search for devices wait for Ferry");
     }
 
+    /// Add-ons › Add-on store (M8): its one setting is made before the page waits for the list and while the search reads it.
+    #[test]
+    fn the_store_makes_its_setting_before_the_list_comes() {
+        let page = fn_body(include_str!("addons_page.rs"), "page");
+        let made = page.matches("auto_update_card(p, cx)").map(|_| ()).count();
+        assert_eq!(made, 2, "in the search's branch and on the page");
+        let loading = page.find("Eklenti listesi okunuyor").expect("the page says so while the list loads");
+        for (at, _) in page.match_indices("auto_update_card(p, cx)") {
+            assert!(at < loading, "made before the page waits for the list");
+        }
+        assert!(!page.contains("addons_auto_update"), "no second card for it after the list");
+    }
+
     /// Tabs and windows › Dual pane (M4).
     #[test]
     fn the_dual_pane_page_leaves_no_row_out_by_a_value() {
