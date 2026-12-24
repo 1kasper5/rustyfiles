@@ -9,7 +9,10 @@
 //! It also holds what a row needs before it does anything and how a row that does nothing is drawn (design 4.5). They were the
 //! Dock page's own and moved here unchanged (step M1), so every page can use them as it moves onto the registry.
 
-use gpui::{AnyElement, Div, IntoElement, ParentElement, SharedString, Styled, div, px};
+use gpui::{
+    Animation, AnimationExt as _, AnyElement, App, ClickEvent, ClipboardItem, Div, ElementId, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent,
+    ParentElement, Pixels, Point, SharedString, StatefulInteractiveElement as _, Styled, Window, div, px,
+};
 use rf_ui::{FluentBuilder as _, h_flex};
 
 use crate::settings::Settings;
@@ -841,6 +844,180 @@ pub(crate) fn inert_switch(id: &'static str, p: &Palette, on: bool) -> AnyElemen
 /// What stands where any other control would be on an inert row: the current value in a plain box, nothing to click.
 pub(crate) fn inert_value(p: &Palette, text: String) -> AnyElement {
     div().h(px(32.)).px_3().flex().items_center().rounded(crate::theme::RADIUS_SM).border_1().border_color(p.border).text_sm().child(text).into_any_element()
+}
+
+// ---------------------------------------------------------------- the Modified bar and the row's menu (design 4.3, step M9)
+
+/// The settings file as a table, made once per page drawn: what every row's Modified bar compares with the defaults. It is the
+/// compare `settings_reset::changed_on` makes, so a row shows the bar exactly when the page's reset would put that row back.
+pub(crate) struct Changes(toml::Table);
+
+impl Changes {
+    pub(crate) fn of(s: &Settings) -> Self {
+        Changes(toml::Table::try_from(s).unwrap_or_default())
+    }
+
+    /// Whether any of `fields` differs from its value in `Settings::default()`.
+    pub(crate) fn any(&self, fields: &[&str]) -> bool {
+        let defaults = default_table();
+        fields.iter().any(|f| self.0.get(*f) != defaults.get(*f))
+    }
+}
+
+/// `Settings::default()` as a table, made once: the defaults do not change while the program runs, and every page drawn compares
+/// each of its rows with them.
+fn default_table() -> &'static toml::Table {
+    static DEFAULTS: std::sync::OnceLock<toml::Table> = std::sync::OnceLock::new();
+    DEFAULTS.get_or_init(|| toml::Table::try_from(Settings::default()).unwrap_or_default())
+}
+
+/// What a row's … menu and its Modified bar know about the row.
+#[derive(Clone)]
+pub(crate) struct RowMenu {
+    /// The row's own id: the button's and the bar's element ids are made from it.
+    pub id: &'static str,
+    /// The fields the row's control writes: the bar shows while one of them differs from its default.
+    pub fields: Vec<&'static str>,
+    /// Where the row is, as Turkish sources: "Ayarlar", the category, the page (when the category has more than one) and the title.
+    pub path: Vec<&'static str>,
+    /// The default in words ("Kapalı"), for "Varsayılana döndür (Kapalı)" and the bar's tip; `None` where no short word says it (a
+    /// text, a list).
+    pub default: Option<String>,
+    /// Puts the row back to its default. Through the control's own setter where it has one, so what a setter keeps together (the
+    /// Dock's style and its backdrop) stays together. `None`: the row cannot be reset from here (it is held, as the Dock switch is
+    /// while rustyfiles is the shell).
+    pub reset: Option<std::rc::Rc<dyn Fn(&mut Settings)>>,
+}
+
+/// The group the … button shows with: hovering anywhere on the row brings it up (`group_hover` finds the innermost row).
+const ROW_GROUP: &str = "set-row";
+
+/// A setting's card with the Modified bar and the … menu (design 4.3): the card's shell around `body` (the row as the page draws
+/// it, dimmed or not), the … button after it, and a right-click anywhere on the card opening the same menu. The caller adds the
+/// lines that go under the row.
+pub(crate) fn card_for(p: &Palette, row: RowMenu, changed: bool, body: impl IntoElement) -> Div {
+    let menu = row.clone();
+    crate::settings_view::shell(p)
+        .relative()
+        .group(ROW_GROUP)
+        .on_mouse_down(MouseButton::Right, move |ev: &MouseDownEvent, window, cx| {
+            open_row_menu(&menu, ev.position, window, cx);
+            cx.stop_propagation();
+        })
+        // (the … button stands outside the row's body, so a dimmed row's opacity does not reach it: the one way to reset a row
+        // whose parent is off stays readable)
+        .child(h_flex().w_full().items_center().child(div().flex_1().min_w_0().child(body)).child(menu_button(p, row.clone())))
+        .when(changed, |d| d.child(modified_bar(p, &row)))
+}
+
+/// The 3 px accent bar at the card's left edge while the row differs from its default, with the default in its tip.
+fn modified_bar(p: &Palette, row: &RowMenu) -> AnyElement {
+    let tip: SharedString = changed_tip(row.default.as_deref()).into();
+    // (the bar is 3 px, its hit area 8 px, so the tip can be found with the mouse)
+    let bar = div()
+        .id(ElementId::Name(format!("{}-changed", row.id).into()))
+        .absolute()
+        .left_0()
+        .top(px(10.))
+        .bottom(px(10.))
+        .w(px(8.))
+        .child(div().h_full().w(px(3.)).rounded(px(2.)).bg(p.accent))
+        .tooltip(move |_, cx| rf_ui::tooltip::text(tip.clone(), cx));
+    if crate::settings::animations() {
+        bar.with_animation(ElementId::Name(format!("{}-changed-fade", row.id).into()), Animation::new(rf_ui::tokens::motion::QUICK), |el, t| el.opacity(t))
+            .into_any_element()
+    } else {
+        bar.into_any_element()
+    }
+}
+
+/// The … button at the row's end: drawn on hover only (it keeps its room, so nothing moves when it comes), 32 px to hit.
+fn menu_button(p: &Palette, row: RowMenu) -> AnyElement {
+    let pressed = p.pressed;
+    div()
+        .id(ElementId::Name(format!("{}-menu", row.id).into()))
+        .flex_shrink_0()
+        .size(px(32.))
+        .mr(rf_ui::tokens::space::SM)
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(crate::theme::RADIUS_SM)
+        .cursor_pointer()
+        .opacity(0.)
+        .group_hover(ROW_GROUP, |s| s.opacity(1.))
+        .hover(move |s| s.bg(pressed))
+        .tooltip(|_, cx| rf_ui::tooltip::text(t!("Diğer seçenekler"), cx))
+        .child(rf_ui::Icon::new(rf_ui::IconName::Ellipsis).size(rf_ui::tokens::icon::SM).text_color(p.text_secondary))
+        .on_click(move |ev: &ClickEvent, window, cx| {
+            open_row_menu(&row, ev.position(), window, cx);
+            cx.stop_propagation();
+        })
+        .into_any_element()
+}
+
+/// The row's menu: Reset to default (only while the row differs and the reset brings it back) and Copy path, in the interface's
+/// language and, outside English, in English too (the answers on Discord and GitHub are written in English).
+pub(crate) fn open_row_menu(row: &RowMenu, pos: Point<Pixels>, window: &mut Window, cx: &mut App) {
+    use crate::fluent_menu::{Item, Menu, MenuIcon};
+    let s = cx.global::<Settings>().clone();
+    let can_reset = row.reset.as_ref().is_some_and(|reset| {
+        let mut after = s.clone();
+        reset(&mut after);
+        Changes::of(&s).any(&row.fields) && !Changes::of(&after).any(&row.fields)
+    });
+    let reset = row.reset.clone();
+    let mut items = vec![
+        Item::action(reset_label(row.default.as_deref()), MenuIcon::Lucide(rf_ui::IconName::RotateCcw), move |window, cx| {
+            if let Some(reset) = reset.clone() {
+                crate::settings::update(cx, |s| reset(s));
+            }
+            window.refresh();
+        })
+        .enabled(can_reset),
+    ];
+    let path = row.path.clone();
+    items.push(Item::action(t!("Yolu kopyala"), MenuIcon::Lucide(rf_ui::IconName::Copy), move |_, cx| {
+        cx.write_to_clipboard(ClipboardItem::new_string(path_words(&path, false)));
+    }));
+    if crate::i18n::active().resolve() != crate::i18n::Lang::En {
+        let path = row.path.clone();
+        items.push(Item::action(t!("Yolu İngilizce kopyala"), MenuIcon::None, move |_, cx| {
+            cx.write_to_clipboard(ClipboardItem::new_string(path_words(&path, true)));
+        }));
+    }
+    crate::fluent_menu::show(Menu { quick: Vec::new(), items }, pos, window, cx);
+}
+
+/// "Varsayılana döndür (Kapalı)", or without the brackets when no short word says the default.
+pub(crate) fn reset_label(default: Option<&str>) -> String {
+    match default {
+        Some(word) => format!("{} ({word})", t!("Varsayılana döndür")),
+        None => t!("Varsayılana döndür").to_string(),
+    }
+}
+
+/// The bar's tip: "Değiştirildi · varsayılan: Kapalı".
+pub(crate) fn changed_tip(default: Option<&str>) -> String {
+    match default {
+        Some(word) => format!("{} · {} {word}", t!("Değiştirildi"), t!("varsayılan:")),
+        None => t!("Değiştirildi").to_string(),
+    }
+}
+
+/// A row's path as one line ("Ayarlar › Dock ve kabuk › Dock › Dock'u otomatik gizle"): each part in the interface's language, or
+/// in English (`english`) from the English table, the Turkish source where it has no English.
+pub(crate) fn path_words(path: &[&'static str], english: bool) -> String {
+    path.iter()
+        .map(|part| {
+            if english {
+                rf_i18n::i18n_en::EN.iter().find(|(tr, _)| tr == part).map_or(*part, |(_, en)| *en)
+            } else {
+                crate::i18n::t(part)
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" › ")
 }
 
 /// The place of `field`, if it is a field of `Settings`.

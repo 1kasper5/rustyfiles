@@ -18,7 +18,7 @@ use rf_ui::{FluentBuilder as _, h_flex, v_flex};
 use crate::dock::{parts, parts_status};
 use crate::dock::size_pref::DockSizePref;
 use crate::settings::{self, DockAppsWhere, DockMagnify, DockMaximizedBackdrop, Settings};
-use crate::settings_spec::{Needs, RowState, dimmed, inert_switch, inert_value, note_line, reason_line};
+use crate::settings_spec::{Changes, Needs, RowMenu, RowState, card_for, dimmed, inert_switch, inert_value, note_line, reason_line};
 use crate::settings_view::{SliderSpec, button, card_body, dropdown, dropdown_with_disabled, hg_focus, section, shell, slider_dragged, slider_for, sw};
 use crate::t;
 use crate::theme::Palette;
@@ -1156,6 +1156,8 @@ pub(crate) fn page(p: &Palette, s: &Settings, size_slider: Option<AnyElement>, s
     let mut size_slider = size_slider;
     let mut side_card = side_card;
     let mut opacity_slider = opacity_slider;
+    // (the file as a table once for the page: every row's Modified bar compares its field with the default)
+    let changes = Changes::of(s);
     for (sec, rows) in grouped(&entries()) {
         crate::settings_view::part_at(out.len(), sec.sub());
         out.push(section(p, sec.title_at(s.dock_position)));
@@ -1171,7 +1173,7 @@ pub(crate) fn page(p: &Palette, s: &Settings, size_slider: Option<AnyElement>, s
             } else {
                 None
             };
-            out.push(row(p, s, &e, slider, shell_holds_dock));
+            out.push(row(p, s, &e, slider, shell_holds_dock, &changes));
             if e.field == "dock_size"
                 && let Some(card) = side_card.take()
             {
@@ -1214,7 +1216,7 @@ fn row_state(e: &Entry, s: &Settings, shell_holds_dock: bool) -> RowState {
     if shell_holds_dock && e.field == "dock_enabled" { RowState::Inert } else { e.state(s) }
 }
 
-fn row(p: &Palette, s: &Settings, e: &Entry, slider: Option<AnyElement>, shell_holds_dock: bool) -> AnyElement {
+fn row(p: &Palette, s: &Settings, e: &Entry, slider: Option<AnyElement>, shell_holds_dock: bool, changes: &Changes) -> AnyElement {
     let state = row_state(e, s, shell_holds_dock);
     let desc: Option<String> = match e.control {
         Control::City(get, _) => Some(city_line(get(s))),
@@ -1251,8 +1253,10 @@ fn row(p: &Palette, s: &Settings, e: &Entry, slider: Option<AnyElement>, shell_h
     let body = card_body(p, e.icon, e.title.into(), desc.map(Into::into), Some(control));
     // (the opacity is the card's own: it reaches the icon, the texts and the control)
     let body = dimmed(body, state);
-    shell(p)
-        .child(body)
+    let held = shell_holds_dock && e.field == "dock_enabled";
+    let menu = row_menu(e, held);
+    let changed = changes.any(&menu.fields);
+    card_for(p, menu, changed, body)
         // (tokume_, Discord 2026-12-07: switched on to make a 4K screen's dock bigger, which is the size slider's job)
         .when(e.id == "dock-side-tall", |d| d.child(note_line(p, t!("Dock'un tamamını büyütmek için Dock boyutu'nu kullanın."), false)))
         .when(state == RowState::Inert && !(shell_holds_dock && e.field == "dock_enabled"), |d| d.child(reason_line(p, e.needs)))
@@ -1286,6 +1290,62 @@ fn row(p: &Palette, s: &Settings, e: &Entry, slider: Option<AnyElement>, shell_h
             .children(faults.into_iter().map(|line| note_line(p, line, true)))
         })
         .into_any_element()
+}
+
+/// What the row's … menu and Modified bar know of an entry (design 4.3, step M9): its one field, where it is, its default in words,
+/// and its reset through its own setter. `held`: the Dock switch while rustyfiles is the shell, which nothing here may turn off.
+fn row_menu(e: &Entry, held: bool) -> RowMenu {
+    let mut path = vec![t!("Ayarlar")];
+    path.extend(crate::settings_view::path_sources(e.section.sub()));
+    path.push(e.title);
+    let entry = *e;
+    RowMenu {
+        id: e.id,
+        // (the style is read from two fields, `style_of`: "one bar while maximized" is the backdrop's field alone, design F4)
+        fields: if e.field == "dock_backdrop_always" { vec![e.field, "dock_maximized_backdrop"] } else { vec![e.field] },
+        path,
+        default: value_words(e, &Settings::default()),
+        reset: (!held).then(|| std::rc::Rc::new(move |s: &mut Settings| reset_entry(&entry, s)) as std::rc::Rc<dyn Fn(&mut Settings)>),
+    }
+}
+
+/// An entry's value in words as its control shows it ("Kapalı", "Ayrı adalar", "%100"); `None` for a text, which a word cannot say.
+fn value_words(e: &Entry, s: &Settings) -> Option<String> {
+    fn label_of<T: PartialEq>(choices: Vec<(T, String)>, v: T) -> Option<String> {
+        choices.into_iter().find(|(c, _)| *c == v).map(|(_, l)| l)
+    }
+    match e.control {
+        Control::Switch(get, _) => Some(if get(s) { t!("Açık") } else { t!("Kapalı") }.to_string()),
+        Control::Size(get, _) => Some(get(s).percent_text(crate::i18n::is_tr())),
+        Control::Opacity(get, _) => Some(format!("{}%", displayed_opacity_of(s, get(s)))),
+        Control::Magnify(get, _) => label_of(magnify_choices(), get(s)),
+        Control::MaximizedBackdrop(get, _) => label_of(maximized_backdrop_choices(), get(s)),
+        Control::Pick(get, _, choices) => label_of(choices(), get(s)),
+        Control::AppsWhere(get, _) => label_of(apps_where_choices(), get(s)),
+        Control::Search(get, _) => label_of(search_choices(), get(s)),
+        Control::Color(get, _) => Some(rf_win::accent::parse_hex(get(s)).map_or_else(|| t!("Varsayılan").to_string(), rf_win::accent::to_hex)),
+        Control::City(..) | Control::Apps(..) | Control::Calendar(..) | Control::StartIcon(..) => None,
+    }
+}
+
+/// Puts an entry back to its default through its own control's setter, as a pick of the default in the control would (the style's
+/// setter keeps the backdrop it needs; the maximized backdrop's refuses Off while one bar is always on, and the menu then offers no
+/// reset).
+fn reset_entry(e: &Entry, s: &mut Settings) {
+    let d = Settings::default();
+    match e.control {
+        Control::Switch(get, set) => set(s, get(&d)),
+        Control::Size(get, set) => set(s, get(&d)),
+        Control::Opacity(get, set) => set(s, get(&d)),
+        Control::Magnify(get, set) => set(s, get(&d)),
+        Control::MaximizedBackdrop(get, _) => s.set_dock_maximized_backdrop(get(&d)),
+        Control::Pick(get, set, _) => set(s, get(&d)),
+        Control::AppsWhere(get, set) => set(s, get(&d)),
+        Control::Search(get, set) => set(s, get(&d)),
+        Control::City(get, set) | Control::Apps(get, set) | Control::Calendar(get, set) | Control::Color(get, set) | Control::StartIcon(get, set) => {
+            set(s, get(&d).to_string())
+        }
+    }
 }
 
 /// The card with the one line that names the parts the file holds off and the button that clears them (`None`: it holds none, or the
@@ -1640,7 +1700,8 @@ mod tests {
     use std::collections::HashSet;
 
     // Explicit imports keep GPUI's test attribute from shadowing #[test].
-    use super::{Control, Entry, Needs, RowState, Section, apps_where_choices, city_line, entries, grouped, intro, magnify_choices, maximized_backdrop_choices, page, row_state, search_choices, while_turkish};
+    use super::{Control, Entry, Needs, RowState, Section, apps_where_choices, city_line, entries, grouped, intro, magnify_choices, maximized_backdrop_choices, page, reset_entry, row_menu, row_state, search_choices, value_words, while_turkish};
+    use crate::settings_spec::{Changes, changed_tip, path_words, reset_label};
     use crate::dock::parts::{self, Part};
     use crate::dock::size_pref::DockSizePref;
     use crate::settings::Settings;
@@ -1876,6 +1937,75 @@ mod tests {
             assert_eq!(changed.len(), 1, "{} changed {changed:?}", e.field);
             assert_eq!(changed[0], e.field, "the control of {} changed {}", e.field, changed[0]);
         }
+    }
+
+    /// The fields the Dock's style may write besides its own (see `style_of`, `needs_for_one_bar`).
+    const STYLE_WRITES: [&str; 4] = ["dock_backdrop_always", "dock_maximized_backdrop", "dock_reserve", "dock_autohide"];
+
+    /// Design 5.2 #11 for the Modified bar and the row's reset (step M9): a changed setting marks its own row and no other, and the
+    /// row's "Reset to default" puts that field back and leaves every other row's field as it was.
+    #[test]
+    fn a_changed_setting_marks_its_own_row_and_its_reset_puts_back_only_that_row() {
+        let all = entries();
+        let fields = |e: &Entry| row_menu(e, false).fields;
+        let unchanged = Changes::of(&Settings::default());
+        assert!(all.iter().all(|e| !unchanged.any(&fields(e))), "no row is marked with the default settings");
+        for e in &all {
+            let mut s = Settings::default();
+            change_once(e, &mut s);
+            let marks = Changes::of(&s);
+            assert!(marks.any(&fields(e)), "{} is changed but its row has no bar", e.field);
+            let style = e.field == "dock_backdrop_always";
+            for other in all.iter().filter(|o| o.field != e.field) {
+                // (the style shows the maximized backdrop's field too: a change of one marks both rows)
+                let shared = (style && STYLE_WRITES.contains(&other.field)) || (e.field == "dock_maximized_backdrop" && other.field == "dock_backdrop_always");
+                if shared {
+                    continue;
+                }
+                assert!(!marks.any(&fields(other)), "changing {} marks the row of {}", e.field, other.field);
+            }
+            let before = serde_json::to_value(&s).unwrap();
+            reset_entry(e, &mut s);
+            assert!(!Changes::of(&s).any(&fields(e)), "the reset of {} leaves it changed", e.field);
+            let after = serde_json::to_value(&s).unwrap();
+            let (before, after) = (before.as_object().unwrap(), after.as_object().unwrap());
+            let keys: HashSet<&String> = before.keys().chain(after.keys()).collect();
+            for k in keys.into_iter().filter(|k| before.get(*k) != after.get(*k)) {
+                assert!(k == e.field || style && STYLE_WRITES.contains(&k.as_str()), "the reset of {} also changed {k}", e.field);
+            }
+        }
+    }
+
+    /// The menu of a row: its default in words where a word says it, no reset for the Dock switch the shell holds on, and the path
+    /// as the left list shows it, every part of it with an English text for "Copy path in English".
+    #[test]
+    fn the_row_menu_names_the_default_and_the_path() {
+        while_turkish(|| {
+            let all = entries();
+            let find = |f: &str| *all.iter().find(|e| e.field == f).unwrap();
+            let autohide = row_menu(&find("dock_autohide"), false);
+            assert_eq!(autohide.fields, ["dock_autohide"]);
+            assert_eq!(row_menu(&find("dock_backdrop_always"), false).fields, ["dock_backdrop_always", "dock_maximized_backdrop"]);
+            assert_eq!(autohide.default.as_deref(), Some("Kapalı"));
+            assert_eq!(reset_label(autohide.default.as_deref()), "Varsayılana döndür (Kapalı)");
+            assert_eq!(changed_tip(autohide.default.as_deref()), "Değiştirildi · varsayılan: Kapalı");
+            assert!(autohide.reset.is_some());
+            assert!(row_menu(&find("dock_enabled"), true).reset.is_none(), "the shell holds the Dock on: no reset turns it off");
+            assert!(row_menu(&find("dock_enabled"), false).reset.is_some());
+            assert_eq!(value_words(&find("dock_backdrop_always"), &Settings::default()).as_deref(), Some("Ayrı adalar"));
+            assert_eq!(value_words(&find("dock_weather_city"), &Settings::default()), None);
+            assert_eq!(autohide.path.first(), Some(&"Ayarlar"));
+            assert_eq!(autohide.path.last(), Some(&find("dock_autohide").title));
+            assert!(path_words(&autohide.path, false).starts_with("Ayarlar › "));
+            let en: HashSet<&str> = crate::i18n_en::EN.iter().map(|(k, _)| *k).collect();
+            for e in &all {
+                for part in row_menu(e, false).path {
+                    assert!(en.contains(part), "no English for {part:?} in the path of {}", e.field);
+                }
+            }
+            assert!(path_words(&autohide.path, true).starts_with("Settings › "));
+            assert!(!path_words(&autohide.path, true).contains("Ayarlar"));
+        });
     }
 
     #[test]

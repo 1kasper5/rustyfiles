@@ -1902,6 +1902,17 @@ fn confirm_reset_all(window: &mut Window, cx: &mut App) {
     );
 }
 
+/// The Turkish sources of where a sub-page is: its category and, when the category has more than one page, the page's name (as
+/// [`path_text`] shows them), for a row's "Copy path", which also gives them in English.
+pub(crate) fn path_sources(sub: Sub) -> Vec<&'static str> {
+    let info = nav::info(sub);
+    let mut out: Vec<&'static str> = nav::CATS.iter().find(|c| c.0 == info.cat).map(|c| c.2).into_iter().collect();
+    if nav::subs(info.cat).len() > 1 {
+        out.push(info.shown_name());
+    }
+    out
+}
+
 /// "Dosyalar › Arşivler": where a sub-page is, for a search result.
 fn path_text(sub: Sub) -> String {
     let info = nav::info(sub);
