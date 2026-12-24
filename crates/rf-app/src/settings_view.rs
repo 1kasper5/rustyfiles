@@ -8406,6 +8406,11 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             }),
         ),
     ]);
+    // the speed test is a part of Diagnostics (design 4.13), but M21 moved only its address here and the page lost it: it was
+    // reachable from nowhere and the search found nothing for "speed test" (the owner, 2026-12-25)
+    note_setting(t!("Bu bilgisayarda hız testi"), Some(t!("rustyfiles'ın hızını bu bilgisayarda ölçme")));
+    out.push(section(p, t!("Bu bilgisayarda hız testi")));
+    out.extend(crate::bench_view::page(p, cx));
     // the thumbnail cache's limit and a clear button (thumb_cache.rs): a Performance setting (design 1.11), where its page reset
     // already was, not Diagnostics', which reset nothing
     part_at(out.len(), Sub::Performance);
