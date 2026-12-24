@@ -804,6 +804,24 @@ pub(crate) fn dropdown<T: Copy + PartialEq + 'static>(id: &'static str, p: &Pale
     dropdown_with_disabled(id, p, current, options, |_| false, set)
 }
 
+/// [`dropdown`] that also runs `then` with the value picked, before it is written: a list that heads an expander opens the card
+/// with it, as [`toggle_expander`]'s switch does (the new tab's "Seçtiğim klasör" brings up its folder row).
+pub(crate) fn dropdown_then<T: Copy + PartialEq + 'static>(id: &'static str, p: &Palette, current: T, options: Vec<(T, String)>, set: fn(&mut Settings, T), then: impl Fn(T, &mut App) + Copy + 'static) -> AnyElement {
+    let label = options.iter().find(|(v, _)| *v == current).map(|(_, l)| l.clone()).unwrap_or_default();
+    select_box(id, p, label, move |_| {
+        options
+            .iter()
+            .map(|(v, l)| {
+                let v = *v;
+                Choice::new(l.clone(), v == current, move |_, cx| {
+                    then(v, cx);
+                    settings::update(cx, |s| set(s, v));
+                })
+            })
+            .collect()
+    })
+}
+
 pub(crate) fn dropdown_with_disabled<T: Copy + PartialEq + 'static>(
     id: &'static str,
     p: &Palette,
@@ -2455,7 +2473,9 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         L::Plus,
         t!("Yeni sekme şunu açar"),
         Some(t!("Ctrl+T, + düğmesi ve sekme menüsü. Sekmeyi çoğalt (Ctrl+Shift+K) her zaman aynı klasörü açar.")),
-        dropdown(
+        // (choosing the folder opens the card once, so its folder row and the "not chosen yet" line come up with it, as they did
+        // when the row was left out until then)
+        dropdown_then(
             "new-tab-opens",
             p,
             s.new_tab_opens,
@@ -2465,6 +2485,11 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 (crate::settings::NewTabOpens::Folder, t!("Seçtiğim klasör").to_string()),
             ],
             |s, v| s.new_tab_opens = v,
+            |v, cx| {
+                if v == crate::settings::NewTabOpens::Folder {
+                    open_once("new-tab-opens", cx);
+                }
+            },
         ),
         s.new_tab_opens == crate::settings::NewTabOpens::Folder,
         t!("Yalnızca yeni sekmeler “{x}” açarken kullanılır.").replace("{x}", t!("Seçtiğim klasör")),
