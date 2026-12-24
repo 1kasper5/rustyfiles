@@ -1312,16 +1312,22 @@ fn row_menu(e: &Entry, held: bool) -> RowMenu {
 
 /// The Dock's rows that differ from their defaults in `s`, in the page's order, for the page reset's list
 /// (`settings_spec::reset_lines`): each row's title, its value now and its default in words (where a word says them), and its fields.
+/// A row whose fields an earlier row has listed already is left out: the style's row holds the maximized backdrop's field too
+/// (`row_menu`), and that one change gave two lines until the two rows become one (M16).
 pub(crate) fn changed_rows(s: &Settings) -> Vec<(&'static str, Option<String>, Option<String>, Vec<&'static str>)> {
     let changes = Changes::of(s);
     let d = Settings::default();
-    entries()
-        .iter()
-        .filter_map(|e| {
-            let fields = row_menu(e, false).fields;
-            changes.any(&fields).then(|| (e.title, value_words(e, s), value_words(e, &d), fields))
-        })
-        .collect()
+    let mut listed: Vec<&'static str> = Vec::new();
+    let mut out = Vec::new();
+    for e in &entries() {
+        let fields = row_menu(e, false).fields;
+        if !changes.any(&fields) || fields.iter().all(|f| listed.contains(f)) {
+            continue;
+        }
+        listed.extend(fields.iter().copied());
+        out.push((e.title, value_words(e, s), value_words(e, &d), fields));
+    }
+    out
 }
 
 /// An entry's value in words as its control shows it ("Kapalı", "Ayrı adalar", "%100"); `None` for a text, which a word cannot say.
@@ -1989,6 +1995,33 @@ mod tests {
                 assert!(k == e.field || style && STYLE_WRITES.contains(&k.as_str()), "the reset of {} also changed {k}", e.field);
             }
         }
+    }
+
+    /// Design 5.2 #11: a field is in the fields of exactly one row, so one change marks one row and gives one line in the page
+    /// reset's list. The one exception is the maximized backdrop, read by the style's row too (`style_of`): remove it at M16, when
+    /// the two rows become one.
+    #[test]
+    fn every_field_is_in_the_fields_of_exactly_one_row() {
+        const IN_TWO_ROWS: &str = "dock_maximized_backdrop";
+        let all = entries();
+        let mut count: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+        for e in &all {
+            for f in row_menu(e, false).fields {
+                *count.entry(f).or_default() += 1;
+            }
+        }
+        for e in &all {
+            assert!(count.contains_key(e.field), "{} is in no row's fields", e.field);
+        }
+        for (f, n) in count {
+            let want = if f == IN_TWO_ROWS { 2 } else { 1 };
+            assert_eq!(n, want, "{f} is in the fields of {n} rows");
+        }
+        // and that one field gives one line, the style's
+        let s = Settings { dock_maximized_backdrop: crate::settings::DockMaximizedBackdrop::Blur, ..Default::default() };
+        let rows = super::changed_rows(&s);
+        assert_eq!(rows.len(), 1, "{:?}", rows.iter().map(|r| r.0).collect::<Vec<_>>());
+        assert_eq!(rows[0].3, ["dock_backdrop_always", IN_TWO_ROWS]);
     }
 
     /// The menu of a row: its default in words where a word says it, no reset for the Dock switch the shell holds on, and the path
