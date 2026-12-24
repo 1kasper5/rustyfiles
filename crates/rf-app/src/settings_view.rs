@@ -666,7 +666,7 @@ const SOURCES: &[(Page, &[Sub])] = &[
     (Page::General, &[Sub::GeneralLanguage, Sub::GeneralStartup, Sub::Tabs, Sub::ContextMenu, Sub::TwinPane, Sub::Scrolling, Sub::HyperMouse, Sub::Shortcuts, Sub::GeneralSeasonal]),
     (Page::Files, &[Sub::FilesView, Sub::FilesBehaviour, Sub::FilesDelete, Sub::FilesArchives, Sub::FilesCopy, Sub::FileSearch, Sub::GeneralLanguage, Sub::FilesSizes, Sub::AppearanceSidebar, Sub::Aliases]),
     (Page::Appearance, &[Sub::AppearanceTheme, Sub::AppearanceWindow, Sub::Tabs, Sub::AppearanceBars, Sub::AppearanceSidebar, Sub::FilesView, Sub::FilesPreview, Sub::AppearanceHome]),
-    (Page::Advanced, &[Sub::FilesArchives, Sub::GeneralBackup, Sub::GeneralStartup, Sub::GeneralOps, Sub::FilesCopy, Sub::FilesDelete, Sub::Performance, Sub::Integration, Sub::Admin, Sub::ContextMenu, Sub::Diagnostics, Sub::Developer]),
+    (Page::Advanced, &[Sub::FilesArchives, Sub::GeneralBackup, Sub::GeneralStartup, Sub::WindowsStartup, Sub::GeneralOps, Sub::FilesCopy, Sub::FilesDelete, Sub::Performance, Sub::WindowsExplorer, Sub::Admin, Sub::WindowsDialogs, Sub::ContextMenu, Sub::Diagnostics, Sub::Developer]),
     (Page::Look, &[Sub::LookWindow, Sub::LookContent, Sub::LookTypes]),
     (Page::Dock, &[Sub::DockGeneral, Sub::DockLeft, Sub::DockMiddle, Sub::DockRight]),
 ];
@@ -7204,10 +7204,16 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     out.push(reset_all_card(p));
     part_at(out.len(), Sub::GeneralStartup);
     out.extend(vec![
-        // (these three stood above General's list of cards too, until the lists went: design 6.5)
-        run_mode_card(p, s),
+        // (these two stood above General's list of cards too, until the lists went: design 6.5; they go to Tabs and windows ›
+        // Opening folders and windows at M18)
         launch_window_card(p, s),
         reuse_window_card(p, s),
+    ]);
+    // rustyfiles and Windows › Startup and background (design 1.1.2, M14): the two switches people looked for under General
+    part_at(out.len(), Sub::WindowsStartup);
+    let hide_tray = s.hide_tray_icon;
+    let pp = *p;
+    out.extend(vec![
         card(
             p,
             L::Power,
@@ -7223,20 +7229,26 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 window.refresh();
             }),
         ),
-        card(
+        // (the tray icon's switch is its child: it does something only while rustyfiles stays in the background, design 1.1.2;
+        // it stood beside it as a card of its own)
+        toggle_expander(
+            "run-in-background",
             p,
             L::PanelBottom,
             t!("Pencere kapatılınca arka planda çalışmaya devam et"),
             Some(t!("Bildirim alanında bir simge kalır; yeni pencere anında açılır")),
-            sw("background", p, s.run_in_background, |s, v| s.run_in_background = v),
-        ),
-        // Separate switch so background mode can keep running without showing a tray icon (issue 2504).
-        card(
-            p,
-            L::EyeOff,
-            t!("Hide system tray icon"),
-            Some(t!("Keep running in the background without showing an icon in the notification area")),
-            sw("hide-tray-icon", p, s.hide_tray_icon, |s, v| s.hide_tray_icon = v),
+            s.run_in_background,
+            |s, v| s.run_in_background = v,
+            move || {
+                // Separate switch so background mode can keep running without showing a tray icon (issue 2504).
+                vec![Kid::of(sub(
+                    &pp,
+                    t!("Hide system tray icon"),
+                    Some(t!("Keep running in the background without showing an icon in the notification area")),
+                    switch("hide-tray-icon", &pp, hide_tray, move |_, cx| settings::update(cx, |s| s.hide_tray_icon = !hide_tray)),
+                ))]
+            },
+            cx,
         ),
     ]);
     part_at(out.len(), Sub::GeneralOps);
@@ -7381,8 +7393,28 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             .child(div().pl(px(56.)).pr_4().pb_3().text_xs().text_color(p.text_tertiary).child(live))
             .into_any_element(),
     ]);
-    part_at(out.len(), Sub::Integration);
+    // rustyfiles and Windows › Replace File Explorer (design 1.1.1, M14): the run mode on top, the switches it sets under it
+    part_at(out.len(), Sub::WindowsExplorer);
+    // Explorer's windows are caught by the file manager's own process, so with background mode off only while a window is open: the
+    // row still works then, so it stays live and says so (design 1.0, "works only while rustyfiles runs")
+    let catch_explorer = card(
+        p,
+        L::ExternalLink,
+        t!("Explorer'da açılan klasör pencereleri"),
+        Some(t!("Diskteki bir klasörü gösteren yeni bir Explorer penceresi, onu kim açmış olursa olsun (bir program ya da siz) kapanır ve aynı yer rustyfiles'ta açılır. Bu Bilgisayar ve Denetim Masası gibi disk dışı yerler Explorer'da kalır. rustyfiles çalışırken geçerlidir.")),
+        sw("catch-explorer", p, s.catch_explorer_windows, |s, v| s.catch_explorer_windows = v),
+    );
+    let catch_explorer = if s.run_in_background {
+        catch_explorer
+    } else {
+        let line = t!("Yalnızca rustyfiles çalışırken işe yarar. Pencere kapalıyken de işe yaraması için “{x}” ayarını açın.").replace("{x}", t!("Pencere kapatılınca arka planda çalışmaya devam et"));
+        v_flex()
+            .child(catch_explorer)
+            .child(turn_on_line(p, "catch-explorer-background", 50., line, t!("Şimdi aç"), |_, cx| settings::update(cx, |s| s.run_in_background = true)))
+            .into_any_element()
+    };
     out.extend(vec![
+        run_mode_card(p, s),
         card(
             p,
             L::AppWindow,
@@ -7401,13 +7433,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 window.refresh();
             }),
         ),
-        card(
-            p,
-            L::ExternalLink,
-            t!("Explorer'da açılan klasör pencereleri"),
-            Some(t!("Diskteki bir klasörü gösteren yeni bir Explorer penceresi, onu kim açmış olursa olsun (bir program ya da siz) kapanır ve aynı yer rustyfiles'ta açılır. Bu Bilgisayar ve Denetim Masası gibi disk dışı yerler Explorer'da kalır. rustyfiles çalışırken geçerlidir.")),
-            sw("catch-explorer", p, s.catch_explorer_windows, |s, v| s.catch_explorer_windows = v),
-        ),
+        catch_explorer,
     ]);
     // The one switch for the jobs that need administrator rights (off by default; crate::admin_helper): Windows asks once when it is
     // turned on, and again when it is turned off (the helper and its task are removed then). Shown once a feature uses it
@@ -7440,7 +7466,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     }
     // rustyfiles as the Windows shell from the next sign-in (experimental): the per-user Winlogon Shell value names the guard, which
     // gives Explorer back on its own when the shell cannot run (rf_win::shell_switch). Only an installed copy has the guard.
-    part_at(out.len(), Sub::Integration);
+    part_at(out.len(), Sub::WindowsExplorer);
     // (not in the Store edition: Winlogon would have to start the guard from the package's folder, which changes with every Store
     // update, and a sign-in whose shell is gone falls back to Explorer only through that same guard)
     if let Some(guard) = std::env::current_exe().ok().and_then(|e| rf_win::shell_switch::guard_next_to(&e)).filter(|_| !rf_win::package::is_packaged()) {
@@ -7487,7 +7513,9 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     }
     part_at(out.len(), Sub::FilesArchives);
     out.push(archives);
-    part_at(out.len(), Sub::Integration);
+    // rustyfiles and Windows › Open and Save windows (design 1.1.3, M14): the switch heads an expander with what belongs to it, so
+    // its rows show whatever the switch says (dimmed while it is off) and the page no longer reads as six unrelated cards
+    part_at(out.len(), Sub::WindowsDialogs);
     // other apps' Open / Save / folder dialogs show rustyfiles (needs rustyfiles_dialog.dll)
     // (issue 4165: Smart App Control blocks the unsigned dialog DLL inside browsers, so the card says so while it is on)
     let dialogs_desc: String = {
@@ -7498,77 +7526,103 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         };
         if rf_win::smart_app_control::is_on() { format!("{base} {}", t!("Akıllı Uygulama Denetimi açık: rustyfiles imzalanana kadar tarayıcılarda indirmeler engellenebilir.")) } else { base.to_string() }
     };
-    out.push(card(
+    // (the switch and the "Turn on" of the lines below do the same; without the DLL neither does anything)
+    let set_dialogs = move |on: bool| {
+        if !has_dll && on {
+            return;
+        }
+        std::thread::spawn(move || {
+            let classes = rf_win::dialog_reg::CLASSES;
+            let r = crate::set_file_dialogs(on);
+            if let Err(e) = r {
+                log::warn!("file dialogs: {e:#}");
+            }
+            crate::FILE_DIALOGS.store(rf_win::dialog_reg::is_enabled(classes), std::sync::atomic::Ordering::Relaxed);
+        });
+    };
+    let dialogs_title = t!("Aç / Kaydet pencerelerinde rustyfiles");
+    let dialogs_switch = switch("dlg", p, dialogs_on, move |window, cx| {
+        if !dialogs_on {
+            open_once("dialogs", cx);
+        }
+        set_dialogs(!dialogs_on);
+        window.refresh();
+    });
+    let (pp, see_through, rail, placement) = (*p, s.picker_see_through, s.picker_sidebar_rail, s.dialog_placement);
+    // (the Open / Save window is matte unless it shows the window's own material, and Mica is never matte: the switch does something
+    // only while the window is HyperGlass or Acrylic, `workspace::picker_matte`)
+    let glass_window = matches!(s.backdrop_in_use(), BackdropPref::Glass | BackdropPref::Acrylic);
+    let folders: Vec<(String, String)> = s.dialog_folders.iter().map(|(a, d)| (a.clone(), d.clone())).collect();
+    out.push(need_expander(
+        "dialogs",
         p,
         L::FolderOpen,
-        t!("Aç / Kaydet pencerelerinde rustyfiles"),
+        dialogs_title,
         Some(dialogs_desc.as_str()),
-        switch("dlg", p, dialogs_on, move |window, _| {
-            if !has_dll && !dialogs_on {
-                return;
-            }
-            std::thread::spawn(move || {
-                let classes = rf_win::dialog_reg::CLASSES;
-                let r = crate::set_file_dialogs(!dialogs_on);
-                if let Err(e) = r {
-                    log::warn!("file dialogs: {e:#}");
-                }
-                crate::FILE_DIALOGS.store(rf_win::dialog_reg::is_enabled(classes), std::sync::atomic::Ordering::Relaxed);
-            });
+        dialogs_switch,
+        dialogs_on,
+        turn_on_to_use(dialogs_title),
+        t!("Şimdi aç"),
+        move |window, _| {
+            set_dialogs(true);
             window.refresh();
-        }),
+        },
+        move || {
+            let glass = sub(
+                &pp,
+                t!("Aç / Kaydet penceresinde de HyperGlass"),
+                Some(t!("Kapalıyken pencere mattır: arkasındaki program görünmez, yazılar okunaklı kalır. Açıkken ana pencerenin malzemesi kullanılır.")),
+                switch("picker-glass", &pp, see_through, move |_, cx| settings::update(cx, |s| s.picker_see_through = !see_through)),
+            );
+            let mut kids = vec![
+                if glass_window { Kid::of(glass) } else { Kid::free(inert_with_line(&pp, 56., t!("Yalnızca pencerenin arka plan malzemesi HyperGlass ya da Akrilik iken işe yarar."), glass)) },
+                // (issue 473: a dialog kept its sidebar open only after its edge had been dragged wide, which nobody would guess)
+                Kid::of(sub(
+                    &pp,
+                    t!("Aç / Kaydet penceresinde kenar çubuğu açık"),
+                    Some(t!("Kapalıyken kenar çubuğu bir simge şerididir, üstüne gelince açılır. Pencerede kenarını sürükleyerek de değişir.")),
+                    switch("picker-sidebar", &pp, !rail, move |_, cx| settings::update(cx, |s| s.picker_sidebar_rail = !rail)),
+                )),
+                // issue 1022: the dialog used to open on the primary monitor even when the app was on a secondary one
+                Kid::of(sub(
+                    &pp,
+                    t!("Aç / Kaydet penceresinin konumu"),
+                    Some(t!("Diğer programların Aç / Kaydet penceresi programın olduğu ekranda açılır; konumu buradan seçilir.")),
+                    dropdown(
+                        "dialog-placement",
+                        &pp,
+                        placement,
+                        vec![
+                            (DialogPlacement::Center, t!("Ekranın ortası").into()),
+                            (DialogPlacement::TopLeft, t!("Sol üst köşe").into()),
+                        ],
+                        |s, v| s.dialog_placement = v,
+                    ),
+                )),
+            ];
+            // the folders some apps' Open / Save windows always start in (set with the pin button of the dialog)
+            for (i, (app, dir)) in folders.into_iter().enumerate() {
+                let key = app.clone();
+                kids.push(Kid::of(sub(
+                    &pp,
+                    app.trim_end_matches(".exe"),
+                    Some(&format!("{} {dir}", t!("Aç / Kaydet penceresi hep bu klasörde açılır:"))),
+                    button(("dlg-folder", i), &pp, t!("Kaldır"), move |_, cx| {
+                        let key = key.clone();
+                        crate::settings::update(cx, move |s| {
+                            s.dialog_folders.remove(&key);
+                        });
+                    }),
+                )));
+            }
+            kids
+        },
+        cx,
     ));
-    out.push(card(
-        p,
-        L::Sparkles,
-        t!("Aç / Kaydet penceresinde de HyperGlass"),
-        Some(t!("Kapalıyken pencere mattır: arkasındaki program görünmez, yazılar okunaklı kalır. Açıkken ana pencerenin malzemesi kullanılır.")),
-        sw("picker-glass", p, s.picker_see_through, |s, v| s.picker_see_through = v),
-    ));
-    // (issue 473: a dialog kept its sidebar open only after its edge had been dragged wide, which nobody would guess)
-    out.push(card(
-        p,
-        L::PanelLeft,
-        t!("Aç / Kaydet penceresinde kenar çubuğu açık"),
-        Some(t!("Kapalıyken kenar çubuğu bir simge şerididir, üstüne gelince açılır. Pencerede kenarını sürükleyerek de değişir.")),
-        sw("picker-sidebar", p, !s.picker_sidebar_rail, |s, v| s.picker_sidebar_rail = !v),
-    ));
-    // issue 1022: the dialog used to open on the primary monitor even when the app was on a secondary one
-    out.push(card(
-        p,
-        L::Monitor,
-        t!("Aç / Kaydet penceresinin konumu"),
-        Some(t!("Diğer programların Aç / Kaydet penceresi programın olduğu ekranda açılır; konumu buradan seçilir.")),
-        dropdown(
-            "dialog-placement",
-            p,
-            s.dialog_placement,
-            vec![
-                (DialogPlacement::Center, t!("Ekranın ortası").into()),
-                (DialogPlacement::TopLeft, t!("Sol üst köşe").into()),
-            ],
-            |s, v| s.dialog_placement = v,
-        ),
-    ));
-    // the folders some apps' Open / Save windows always start in (set with the pin button of the dialog)
-    for (i, (app, dir)) in s.dialog_folders.iter().enumerate() {
-        let key = app.clone();
-        out.push(card(
-            p,
-            L::Pin,
-            app.trim_end_matches(".exe"),
-            Some(&format!("{} {dir}", t!("Aç / Kaydet penceresi hep bu klasörde açılır:"))),
-            button(("dlg-folder", i), p, t!("Kaldır"), move |_, cx| {
-                let key = key.clone();
-                crate::settings::update(cx, move |s| {
-                    s.dialog_folders.remove(&key);
-                });
-            }),
-        ));
-    }
     // the apps whose Open / Save windows stay Windows' own (added with the dialog's own button, issue 371), in a card of their own
     // that opens: one card per program made the page long (the reporter: "a sub-section ... to keep the menu clean"). A program can
-    // be added here too: one whose dialog fails to come up can't be added from the dialog (issue 371: FreeCAD).
+    // be added here too: one whose dialog fails to come up can't be added from the dialog (issue 371: FreeCAD). A list, so not a
+    // child of the switch's expander (one level only, design 1.0): a card of its own that waits for the switch (D1980, I2809).
     {
         let apps = s.dialog_windows_apps.clone();
         let pp = *p;
@@ -7594,7 +7648,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             })
             .detach();
         });
-        out.push(expander(
+        let list = expander(
             "dlg-windows-apps",
             p,
             L::AppWindow,
@@ -7619,7 +7673,11 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                     .collect()
             },
             cx,
-        ));
+        );
+        out.push(needs_on(p, "dlg-windows-needs", dialogs_on, dialogs_title, list, move |window, _| {
+            set_dialogs(true);
+            window.refresh();
+        }));
     }
     part_at(out.len(), Sub::ContextMenu);
     out.extend([
@@ -9200,7 +9258,14 @@ mod placement_tests {
         assert_eq!(on("files", "Hızlı arama dizini").as_deref(), Some("FileSearch"));
         assert_eq!(on("files", "Boyut biçimi").as_deref(), Some("GeneralLanguage"));
         assert_eq!(on("files", "Silmeden önce onay iste").as_deref(), Some("FilesDelete"));
-        assert_eq!(on("advanced", "Windows kabuğu olarak rustyfiles (deneysel)").as_deref(), Some("Integration"));
+        assert_eq!(on("advanced", "Windows kabuğu olarak rustyfiles (deneysel)").as_deref(), Some("WindowsExplorer"));
+        // (the Windows category's three pages, M14: rows of the old Integration page and of General's startup page)
+        assert_eq!(on("advanced", "Klasörleri başka bir program açıyor").as_deref(), Some("WindowsExplorer"));
+        assert_eq!(on("advanced", "Explorer'da açılan klasör pencereleri").as_deref(), Some("WindowsExplorer"));
+        assert_eq!(on("advanced", "Pencere kapatılınca arka planda çalışmaya devam et").as_deref(), Some("WindowsStartup"));
+        assert_eq!(on("advanced", "Hide system tray icon").as_deref(), Some("WindowsStartup"));
+        assert_eq!(on("advanced", "Aç / Kaydet pencerelerinde rustyfiles").as_deref(), Some("WindowsDialogs"));
+        assert_eq!(on("advanced", "Windows'un Aç / Kaydet penceresini alan programlar").as_deref(), Some("WindowsDialogs"));
         assert_eq!(on("advanced", "Kopyaları doğrula").as_deref(), Some("FilesCopy"));
         assert_eq!(on("advanced", "Günlük dosyası").as_deref(), Some("Diagnostics"));
         assert_eq!(on("advanced", "Ayarları dışa aktar").as_deref(), Some("GeneralBackup"));
@@ -9377,6 +9442,24 @@ mod no_value_hides_tests {
             assert!(at < loading, "made before the page waits for the list");
         }
         assert!(!page.contains("addons_auto_update"), "no second card for it after the list");
+    }
+
+    /// rustyfiles and Windows (M14): its three pages' parts in `advanced`. The shell switch is made only for an installed copy with
+    /// the guard and not in the Store edition (`Hidden::Edition`), and the warning about another folder handler only while one is
+    /// registered (`Hidden::Data`); every other row is made whatever the settings say.
+    #[test]
+    fn the_windows_pages_leave_no_row_out_by_a_value() {
+        let body = fn_body(VIEW, "advanced");
+        for sub in ["WindowsExplorer", "WindowsStartup", "WindowsDialogs"] {
+            for part in parts_of(body, sub) {
+                for found in value_hidden_rows(part) {
+                    assert!(["Some(guard) =", "Some(other) ="].iter().any(|ok| found.contains(ok)), "{sub}: {found}");
+                }
+            }
+        }
+        assert!(body.contains("toggle_expander(\n            \"run-in-background\""), "background mode heads its expander");
+        assert!(body.contains("need_expander(\n        \"dialogs\""), "the Open / Save switch heads its expander");
+        assert!(body.contains("needs_on(p, \"dlg-windows-needs\""), "the programs' list waits for the switch");
     }
 
     /// Tabs and windows › Dual pane (M4).

@@ -19,6 +19,7 @@ use crate::settings_view::Page;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Cat {
     General,
+    Windows,
     Appearance,
     Tabs,
     Files,
@@ -68,7 +69,9 @@ pub enum Sub {
     DockMiddle,
     DockRight,
     Desktop,
-    Integration,
+    WindowsExplorer,
+    WindowsStartup,
+    WindowsDialogs,
     LookWindow,
     LookContent,
     LookTypes,
@@ -84,8 +87,11 @@ pub enum Sub {
 }
 
 /// The categories, in the order of the list: icon and name.
-pub const CATS: [(Cat, L, &str); 12] = [
+pub const CATS: [(Cat, L, &str); 13] = [
     (Cat::General, L::Settings, "Genel"),
+    // (design 1.1, M14: what was "Windows ile bütünleşme" under the Dock, and the start and background switches of General: asked
+    // first and most, R1, and the old page was named after the Dock and shell, not after Explorer, I1537)
+    (Cat::Windows, L::AppWindow, "rustyfiles ve Windows"),
     (Cat::Appearance, L::Palette, "Görünüm"),
     (Cat::Tabs, L::PanelTop, "Sekmeler"),
     (Cat::Files, L::Folder, "Dosyalar"),
@@ -128,12 +134,15 @@ const fn s(sub: Sub, cat: Cat, icon: L, name: &'static str, blurb: &'static str,
 }
 
 /// Every sub-page, in the order its category lists them.
-pub static SUBS: [SubInfo; 47] = [
+pub static SUBS: [SubInfo; 49] = [
     s(Sub::GeneralLanguage, Cat::General, L::Languages, "Dil ve bölge", "Arayüzün dili, tarih ve boyut biçimi", true),
-    s(Sub::GeneralStartup, Cat::General, L::Power, "Başlangıç", "Açılışta ne açılır, Windows ile başlatma, arka planda çalışma", true),
+    s(Sub::GeneralStartup, Cat::General, L::Power, "Başlangıç", "Açılışta ne açılır, Hızlı kurulum ve öneriler", true),
     s(Sub::GeneralOps, Cat::General, L::ListChecks, "İşlemler ve bildirimler", "Kopyalama ilerlemesi, bitince bildirim ve ses", true),
     s(Sub::GeneralBackup, Cat::General, L::Archive, "Ayarları yedekle", "Ayarları dışa ve içe aktarma, ayar dosyası", true),
     s(Sub::GeneralSeasonal, Cat::General, L::Snowflake, "Sezonsal", "Yılbaşı gibi dönemlerin süsleri", true),
+    s(Sub::WindowsExplorer, Cat::Windows, L::FolderOpen, "Dosya Gezgini'nin yerine", "Klasörler, Win+E ve Dosya Gezgini rustyfiles'ta açılsın ya da Explorer kalsın", true),
+    s(Sub::WindowsStartup, Cat::Windows, L::Power, "Açılış ve arka plan", "Windows ile başlatma, pencere kapanınca arka planda çalışma", true),
+    s(Sub::WindowsDialogs, Cat::Windows, L::AppWindow, "Aç ve Kaydet pencereleri", "Diğer programların Aç, Kaydet ve klasör seçme pencereleri", true),
     s(Sub::AppearanceTheme, Cat::Appearance, L::Palette, "Tema ve renkler", "Açık ve koyu tema, arka plan, simge teması, yazı tipi", true),
     s(Sub::AppearanceWindow, Cat::Appearance, L::AppWindow, "Pencere", "Animasyonlar, menüler, Dosya Gezgini görünümü, durum çubuğu", true),
     s(Sub::AppearanceBars, Cat::Appearance, L::PanelTop, "Araç ve adres çubuğu", "Araç çubuğunun düğmeleri ve sırası, adres çubuğu", true),
@@ -165,7 +174,6 @@ pub static SUBS: [SubInfo; 47] = [
     s(Sub::DockMiddle, Cat::Shell, L::LayoutGrid, "Dock: orta ada", "Uygulamalar, önizlemeler, simgeler", true),
     s(Sub::DockRight, Cat::Shell, L::PanelRight, "Dock: sağ ada", "Tepsi, saat, takvim, bildirimler", true),
     s(Sub::Desktop, Cat::Shell, L::Monitor, "Masaüstü", "rustyfiles masaüstü ve simgeleri", true),
-    s(Sub::Integration, Cat::Shell, L::AppWindow, "Windows ile bütünleşme", "Varsayılan dosya yöneticisi, Windows kabuğu, Aç / Kaydet", true),
     s(Sub::LookWindow, Cat::Look, L::Eye, "Pencere", "DirectLook'u açma, penceresi ve davranışı", true),
     s(Sub::LookContent, Cat::Look, L::FileText, "İçerik", "Resim zemini, videolar, metin", true),
     s(Sub::LookTypes, Cat::Look, L::FileType, "Önizlenecek dosyalar", "Hangi dosyaların önizleneceği", true),
@@ -281,6 +289,10 @@ fn place_of_name(name: &str) -> Place {
     if let Some(page) = New::ALL.iter().find(|p| p.address() == name) {
         return Place::sub(drawn_on(*page));
     }
+    // an old pair whose page moved whole, or whose rows went to a page of their own (design 4.13): the new page
+    if let Some(&(_, sub)) = MOVED.iter().find(|m| m.0 == name) {
+        return Place::sub(sub);
+    }
     if let Some((cat, sub)) = name.split_once('/') {
         if let Some(i) = SUBS.iter().find(|i| arg_of(i.sub) == sub && arg_of_cat(i.cat) == cat) {
             return Place::sub(i.sub);
@@ -312,6 +324,11 @@ fn place_of_name(name: &str) -> Place {
     }
 }
 
+/// Old `category/sub` pairs that open another sub-page now (design 4.13): `shell/integration` was split into the Windows category's
+/// pages, and `general/startup`'s start and background switches went to "Açılış ve arka plan" (M14); what is left on General's
+/// startup page (what opens at the start, the tips) has its own address, `tabs/opening`, until it moves too (M18).
+pub(crate) const MOVED: &[(&str, Sub)] = &[("shell/integration", Sub::WindowsExplorer), ("general/startup", Sub::WindowsStartup)];
+
 /// The sub-page that draws a page of the new layout today, so that its address opens it before the page itself is built (design
 /// 5.1: the old sub-pages keep drawing the window until each page moves over; the test holds this against the placement table).
 /// A page that holds no setting yet (the Overview, Privacy at a glance) opens where its category, or Settings, starts.
@@ -319,8 +336,10 @@ pub fn drawn_on(page: crate::settings_spec::Page) -> Sub {
     use crate::settings_spec::Page as P;
     match page {
         P::Overview => Sub::GeneralLanguage,
-        P::WindowsExplorer | P::WindowsDialogs => Sub::Integration,
-        P::WindowsStartup | P::TabsOpening => Sub::GeneralStartup,
+        P::WindowsExplorer => Sub::WindowsExplorer,
+        P::WindowsStartup => Sub::WindowsStartup,
+        P::WindowsDialogs => Sub::WindowsDialogs,
+        P::TabsOpening => Sub::GeneralStartup,
         P::AppearanceTheme | P::AppearanceGlass | P::AppearanceText => Sub::AppearanceTheme,
         P::AppearanceWindow => Sub::AppearanceWindow,
         P::AppearanceBars => Sub::AppearanceBars,
@@ -370,6 +389,7 @@ pub fn drawn_on(page: crate::settings_spec::Page) -> Sub {
 pub fn arg_of_cat(cat: Cat) -> &'static str {
     match cat {
         Cat::General => "general",
+        Cat::Windows => "windows",
         Cat::Appearance => "appearance",
         Cat::Tabs => "tabs",
         Cat::Files => "files",
@@ -421,7 +441,9 @@ pub fn arg_of(sub: Sub) -> &'static str {
         Sub::DockMiddle => "dockmiddle",
         Sub::DockRight => "dockright",
         Sub::Desktop => "desktop",
-        Sub::Integration => "integration",
+        Sub::WindowsExplorer => "explorer",
+        Sub::WindowsStartup => "startup",
+        Sub::WindowsDialogs => "dialogs",
         Sub::LookWindow => "window",
         Sub::LookContent => "content",
         Sub::LookTypes => "files",
@@ -448,11 +470,15 @@ mod tests {
             assert!(seen.insert(i.sub), "{:?} is listed twice", i.sub);
             assert!(CATS.iter().any(|c| c.0 == i.cat), "{:?}'s category is not in the list", i.sub);
             assert_eq!(cat_of(i.sub), i.cat);
-            assert_eq!(place_from_arg(&format!("{}/{}", arg_of_cat(i.cat), arg_of(i.sub))).place, Some(Place::sub(i.sub)), "{:?}", i.sub);
+            // (a pair that names a page whose rows moved opens where they went: `MOVED`)
+            let pair = format!("{}/{}", arg_of_cat(i.cat), arg_of(i.sub));
+            let want = MOVED.iter().find(|m| m.0 == pair).map_or(i.sub, |m| m.1);
+            assert_eq!(place_from_arg(&pair).place, Some(Place::sub(want)), "{:?}", i.sub);
         }
-        // every category has at least one sub-page that is ready (else it would be an empty entry in the list)
+        // every category has at least one sub-page that is ready (else it would be an empty entry in the list); on Linux the Dock
+        // and desktop's category has none since its Windows page left for "rustyfiles ve Windows" (M14), and the list leaves it out
         for (cat, _, _) in CATS {
-            assert!(!subs(cat).is_empty() || matches!(cat, Cat::Tabs | Cat::ContextMenu), "{cat:?} has nothing ready");
+            assert!(!subs(cat).is_empty() || matches!(cat, Cat::Tabs | Cat::ContextMenu) || (cfg!(target_os = "linux") && cat == Cat::Shell), "{cat:?} has nothing ready");
         }
     }
 
@@ -462,8 +488,9 @@ mod tests {
         for sub in [Sub::DockGeneral, Sub::DockLeft, Sub::DockMiddle, Sub::DockRight, Sub::Desktop] {
             assert_eq!(shell.contains(&sub), !cfg!(target_os = "linux"), "{sub:?}");
         }
-        // (the category keeps its integration page: setting the default file manager works on Linux too)
-        assert!(shell.contains(&Sub::Integration));
+        // (the Windows pages are a category of their own on every system: setting the default file manager works on Linux too)
+        let windows: Vec<Sub> = subs(Cat::Windows).iter().map(|i| i.sub).collect();
+        assert_eq!(windows, [Sub::WindowsExplorer, Sub::WindowsStartup, Sub::WindowsDialogs]);
     }
 
     #[test]
@@ -538,13 +565,18 @@ mod tests {
         crate::settings_spec::tests::new_pages_of(sub).contains(&page) || HOLD_NOTHING_YET.contains(&page)
     }
 
+    /// The sub-pages the redesign made (5.1, M14 on): no old argument named them.
+    const NEW_SUBS: [Sub; 3] = [Sub::WindowsExplorer, Sub::WindowsStartup, Sub::WindowsDialogs];
+    /// The categories it made.
+    const NEW_CATS: [Cat; 1] = [Cat::Windows];
+
     /// Design 4.13's table of old arguments, line by line: the old argument, the address that names its place now, the sub-page it
     /// opens while that place is still drawn by the old code, and whether it named a whole category (then the new address is the
     /// first page of the category that replaced it).
     const OLD_ARGS: &[(&str, &str, Sub, bool)] = &[
         ("general", "overview", Sub::GeneralLanguage, true),
         ("general/language", "system/language", Sub::GeneralLanguage, false),
-        ("general/startup", "windows/startup", Sub::GeneralStartup, false),
+        ("general/startup", "windows/startup", Sub::WindowsStartup, false),
         ("general/operations", "files/copy", Sub::GeneralOps, false),
         ("general/backup", "system/backup", Sub::GeneralBackup, false),
         ("general/seasonal", "appearance/decorations", Sub::GeneralSeasonal, false),
@@ -587,7 +619,7 @@ mod tests {
         ("shell/dockmiddle", "dock/apps", Sub::DockMiddle, false),
         ("shell/dockright", "dock/tray", Sub::DockRight, false),
         ("shell/desktop", "dock/desktop", Sub::Desktop, false),
-        ("shell/integration", "windows/explorer", Sub::Integration, false),
+        ("shell/integration", "windows/explorer", Sub::WindowsExplorer, false),
         ("directlook", "preview/directlook", Sub::LookWindow, false),
         ("directlook/window", "preview/directlook", Sub::LookWindow, false),
         ("directlook/content", "preview/content", Sub::LookContent, false),
@@ -612,13 +644,19 @@ mod tests {
     #[test]
     fn every_old_argument_opens_the_page_that_holds_what_it_held() {
         use crate::settings_spec::Page as New;
-        // (every old pair is in the table, and every old name the parser knows)
-        for i in &SUBS {
+        // (every old pair is in the table, and every old name the parser knows; the pages the redesign made have no old pair, their
+        // pair is their new address)
+        for i in SUBS.iter().filter(|i| !NEW_SUBS.contains(&i.sub)) {
             let pair = format!("{}/{}", arg_of_cat(i.cat), arg_of(i.sub));
             assert!(OLD_ARGS.iter().any(|l| l.0 == pair), "{pair} is not in the table");
         }
-        for (cat, _, _) in CATS {
-            assert!(OLD_ARGS.iter().any(|l| l.0 == arg_of_cat(cat)), "{} is not in the table", arg_of_cat(cat));
+        for (cat, _, _) in CATS.iter().filter(|c| !NEW_CATS.contains(&c.0)) {
+            assert!(OLD_ARGS.iter().any(|l| l.0 == arg_of_cat(*cat)), "{} is not in the table", arg_of_cat(*cat));
+        }
+        for sub in NEW_SUBS {
+            let pair = format!("{}/{}", arg_of_cat(cat_of(sub)), arg_of(sub));
+            let page = New::ALL.iter().copied().find(|p| p.address() == pair).unwrap_or_else(|| panic!("{sub:?}: {pair} is no address"));
+            assert_eq!(drawn_on(page), sub, "{pair}");
         }
         for (old, new, now, whole) in OLD_ARGS.iter().copied() {
             // (the Dock's pages on Linux: left out of the list, opened as their category by `open_place`)

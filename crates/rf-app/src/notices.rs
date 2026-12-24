@@ -85,7 +85,7 @@ impl Notice {
     fn place(self) -> Place {
         Place::sub(match self {
             Notice::Seasonal => Sub::GeneralSeasonal,
-            Notice::Background => Sub::GeneralStartup,
+            Notice::Background => Sub::WindowsStartup,
             Notice::LiveWallpaper => Sub::Desktop,
             Notice::HelperUpdate => Sub::Admin,
         })

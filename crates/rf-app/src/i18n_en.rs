@@ -3889,6 +3889,17 @@ pub const EN: &[(&str, &str)] = &[
     ("Bunu mu demek istediniz?", "Did you mean?"),
     ("Discord'da sorun", "Ask on Discord"),
     ("Windows ayarlarında: ‘{x}’", "In Windows' settings: ‘{x}’"),
+    // the Windows category of the settings redesign (M14)
+    ("rustyfiles ve Windows", "rustyfiles and Windows"),
+    ("Dosya Gezgini'nin yerine", "Replace File Explorer"),
+    ("Klasörler, Win+E ve Dosya Gezgini rustyfiles'ta açılsın ya da Explorer kalsın", "Open folders, Win+E and File Explorer in rustyfiles, or keep Explorer"),
+    ("Açılış ve arka plan", "Startup and background"),
+    ("Windows ile başlatma, pencere kapanınca arka planda çalışma", "Start with Windows, keep running when the window closes"),
+    ("Aç ve Kaydet pencereleri", "Open and Save windows"),
+    ("Diğer programların Aç, Kaydet ve klasör seçme pencereleri", "Other programs' Open, Save and folder windows"),
+    ("Açılışta ne açılır, Hızlı kurulum ve öneriler", "What opens at the start, Quick setup and tips"),
+    ("Yalnızca rustyfiles çalışırken işe yarar. Pencere kapalıyken de işe yaraması için “{x}” ayarını açın.", "Works only while rustyfiles runs. To have it work with the window closed too, turn on “{x}”."),
+    ("Yalnızca pencerenin arka plan malzemesi HyperGlass ya da Akrilik iken işe yarar.", "Works only while the window's background material is HyperGlass or Acrylic."),
 ];
 
 

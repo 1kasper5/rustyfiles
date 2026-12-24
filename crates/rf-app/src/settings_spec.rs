@@ -1386,7 +1386,10 @@ pub(crate) mod tests {
         match sub {
             // quick_setup_closed and tips_off (the first-run card and the tips) move to Help, startup to TabsOpening
             S::GeneralLanguage => &[Language, Help, TabsOpening],
-            S::GeneralStartup => &[WindowsStartup, Help, TabsOpening],
+            S::GeneralStartup => &[Help, TabsOpening],
+            S::WindowsExplorer => &[WindowsExplorer],
+            S::WindowsStartup => &[WindowsStartup],
+            S::WindowsDialogs => &[WindowsDialogs],
             S::GeneralOps => &[FilesCopy],
             S::GeneralBackup => &[Backup],
             S::GeneralSeasonal => &[AppearanceDecorations],
@@ -1419,7 +1422,6 @@ pub(crate) mod tests {
             S::DockMiddle => &[DockApps, Dock, DockLook],
             S::DockRight => &[DockTray],
             S::Desktop => &[DockDesktop],
-            S::Integration => &[WindowsExplorer, WindowsDialogs],
             S::LookWindow => &[DirectLook],
             S::LookContent | S::LookTypes => &[DirectLookContent],
             S::Addons => &[AddonStore, AddonHyperDownload, AddonHyperTask, AddonHypersnip, AddonHyperdrive],

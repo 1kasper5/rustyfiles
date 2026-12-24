@@ -22,7 +22,7 @@ pub fn related(sub: Sub) -> &'static [(Sub, &'static str)] {
         Sub::FilesSizes => &[(Sub::FileSearch, "Hızlı arama dizini")],
         Sub::AppearanceWindow => &[(Sub::DockGeneral, "Düz arka plan")],
         Sub::DockGeneral => &[(Sub::Desktop, "Masaüstü simgelerini göster")],
-        Sub::Integration => &[(Sub::GeneralStartup, START_WITH_SYSTEM)],
+        Sub::WindowsExplorer => &[(Sub::WindowsStartup, START_WITH_SYSTEM)],
         Sub::Tabs => &[(Sub::TwinPane, "Yeni sekmeleri çift bölmeyle aç")],
         Sub::TwinPane => &[(Sub::Tabs, "Yeni sekme şunu açar")],
         _ => &[],

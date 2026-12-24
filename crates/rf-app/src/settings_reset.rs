@@ -273,7 +273,10 @@ const FIELD_NAMES: &[&str] = &[
 pub(crate) const FIELDS_ON: &[(Sub, &[&str])] = &[
 
     (Sub::GeneralLanguage, &["binary_prefixes", "date_format", "decimal_sizes", "language", "quick_setup_closed", "startup", "tips_off"]),
-    (Sub::GeneralStartup, &["hide_tray_icon", "quick_setup_closed", "run_in_background", "startup", "startup_pages", "tips_off"]),
+    (Sub::GeneralStartup, &["quick_setup_closed", "startup", "startup_pages", "tips_off"]),
+    (Sub::WindowsExplorer, &["catch_explorer_windows"]),
+    (Sub::WindowsStartup, &["hide_tray_icon", "run_in_background"]),
+    (Sub::WindowsDialogs, &["dialog_windows_apps", "picker_see_through", "picker_sidebar_rail"]),
     (Sub::GeneralOps, &["notify_long_ops", "sound_long_ops", "status_clear_hours", "transfer_progress"]),
     (Sub::GeneralBackup, &[]),
     (Sub::GeneralSeasonal, &["seasonal_decor", "seasonal_decor_no_dock", "seasonal_desktop_snow", "seasonal_snow_density", "seasonal_snow_amount", "seasonal_snow_size", "seasonal_snow_speed", "seasonal_snow_sway"]),
@@ -307,7 +310,6 @@ pub(crate) const FIELDS_ON: &[(Sub, &[&str])] = &[
     (Sub::DockMiddle, &["dock_app_badges", "dock_app_menu", "dock_apps_where", "dock_attention_bounce", "dock_compact_when_thin", "dock_hide_downloads", "dock_hide_recycle_bin", "dock_hover_previews", "dock_ignored_apps", "dock_middle_low", "dock_pins_main_only", "dock_preview_middle_close", "dock_recent_apps", "dock_running_divider", "dock_thin_when_maximized", "dock_window_title_size"]),
     (Sub::DockRight, &["dock_battery_block", "dock_battery_level", "dock_calendar_url", "dock_cc_hidden", "dock_clock_hide_date", "dock_clock_seconds", "dock_monitor_brightness", "dock_own_calendar", "dock_own_control_centre", "dock_own_notifications", "dock_status_hidden", "dock_status_order", "dock_volume_preview_sound", "dock_volume_right_click_menu"]),
     (Sub::Desktop, &["desktop_copy_windows", "desktop_corner_radius", "desktop_icon_control_panel", "desktop_icon_network", "desktop_icon_recycle_bin", "desktop_icon_this_pc", "desktop_icon_user_files", "desktop_live_wallpaper", "desktop_show_icons", "shell_desktop_cover"]),
-    (Sub::Integration, &["catch_explorer_windows", "dialog_windows_apps", "picker_see_through", "picker_sidebar_rail"]),
     (Sub::LookWindow, &["directlook_enabled", "look_pictures_open", "space_quicklook"]),
     (Sub::LookContent, &[]),
     (Sub::LookTypes, &[]),
