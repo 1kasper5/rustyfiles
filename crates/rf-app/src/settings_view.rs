@@ -6307,11 +6307,17 @@ fn shortcut_grid(p: &Palette, entries: Vec<(&'static str, &'static str, String)>
     let conflicts = crate::keymap_editor::conflicts(&entries, user_keys);
     // (design 1.9.1: the hundred commands were one unsorted grid; now one grid per group, and a clash is named on top, where it is
     // seen without scrolling through them all)
-    let mut clashes: Vec<String> = entries
+    // (`conflicts` holds a clash from both of its commands: each pair is named once, in a set order, not as "A = B · B = A")
+    let mut pairs: Vec<(&str, &str)> = entries
         .iter()
-        .filter_map(|(label, _, action)| conflicts.get(action).map(|other| format!("{} = {}", crate::i18n::t(label), crate::i18n::t(other))))
+        .filter_map(|(label, _, action)| conflicts.get(action).map(|other| {
+            let (a, b) = (crate::i18n::t(label), crate::i18n::t(other));
+            if a <= b { (a, b) } else { (b, a) }
+        }))
         .collect();
-    clashes.sort();
+    pairs.sort();
+    pairs.dedup();
+    let clashes: Vec<String> = pairs.into_iter().map(|(a, b)| format!("{a} = {b}")).collect();
     let mut groups: Vec<Vec<AnyElement>> = (0..SHORTCUT_GROUPS.len()).map(|_| Vec::new()).collect();
     for (i, (label, keys, action)) in entries.into_iter().enumerate() {
         let group = shortcut_group(&action).unwrap_or(SHORTCUT_GROUPS.len() - 1);
