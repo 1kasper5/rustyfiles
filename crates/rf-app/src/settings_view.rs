@@ -103,6 +103,9 @@ struct Ui {
     opened_by_switch: HashSet<&'static str>,
     /// The search box above the pages (made at the first draw: it needs a window).
     search: Option<Entity<rf_ui::input::InputState>>,
+    /// The filter box over the shortcut list (issue 5004): made when the page is drawn, and gone when a place of Settings is opened.
+    shortcut_box: Option<Entity<rf_ui::input::InputState>>,
+    shortcut_filter: ShortcutFilter,
     /// One focus handle per HyperGlass slider (made at the first draw, kept so the arrow keys have something to be focused on).
     hg_focus: Vec<FocusHandle>,
     /// How wide the Settings pane was at its last paint, logical px (0: not painted yet). The list of pages is drawn as a strip of
@@ -159,7 +162,7 @@ fn ui(cx: &mut App) -> &mut Ui {
         let last = cx.try_global::<Settings>().map(|s| s.settings_page.clone()).unwrap_or_default();
         let at = nav::place_from_arg(&last).place.filter(|p| p.sub.is_some_and(nav::on_this_system)).unwrap_or(Place::sub(Sub::Overview));
         let focus_search = at.sub == Some(Sub::Overview);
-        cx.set_global(Ui { at, query_now: String::new(), result_for: None, open: HashSet::new(), opened_by_switch: HashSet::new(), search: None, hg_focus: Vec::new(), pane_w: 0.0, searched: None, link: None, focus_search, filter: None, filter_page: None });
+        cx.set_global(Ui { at, query_now: String::new(), result_for: None, open: HashSet::new(), opened_by_switch: HashSet::new(), search: None, shortcut_box: None, shortcut_filter: ShortcutFilter::default(), hg_focus: Vec::new(), pane_w: 0.0, searched: None, link: None, focus_search, filter: None, filter_page: None });
     }
     cx.global_mut::<Ui>()
 }
@@ -928,6 +931,9 @@ pub fn open_place(place: Place, cx: &mut App) {
         }
     }
     ui(cx).at = place;
+    // The shortcut list is whole again whenever it is opened: a command picked from the search has its row there, whatever its
+    // filter box held (issue 5004).
+    ui(cx).shortcut_box = None;
 }
 
 /// The address `--settings=` takes for a sub-page: its page's in the new layout (design 4.13), else its old pair.
@@ -1765,6 +1771,12 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
     if page == Some(Page::Addons) {
         // (the store's theme search is an input, which needs the window)
         crate::addons_page::ensure_search(window, cx);
+    }
+    if at.sub == Some(Sub::Shortcuts) && ui(cx).shortcut_box.is_none() {
+        // (the shortcut list's filter box is an input too)
+        let e = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Ada veya tuşa göre filtrele")));
+        cx.observe(&e, |_, cx| cx.refresh_windows()).detach();
+        ui(cx).shortcut_box = Some(e);
     }
     let s = cx.global::<Settings>().clone();
     // (what changed since the last draw goes into the Overview's "Recently changed")
@@ -6743,9 +6755,71 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     v
 }
 
-/// The shortcut editor's grid: every command with its keys.
+/// Whether a command of the shortcut list has every word of `query` in its name, as shown or in English, or in its keys as shown.
+fn shortcut_matches(query: &str, name: &str, keys: &str) -> bool {
+    let english = crate::i18n::english_of(name).unwrap_or("");
+    // (the list shows "Alt+←" and "Del"; `canon` has them the way they can be typed: "alt+left", "delete")
+    let text = rf_core::entry::fold_case(&format!("{name} {english} {keys} {}", crate::keymap_editor::canon(keys)));
+    query.split_whitespace().all(|w| text.contains(&rf_core::entry::fold_case(w)))
+}
+
+/// What the filter box over the shortcut list lets through (issue 5004).
+#[derive(Default)]
+struct ShortcutFilter {
+    query: String,
+    /// The commands shown since the text last changed. They stay when their keys change: a command found by its old keys would
+    /// leave the list the moment new ones are recorded, and nobody would see them, or that another command has them too.
+    shown: HashSet<String>,
+}
+
+impl ShortcutFilter {
+    fn set_query(&mut self, query: &str) {
+        if self.query != query {
+            *self = Self { query: query.to_string(), shown: HashSet::new() };
+        }
+    }
+
+    fn shows(&mut self, action: &str, name: &str, keys: &str) -> bool {
+        if self.shown.contains(action) {
+            return true;
+        }
+        let shows = shortcut_matches(&self.query, name, keys);
+        if shows {
+            self.shown.insert(action.to_string());
+        }
+        shows
+    }
+}
+
+/// The filter box over the shortcut list.
+fn shortcut_filter_box(p: &Palette, state: &Entity<rf_ui::input::InputState>) -> Div {
+    use rf_ui::input::Edit;
+    let emptied = state.clone();
+    div().px_4().pt_3().child(
+        div()
+            .w(px(280.))
+            .max_w_full()
+            // While a shortcut is recorded every key goes to the recorder: the first letter typed here would become the shortcut.
+            // (the press and not the box's focus event: a box that has the keyboard already gets no second one)
+            .capture_any_mouse_down(|_, window, cx| {
+                crate::keymap_editor::cancel(cx);
+                window.refresh();
+            })
+            // Esc empties the box; in an empty one it is the window's, as in every other box
+            .on_action(move |edit: &Edit, window, cx| {
+                if *edit == Edit::Escape && !emptied.read(cx).value().is_empty() {
+                    emptied.update(cx, |s, cx| s.set_value("", window, cx));
+                } else {
+                    cx.propagate();
+                }
+            })
+            .child(crate::text_menu::search(state, p)),
+    )
+}
+
+/// The shortcut editor's grid: every command with its keys, or those `filter` lets through.
 /// `capturing`: the command waiting for new keys. `user_keys`: the user's own keys of a command, in GPUI syntax.
-fn shortcut_grid(p: &Palette, entries: Vec<(&'static str, &'static str, String)>, capturing: Option<&str>, user_keys: &dyn Fn(&str) -> Option<String>) -> Div {
+fn shortcut_grid(p: &Palette, entries: Vec<(&'static str, &'static str, String)>, capturing: Option<&str>, user_keys: &dyn Fn(&str) -> Option<String>, filter: &mut ShortcutFilter) -> Div {
     let conflicts = crate::keymap_editor::conflicts(&entries, user_keys);
     // (design 1.9.1: the hundred commands were one unsorted grid; now one grid per group, and a clash is named on top, where it is
     // seen without scrolling through them all)
@@ -6781,6 +6855,10 @@ fn shortcut_grid(p: &Palette, entries: Vec<(&'static str, &'static str, String)>
         let named = crate::i18n::t(label);
         let named_keys = custom.as_deref().map(crate::keymap_editor::pretty).unwrap_or_else(|| keys.to_string());
         note_setting(named, (!named_keys.is_empty()).then_some(named_keys.as_str()));
+        // (the search lists every command, whatever the filter box holds)
+        if !collecting() && !filter.shows(&action, named, &named_keys) {
+            continue;
+        }
         let act = action.clone();
         let reset_act = action.clone();
         let row = h_flex()
@@ -6855,6 +6933,9 @@ fn shortcut_grid(p: &Palette, entries: Vec<(&'static str, &'static str, String)>
                 .text_color(p.danger)
                 .child(format!("{} {}", t!("Aynı kısayol:"), clashes.join(" · "))),
         );
+    }
+    if groups.iter().all(Vec::is_empty) {
+        out = out.child(div().px_2().py_1().text_sm().text_color(p.text_secondary).child(t!("Eşleşen komut yok")));
     }
     for (name, rows) in SHORTCUT_GROUPS.iter().zip(groups) {
         if rows.is_empty() {
@@ -6992,7 +7073,11 @@ fn while_running(p: &Palette, id: &'static str, s: &Settings, row: AnyElement) -
 fn actions(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     let capturing = crate::keymap_editor::capturing(cx);
     let entries = crate::command_palette::shortcut_entries();
-    let grid = shortcut_grid(p, entries, capturing.as_deref(), &|a| crate::keymap_editor::custom_keys(a, cx));
+    let filter_box = ui(cx).shortcut_box.clone();
+    let mut filter = std::mem::take(&mut ui(cx).shortcut_filter);
+    filter.set_query(filter_box.as_ref().map(|e| e.read(cx).value()).unwrap_or_default().trim());
+    let grid = shortcut_grid(p, entries, capturing.as_deref(), &|a| crate::keymap_editor::custom_keys(a, cx), &mut filter);
+    ui(cx).shortcut_filter = filter;
     let mut v = vec![
         shell(p)
             .child(card_body(
@@ -7003,6 +7088,7 @@ fn actions(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 None,
             ))
             .child(div().h(px(1.)).bg(p.divider))
+            .children(filter_box.map(|e| shortcut_filter_box(p, &e)))
             .child(grid)
             .into_any_element(),
         section(p, t!("Komut paleti")),
@@ -9774,12 +9860,87 @@ mod search_tests {
         crate::i18n::set(crate::i18n::Lang::Tr);
         COLLECT.with(|c| *c.borrow_mut() = Some(Vec::new()));
         COLLECT_AT.with(|a| a.set((Sub::Shortcuts, None)));
-        let _ = super::shortcut_grid(&Palette::light(), crate::command_palette::shortcut_entries(), None, &|_: &str| None);
+        // (all of them, although the filter box over the list holds a text that matches none: issue 5004)
+        let mut filter = super::ShortcutFilter { query: "no such command".into(), ..Default::default() };
+        let entries = crate::command_palette::shortcut_entries();
+        let count = entries.len();
+        let _ = super::shortcut_grid(&Palette::light(), entries, None, &|_: &str| None, &mut filter);
         let all = COLLECT.with(|c| c.borrow_mut().take()).unwrap_or_default();
         let titles = |q: &str| matching(all.clone(), q).into_iter().map(|f| f.title).collect::<Vec<_>>();
         assert!(titles("kopyala").iter().any(|t| t == "Kopyala"), "a command by its name: {:?}", titles("kopyala"));
         assert!(titles("ctrl+c").iter().any(|t| t == "Kopyala"), "a command by its keys: {:?}", titles("ctrl+c"));
         assert!(all.iter().all(|f| f.sub == Sub::Shortcuts), "every row is on the keyboard page");
+        assert_eq!(all.len(), count);
+    }
+
+    /// Issue 5004: the filter box over the shortcut list finds a command by its name, in the language shown and in English, and by
+    /// the keys it has now.
+    #[test]
+    fn the_shortcut_filter_finds_a_command_by_its_name_and_its_keys() {
+        use super::shortcut_matches as m;
+        crate::dock_page::while_turkish(|| {
+            assert!(m("", "Yapıştır", "Ctrl+V"), "an empty box shows everything");
+            assert!(m("yapış", "Yapıştır", "Ctrl+V"));
+            assert!(m("YAPIŞTIR", "Yapıştır", "Ctrl+V"));
+            assert!(m("paste", "Yapıştır", "Ctrl+V"), "the English name");
+            assert!(m("ctrl+v", "Yapıştır", "Ctrl+V"));
+            assert!(!m("ctrl+v", "Seçili klasöre yapıştır", "Ctrl+Shift+V"), "keys as they are written, not each on its own");
+            assert!(m("ctrl+shift", "Seçili klasöre yapıştır", "Ctrl+Shift+V"));
+            assert!(m("f5", "Yenile", "F5") && m("f5", "Diğer panele kopyala", "Shift+F5"));
+            // several words: each one, wherever it stands
+            assert!(m("paste shift", "Seçili klasöre yapıştır", "Ctrl+Shift+V"));
+            assert!(!m("paste shift", "Yapıştır", "Ctrl+V"));
+            // the arrows and Del, by the names people type
+            assert!(m("alt+left", "Geri", "Alt+←") && m("delete", "Geri dönüşüm kutusuna taşı", "Del"));
+            assert!(!m("paste", "Ayarlar", "Ctrl+,"));
+        });
+    }
+
+    /// The commands the filter box leaves in the list, with `custom` as the user's own keys.
+    fn filtered(filter: &mut super::ShortcutFilter, query: &str, custom: &dyn Fn(&str) -> Option<String>) -> Vec<String> {
+        filter.set_query(query);
+        crate::command_palette::shortcut_entries()
+            .into_iter()
+            .filter(|(label, keys, action)| {
+                let keys = custom(action).map(|k| crate::keymap_editor::pretty(&k)).unwrap_or_else(|| keys.to_string());
+                filter.shows(action, crate::i18n::t(label), &keys)
+            })
+            .map(|(_, _, action)| action)
+            .collect()
+    }
+
+    #[test]
+    fn the_shortcut_filter_goes_by_the_users_own_keys() {
+        crate::dock_page::while_turkish(|| {
+            let mut f = super::ShortcutFilter::default();
+            let none = |_: &str| None;
+            assert_eq!(filtered(&mut f, "", &none).len(), crate::command_palette::shortcut_entries().len());
+            assert!(filtered(&mut f, "no such command", &none).is_empty());
+            assert_eq!(filtered(&mut f, "f5", &none), ["Refresh", "CopyToOtherPane"]);
+            // Refresh moved to F9, and Properties without any shortcut: neither is found by the keys it had
+            let own = |a: &str| match a {
+                "Refresh" => Some("f9".to_string()),
+                "Properties" => Some(crate::keymap_editor::cleared_key(a)),
+                _ => None,
+            };
+            let mut f = super::ShortcutFilter::default();
+            assert_eq!(filtered(&mut f, "f9", &own), ["Refresh"]);
+            assert_eq!(filtered(&mut f, "f5", &own), ["CopyToOtherPane"]);
+            assert!(!filtered(&mut f, "alt+enter", &own).contains(&"Properties".to_string()));
+        });
+    }
+
+    /// A shortcut recorded in a filtered list: the row stays, with its new keys, until the text changes.
+    #[test]
+    fn a_command_stays_in_the_filtered_list_when_its_keys_change() {
+        crate::dock_page::while_turkish(|| {
+            let mut f = super::ShortcutFilter::default();
+            assert_eq!(filtered(&mut f, "f5", &|_: &str| None), ["Refresh", "CopyToOtherPane"]);
+            let recorded = |a: &str| (a == "Refresh").then(|| "f9".to_string());
+            assert_eq!(filtered(&mut f, "f5", &recorded), ["Refresh", "CopyToOtherPane"]);
+            filtered(&mut f, "f", &recorded);
+            assert_eq!(filtered(&mut f, "f5", &recorded), ["CopyToOtherPane"]);
+        });
     }
 
     // Linux has no Dock settings entries to search (#5071).
