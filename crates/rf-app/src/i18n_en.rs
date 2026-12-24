@@ -3857,6 +3857,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Yalnızca “{x}” açıkken işe yarar.", "Works only while ‘{x}’ is on."),
     ("Bunu kullanmak için önce “{x}” ayarını açın.", "Turn on ‘{x}’ to use this."),
     ("Tek bölmeli bir sekme bunun için ikiye bölünür.", "A tab with one pane is split in two for it."),
+    ("Bu sayfa açıkken bu bilgisayarı herkes görür; sayfadan çıkınca önceki seçim geri gelir. Listeden yaptığınız seçim kalır.", "While this page is open, everyone can see this PC; when you leave it, the earlier choice comes back. A choice you make in the list stays."),
 ];
 
 

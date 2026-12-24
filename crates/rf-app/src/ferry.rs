@@ -856,7 +856,8 @@ pub(crate) fn send(peer: &Peer, paths: Vec<PathBuf>, cx: &mut App) {
 
 /// Settings > Ferry.
 pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
-    use crate::settings_view::{button, card, dropdown, needs_on, section, switch};
+    use crate::settings_spec::note_line;
+    use crate::settings_view::{button, card, card_body, dropdown, needs_on, section, shell, switch};
     let on = s.ferry_enabled;
     let mut v = vec![card(
         p,
@@ -877,12 +878,15 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     if let Some(problem) = problem {
         v.push(card(p, L::TriangleAlert, t!("Yakındaki cihazlar aranamıyor"), Some(problem.as_str()), div().into_any_element()));
     }
-    v.push(need(card(
+    // While Ferry runs, this page on screen shows the PC to everyone (`page_seen`), so the list reads Everyone though nobody picked
+    // it: the line says why, and that leaving the page puts the earlier choice back (design 1.10; it was silent).
+    let seen_by_all = nearby.is_some();
+    v.push(need(shell(p).child(card_body(
         p,
         L::Eye,
-        t!("Bu bilgisayarı kimler görebilir"),
-        Some(t!("Herkes seçeneği 10 dakika sürer, sonra yalnız güvenilir cihazlara döner. Eşleşmemiş bir cihazdan dosya almak ya da onunla eşleşmek için Herkes seçili olmalı.")),
-        dropdown(
+        t!("Bu bilgisayarı kimler görebilir").into(),
+        Some(t!("Herkes seçeneği 10 dakika sürer, sonra yalnız güvenilir cihazlara döner. Eşleşmemiş bir cihazdan dosya almak ya da onunla eşleşmek için Herkes seçili olmalı.").into()),
+        Some(dropdown(
             "ferry-vis",
             p,
             s.ferry_visibility,
@@ -895,8 +899,10 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 s.ferry_visibility = v;
                 CHOSEN.store(true, Ordering::Relaxed);
             },
-        ),
-    )));
+        )),
+    ))
+    .when(seen_by_all, |d| d.child(note_line(p, t!("Bu sayfa açıkken bu bilgisayarı herkes görür; sayfadan çıkınca önceki seçim geri gelir. Listeden yaptığınız seçim kalır."), false)))
+    .into_any_element()));
     let name = name_of(s);
     v.push(need(card(
         p,
