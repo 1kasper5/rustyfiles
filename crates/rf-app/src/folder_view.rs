@@ -2063,6 +2063,8 @@ pub struct FolderView {
     scroll: UniformListScrollHandle,
     // Inactive tabs leave the element tree, but their settings scroll position lives with the pane.
     settings_scroll: ScrollHandle,
+    /// Settings is what this view drew last (`settings_view::entered` is told when it becomes so).
+    settings_shown: bool,
     /// A wheel click's auto-scroll while it runs (see [`FolderView::begin_autoscroll`]).
     autoscroll: Option<AutoScroll>,
     /// A drag held near the list's top or bottom edge: the scroll's speed (pixels a frame, negative up) and when a drag event
@@ -2619,6 +2621,7 @@ impl FolderView {
             _load_task: None,
             scroll: UniformListScrollHandle::new(),
             settings_scroll: ScrollHandle::new(),
+            settings_shown: false,
             autoscroll: None,
             drag_edge: None,
             ring: Default::default(),
@@ -14833,6 +14836,11 @@ impl Render for FolderView {
         if self.view_mode == ViewMode::Details {
             self.refresh_auto_cols(window, cx);
         }
+        let on_settings = *self.location() == Location::Settings;
+        if on_settings && !self.settings_shown {
+            crate::settings_view::entered(cx);
+        }
+        self.settings_shown = on_settings;
         let content = match self.location() {
             Location::Home => {
                 let page = self.render_home(&p, window, cx);
