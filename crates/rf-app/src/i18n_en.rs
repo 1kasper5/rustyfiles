@@ -3508,7 +3508,7 @@ pub const EN: &[(&str, &str)] = &[
     ("HyperMouse", "HyperMouse"),
     ("Her yerden arama: kısayolu, web araması, yer imleri", "Search from anywhere: its shortcut, web search, bookmarks"),
     ("Klasörlerde arama", "Search in folders"),
-    ("Klasörlerde arama, hızlı arama dizini", "Searching in folders, the fast search index"),
+    ("Windows Arama dizini, rustyfiles'ın ad dizini, dizine alınan diskler ve klasörler", "The Windows Search index, rustyfiles' name index, the drives and folders it covers"),
     ("Dock'u açma, boyutu, konumu, gizlenmesi, görünüşü", "Turning the Dock on, its size, position, hiding, look"),
     ("Dock: sol ada", "Dock: left island"),
     ("Başlat, arama, hava durumu", "Start, search, weather"),

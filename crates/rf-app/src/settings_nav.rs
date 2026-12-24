@@ -189,7 +189,7 @@ pub static SUBS: [SubInfo; 59] = [
     // own page, as the user and the main session agreed on 2026-12-13
     s(Sub::HyperMouse, Cat::Input, L::MousePointer, "HyperMouse", "İmleç hareket bulanıklığı, sallayınca büyüyen imleç", true),
     s(Sub::HyperSearch, Cat::Search, L::Search, "HyperSearch", "Her yerden arama: kısayolu, web araması, yer imleri", true),
-    s(Sub::FileSearch, Cat::Search, L::FileSearch, "Klasörlerde arama", "Klasörlerde arama, hızlı arama dizini", true),
+    s(Sub::FileSearch, Cat::Search, L::FileSearch, "Klasörlerde arama", "Windows Arama dizini, rustyfiles'ın ad dizini, dizine alınan diskler ve klasörler", true),
     s(Sub::DockGeneral, Cat::Shell, L::PanelBottom, "Dock", "Dock'u açma, neleri üstlendiği, boyutu, yeri, gizlenmesi", true),
     // (the 48-row Dock page split in two, design 1.3.2: its look and its behaviour)
     s(Sub::DockLook, Cat::Shell, L::Palette, "Dock'un görünüşü", "Dock tarzı, simgelerin boyutu ve büyümesi, köşeler, yazılar, hareket", true),
