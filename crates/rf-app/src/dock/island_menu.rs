@@ -864,7 +864,7 @@ fn label(row: Row) -> (Option<L>, String, Option<&'static str>) {
         Row::LockIcons => (None, t!("Simgeleri kilitle").to_string(), None),
         Row::Labels => (None, t!("İkonların altında adlar").to_string(), None),
         Row::Magnify(DockMagnify::Off) => (None, t!("Kapalı").to_string(), None),
-        Row::Magnify(DockMagnify::Highlight) => (None, t!("Highlight").to_string(), None),
+        Row::Magnify(DockMagnify::Highlight) => (None, t!("Yalnızca vurgu").to_string(), None),
         Row::Magnify(DockMagnify::Subtle) => (None, t!("Hafif").to_string(), None),
         Row::Magnify(DockMagnify::Full) => (None, t!("Tam").to_string(), None),
         Row::DockSettings => (Some(L::Settings), t!("Dock ayarları").to_string(), None),

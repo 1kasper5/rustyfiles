@@ -1050,14 +1050,14 @@ pub(crate) const LABELS: &[(&str, &str, Shown)] = &[
     ("language", "Dil", Shown::Name),
     ("quick_setup_closed", "Hızlı kurulum", Shown::Name),
     ("tips_off", "Öneriler", Shown::Flipped),
-    ("hide_tray_icon", "Hide system tray icon", Shown::Switch),
+    ("hide_tray_icon", "Tepsi simgesini gizle", Shown::Switch),
     ("run_in_background", "Pencere kapatılınca arka planda çalışmaya devam et", Shown::Switch),
     ("notify_long_ops", "Uzun işlemler bitince bildirim göster", Shown::Switch),
     ("sound_long_ops", "Uzun işlemler bitince ses çal", Shown::Switch),
     ("status_clear_hours", "Biten işlemleri temizle", Shown::Name),
     ("transfer_progress", "Aktarım ilerlemesi", Shown::Name),
     ("seasonal_decor", "Yılbaşı süsleri", Shown::Switch),
-    ("seasonal_decor_no_dock", "No decorations on the Dock", Shown::Switch),
+    ("seasonal_decor_no_dock", "Dock'ta süs olmasın", Shown::Switch),
     ("background_opacity", "Görünürlük", Shown::Name),
     ("font", "Yazı tipi", Shown::Name),
     ("hg_freeze_behind", "Odakta değilken camı dondur", Shown::Switch),
@@ -1341,7 +1341,7 @@ pub(crate) fn struct_fields() -> Vec<&'static str> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use std::collections::HashSet;
+    use std::collections::{HashMap, HashSet};
 
     /// Guard 1 of the design (5.2): every field of `Settings` has exactly one home in the table, and the table names nothing
     /// else. A new field fails here until it is placed.
@@ -1529,8 +1529,7 @@ pub(crate) mod tests {
         for (field, title, _) in LABELS {
             assert!(seen.insert(*field), "{field} has two labels");
             assert!(reset.contains(field), "{field} is reset by no page: it never shows in a page reset's list");
-            // (two titles are still English-only sources, design 2.5: they show as they are)
-            assert!(en.contains(title) || title.is_ascii(), "no English for the label {title:?}");
+            assert!(en.contains(title), "no English for the label {title:?}");
             let lit = format!("t!(\"{}\")", title.replace('"', "\\\""));
             let near = src.match_indices(&lit).any(|(i, _)| {
                 let end = (i + lit.len() + 1300).min(src.len());
@@ -1616,5 +1615,77 @@ pub(crate) mod tests {
             let rest = changed.len() - RESET_LINES;
             assert_eq!(lines.last().unwrap(), &format!("ve {rest} ayar daha"));
         });
+    }
+    /// The `t!()` sources of the Settings pages, as they stand in the code: (file, line, source with its escapes undone).
+    fn page_texts() -> Vec<(&'static str, usize, String)> {
+        let files = [
+            ("settings_view.rs", include_str!("settings_view.rs")),
+            ("dock_page.rs", include_str!("dock_page.rs")),
+            ("desktop_page.rs", include_str!("desktop_page.rs")),
+            ("addons_page.rs", include_str!("addons_page.rs")),
+            ("open_rules_page.rs", include_str!("open_rules_page.rs")),
+            ("settings_spec.rs", include_str!("settings_spec.rs")),
+            ("settings_search.rs", include_str!("settings_search.rs")),
+            ("settings_related.rs", include_str!("settings_related.rs")),
+        ];
+        let mut out = Vec::new();
+        for (name, src) in files {
+            for (i, _) in src.match_indices("t!(\"") {
+                // (`format!(` ends in the same letters)
+                if src[..i].chars().next_back().is_some_and(|c| c.is_alphanumeric() || c == '_') {
+                    continue;
+                }
+                let mut text = String::new();
+                let mut chars = src[i + 4..].chars();
+                while let Some(c) = chars.next() {
+                    match c {
+                        '"' => break,
+                        '\\' => match chars.next() {
+                            Some('n') => text.push('\n'),
+                            Some(e) => text.push(e),
+                            None => break,
+                        },
+                        c => text.push(c),
+                    }
+                }
+                out.push((name, src[..i].lines().count(), text));
+            }
+        }
+        out
+    }
+
+    /// Guard 8 of the design (5.2): every text of the Settings pages, and every page and category name, has its English, and none is
+    /// an English text standing in for the Turkish source. Such a source shows in English in all 47 languages, because the
+    /// translations are made from the Turkish (design 2.5; there were sixteen, "Hide system tray icon" among them). The names in
+    /// `SAME_IN_BOTH` read the same in Turkish and English; the list may only get shorter.
+    #[test]
+    fn every_settings_text_has_a_turkish_source_and_its_english() {
+        const SAME_IN_BOTH: &[&str] = &[
+            "Dock", "Alt+Tab", "HyperTask", "HyperSearch", "HyperMouse", "HyperDownload", "Ferry", "inalterm", "hypersnip", "hyperdrive",
+            "Terminal", "Normal", "SATA SSD", "NVMe SSD",
+        ];
+        let en: HashMap<&str, &str> = crate::i18n_en::EN.iter().copied().collect();
+        let mut texts = page_texts();
+        for i in crate::settings_nav::SUBS.iter() {
+            texts.push(("settings_nav.rs", 0, i.name.to_string()));
+            texts.push(("settings_nav.rs", 0, i.blurb.to_string()));
+        }
+        for c in crate::settings_nav::CATS.iter() {
+            texts.push(("settings_nav.rs", 0, c.2.to_string()));
+        }
+        assert!(texts.len() > 1000, "the pages' texts were read ({})", texts.len());
+        let mut used = HashSet::new();
+        for (file, line, text) in &texts {
+            // (a name needs no English line: `t` gives the source back when there is none)
+            if SAME_IN_BOTH.contains(&text.as_str()) {
+                used.insert(text.as_str());
+                continue;
+            }
+            let english = en.get(text.as_str()).unwrap_or_else(|| panic!("{file}:{line}: no English for {text:?}"));
+            assert!(*english != text.as_str(), "{file}:{line}: {text:?} is English in the Turkish source");
+        }
+        for name in SAME_IN_BOTH {
+            assert!(used.contains(name), "{name:?} is no longer a Settings text: take it off the list");
+        }
     }
 }

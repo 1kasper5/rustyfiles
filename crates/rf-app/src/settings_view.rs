@@ -3173,8 +3173,8 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     v.push(card(
         p,
         L::PanelBottom,
-        t!("No decorations on the Dock"),
-        Some(t!("The Dock and its Start menu stay without snow and frost, while the file manager's windows and HyperSearch keep the decorations.")),
+        t!("Dock'ta süs olmasın"),
+        Some(t!("Dock ve Başlat menüsü kar ve buz olmadan kalır; dosya yöneticisinin pencereleri ve HyperSearch süslerini korur.")),
         sw("seasonal-decor-no-dock", p, s.seasonal_decor_no_dock, |s, v| s.seasonal_decor_no_dock = v),
     ));
     // snow falling over the desktop (seasonal.rs): its own switch, off by default, because it moves and asks for frames
@@ -4817,23 +4817,23 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     v.push((ag(AppearanceGroup::Preview), card(
         p,
         L::Play,
-        t!("Auto-play videos in preview"),
-        Some(t!("Automatically start playing video files when selected in the preview pane")),
+        t!("Videolar kendiliğinden oynasın"),
+        Some(t!("Önizleme panelinde seçilen video dosyaları kendiliğinden oynamaya başlar")),
         sw("preview-autoplay-video", p, s.preview_autoplay_video, |s, v| s.preview_autoplay_video = v),
     )));
     v.push((ag(AppearanceGroup::Preview), card(
         p,
         L::PanelRight,
-        t!("Narrow window preview"),
-        Some(t!("Preview pane behavior on narrow or vertical monitors: Close, Float over list, or Normal (always open)")),
+        t!("Pencere darken önizleme paneli"),
+        Some(t!("Dar ya da dikey ekranlarda önizleme panelinin ne yapacağı")),
         dropdown(
             "preview-narrow-mode",
             p,
             s.preview_narrow_mode,
             vec![
-                (crate::settings::NarrowPreviewMode::Hide, t!("Kapat").into()),
-                (crate::settings::NarrowPreviewMode::Float, t!("Float").into()),
-                (crate::settings::NarrowPreviewMode::Normal, t!("Normal (always open)").into()),
+                (crate::settings::NarrowPreviewMode::Hide, t!("Kapanır").into()),
+                (crate::settings::NarrowPreviewMode::Float, t!("Listenin üstünde yüzer").into()),
+                (crate::settings::NarrowPreviewMode::Normal, t!("Yerinde kalır").into()),
             ],
             |s, v| s.preview_narrow_mode = v,
         ),
@@ -5661,7 +5661,7 @@ fn layout(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 (t!("Son commit mesajı"), c.git_message, |s, v| s.columns.git_message = v),
                 (t!("Commit yazarı"), c.git_author, |s, v| s.columns.git_author = v),
                 (t!("Commit tarihi"), c.git_date, |s, v| s.columns.git_date = v),
-                (t!("Commit hash"), c.git_hash, |s, v| s.columns.git_hash = v),
+                (t!("Commit kimliği"), c.git_hash, |s, v| s.columns.git_hash = v),
             ];
             rows.into_iter()
                 .enumerate()
@@ -7265,8 +7265,8 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     v.push(card(
         p,
         L::ScanEye,
-        t!("Space opens Seer"),
-        Some(t!("Seer is a separate app available from 1218.io or the Microsoft Store. An open preview follows the selection.")),
+        t!("Boşluk Seer'i açsın"),
+        Some(t!("Seer ayrı bir uygulamadır, 1218.io'dan ya da Microsoft Store'dan alınır. Açık bir önizleme seçimi izler.")),
         switch("space-seer", p, seer, move |_, cx| {
             settings::update(cx, |s| {
                 s.space_seer = !seer;
@@ -7645,8 +7645,8 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 // Separate switch so background mode can keep running without showing a tray icon (issue 2504).
                 vec![Kid::of(sub(
                     &pp,
-                    t!("Hide system tray icon"),
-                    Some(t!("Keep running in the background without showing an icon in the notification area")),
+                    t!("Tepsi simgesini gizle"),
+                    Some(t!("Tepside simge göstermeden arka planda çalışmayı sürdürür")),
                     switch("hide-tray-icon", &pp, hide_tray, move |_, cx| settings::update(cx, |s| s.hide_tray_icon = !hide_tray)),
                 ))]
             },
@@ -9773,7 +9773,7 @@ mod placement_tests {
         assert_eq!(on("advanced", "Klasörleri başka bir program açıyor").as_deref(), Some("WindowsExplorer"));
         assert_eq!(on("advanced", "Explorer'da açılan klasör pencereleri").as_deref(), Some("WindowsExplorer"));
         assert_eq!(on("advanced", "Pencere kapatılınca arka planda çalışmaya devam et").as_deref(), Some("WindowsStartup"));
-        assert_eq!(on("advanced", "Hide system tray icon").as_deref(), Some("WindowsStartup"));
+        assert_eq!(on("advanced", "Tepsi simgesini gizle").as_deref(), Some("WindowsStartup"));
         assert_eq!(on("advanced", "Aç / Kaydet pencerelerinde rustyfiles").as_deref(), Some("WindowsDialogs"));
         assert_eq!(on("advanced", "Windows'un Aç / Kaydet penceresini alan programlar").as_deref(), Some("WindowsDialogs"));
         assert_eq!(on("advanced", "Kopyaları doğrula").as_deref(), Some("FilesCopy"));

@@ -219,8 +219,8 @@ pub(crate) fn entries() -> Vec<Entry> {
             Dock,
             dock,
             L::MoveVertical,
-            t!("Distance from the screen edge"),
-            Some(t!("How far the dock floats from the edge it stands at. At 0 it stands flush with the edge, so a pointer thrown to the very edge lands on the dock. The room kept for maximised windows follows it.")),
+            t!("Ekran kenarına uzaklık"),
+            Some(t!("Dock'un durduğu kenardan ne kadar açıkta durduğu. 0'da kenara bitişiktir; böylece kenara dek savrulan işaretçi Dock'un üstüne düşer. Büyütülmüş pencereler için ayrılan yer de buna uyar.")),
             Control::Pick(|s| s.dock_edge_gap, |s, v| s.dock_edge_gap = v, edge_gap_choices),
         ),
         e(
@@ -329,8 +329,8 @@ pub(crate) fn entries() -> Vec<Entry> {
             Dock,
             dock,
             L::Maximize,
-            // (English until the maintainer gives the Turkish; the line under the title shows the list, the example is in the title)
-            t!("Apps that never make the dock hide as for a full-screen game (for example FL64.exe, Lightshot.exe)"),
+            // (the line under the title shows the list, the example is in the title)
+            t!("Dock'u tam ekran bir oyundaki gibi hiç gizletmeyen uygulamalar (örneğin FL64.exe, Lightshot.exe)"),
             None,
             Control::Apps(|s| s.dock_fullscreen_ignored_apps.as_str(), |s, v| s.dock_fullscreen_ignored_apps = v),
         ),
@@ -636,8 +636,8 @@ pub(crate) fn entries() -> Vec<Entry> {
             Start,
             dock,
             L::Search,
-            t!("Win+S and Win+Q open the dock's search"),
-            Some(t!("The keys open the dock's search, as a click on it does, instead of Windows' search. Works while the Windows key opens rustyfiles' Start.")),
+            t!("Win+S ve Win+Q Dock'un aramasını açsın"),
+            Some(t!("Bu tuşlar Windows'un araması yerine, ona tıklamak gibi Dock'un aramasını açar. Windows tuşu rustyfiles Başlat'ını açarken çalışır.")),
             Control::Switch(|s| s.dock_win_search, |s, v| s.dock_win_search = v),
         ),
         e(
@@ -758,8 +758,8 @@ pub(crate) fn entries() -> Vec<Entry> {
             Apps,
             dock,
             L::Bell,
-            t!("Show the badges apps put on their taskbar buttons"),
-            Some(t!("A chat's unread count, for example, shows on its icon in the dock. Needs the tray icons; an app that was already running shows its badge after it is restarted.")),
+            t!("Uygulamaların düğmelerine koyduğu rozetler"),
+            Some(t!("Örneğin bir sohbetin okunmamış ileti sayısı Dock'taki simgesinde görünür. Tepsi simgeleri gerekir; zaten çalışan bir uygulama rozetini yeniden başlatılınca gösterir.")),
             Control::Switch(|s| s.dock_app_badges, |s, v| s.dock_app_badges = v),
         ),
         e(
@@ -990,8 +990,8 @@ pub(crate) fn entries() -> Vec<Entry> {
             Tray,
             dock,
             L::BatteryFull,
-            t!("Battery as a filled block"),
-            Some(t!("The battery button is a rounded block filled as far as the level, with the number in it and a bolt while charging, an exclamation mark when it is nearly empty, a leaf with battery saver. Only on computers with a battery.")),
+            t!("Pil dolu bir blok olarak"),
+            Some(t!("Pil düğmesi, doluluğu kadar dolan yuvarlak bir bloktur: içinde sayı, şarj olurken bir şimşek, bitmek üzereyken bir ünlem, pil tasarrufunda bir yaprak. Yalnızca pili olan bilgisayarlarda.")),
             Control::Switch(|s| s.dock_battery_block, |s, v| s.dock_battery_block = v),
         ),
         e(
@@ -1531,7 +1531,7 @@ fn reveal_delay_choices() -> Vec<(u8, String)> {
 }
 
 fn edge_gap_choices() -> Vec<(u8, String)> {
-    vec![(0, t!("Flush").into()), (2, "2 px".into()), (4, t!("Varsayılan").into()), (8, "8 px".into()), (12, "12 px".into()), (16, "16 px".into())]
+    vec![(0, t!("Kenara bitişik").into()), (2, "2 px".into()), (4, t!("Varsayılan").into()), (8, "8 px".into()), (12, "12 px".into()), (16, "16 px".into())]
 }
 
 fn radius_choices() -> Vec<(u8, String)> {
@@ -1539,7 +1539,7 @@ fn radius_choices() -> Vec<(u8, String)> {
 }
 
 fn magnify_choices() -> Vec<(DockMagnify, String)> {
-    vec![(DockMagnify::Off, t!("Kapalı").into()), (DockMagnify::Highlight, t!("Highlight").into()), (DockMagnify::Subtle, t!("Hafif").into()), (DockMagnify::Full, t!("Tam").into())]
+    vec![(DockMagnify::Off, t!("Kapalı").into()), (DockMagnify::Highlight, t!("Yalnızca vurgu").into()), (DockMagnify::Subtle, t!("Hafif").into()), (DockMagnify::Full, t!("Tam").into())]
 }
 
 fn maximized_backdrop_choices() -> Vec<(DockMaximizedBackdrop, String)> {
