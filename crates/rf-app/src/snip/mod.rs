@@ -588,7 +588,7 @@ fn close_notice(cx: &mut App) {
 pub fn settings_cards(p: &crate::theme::Palette, s: &Settings) -> Vec<AnyElement> {
     use rf_ui::IconName as L;
     vec![
-        crate::settings_view::section(p, t!("Ekran alıntısı")),
+        crate::settings_view::section(p, t!("Ekran alıntısı (rustyfiles'ın kendi)")),
         crate::settings_view::card(
             p,
             L::Scissors,

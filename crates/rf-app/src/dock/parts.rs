@@ -10,8 +10,8 @@
 //! settings file under the names they always had (`shell_desktop_cover`, `shell_hide_taskbar`, `shell_win_key`, `shell_own_switcher`,
 //! `shell_tray_host`, `shell_volume_keys`) as TROUBLESHOOTING OVERRIDES: the Dock page shows no switch for them. Their default is true.
 //!
-//! THE ONE EXCEPTION, since 2026-11-15: the desktop. Its own value has a switch on the Masaüstü page ("Windows'un kendi masaüstünü
-//! kullan"), because Windows' desktop under the dock is a thing people want on purpose (another program arranges their desktop,
+//! THE ONE EXCEPTION, since 2026-11-15: the desktop. Its own value has a switch on the Masaüstü page ("rustyfiles masaüstü", on
+//! for ours since M24; it was "Windows'un kendi masaüstünü kullan", on for Windows'), because Windows' desktop under the dock is a thing people want on purpose (another program arranges their desktop,
 //! issue 26) and the dock works with it. A desktop that is off is therefore not reported as "held off": with nothing else held,
 //! the Dock page shows no line and no "Hepsini aç" (which, where it is shown, turns everything on, the desktop too).
 //!
