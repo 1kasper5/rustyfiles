@@ -42,7 +42,7 @@ use crate::settings_nav::Sub;
 /// - `whats_new_seen`: the version whose "What's new" page was already decided on; resetting it would show the page again.
 /// - `dock_one_switch`: set once a build with the one switch has read the file; the parts it held off are `migrate`'s business.
 /// - `parts_unnamed_in_old_file`: serde-skipped, the migration's working set; never in the file to begin with.
-const KEEP_ALWAYS: &[&str] = &[
+pub(crate) const KEEP_ALWAYS: &[&str] = &[
 
     "strip_answered_ms", "discord_shown_ms", "discord_answered_ms", "discord_next_ms",
     "review_shown_ms", "review_answered_ms", "review_next_ms",
@@ -58,24 +58,30 @@ const KEEP_ALWAYS: &[&str] = &[
 /// (`settings_transfer::PRIVATE_KEYS`): the last session's tabs and panes, the searches typed, the folders the dialogs last
 /// opened in, the weather city, Ferry's name and inbox, the recent-items clearing moment, the window's placement — and the
 /// picker dialogs' remembered size and pane, the last search's globe position, and the sidebar click's own memory
-/// (`sidebar_folded`: "not a choice of Settings", the struct says so).
-const KEEP_PRIVATE: &[&str] = &[
+/// (`sidebar_folded`: "not a choice of Settings", the struct says so) — and what the user removed from Recent
+/// (`recent_hidden`, `recent_removed`, paths of this PC, kept out of an export too).
+/// `sidebar_groups` is kept by resets but still exported: the user's own groups are no setting a reset should take away.
+pub(crate) const KEEP_PRIVATE: &[&str] = &[
 
     "dialog_folders", "dialog_last_folders", "dock_weather_city", "ferry_inbox", "ferry_name", 
     "picker_preview_open", "picker_search_everywhere", "picker_size", "props_size", 
     "recent_cleared_ms", "saved_sessions", "search_history", "session_active", "session_panes", 
     "session_tab_marks", "session_tabs", "sidebar_folded", "window", "window_display", 
+    "recent_hidden", "recent_removed", "sidebar_groups",
 ];
 
 /// Fields that belong to no page: only the reset-all puts them back (the legacy switches are migrated on load, so the file
 /// already reads them as defaults and they hold nothing to reset), plus the state a control sets from elsewhere (the sidebar's
 /// width, the preview pane's size) and the drives' own places and icons, which the sidebar draws itself.
 /// Newer fields whose page is not mapped above yet: until a page lists them, only the reset-all puts them back.
-const ONLY_RESET_ALL: &[&str] = &[
+pub(crate) const ONLY_RESET_ALL: &[&str] = &[
 
     "dock_hide_places", "drive_place_icons", "drive_places", "explorer_sidebar_width", 
     "hd_pinned_top", "own_thumbnails", "restore_session", "sidebar_bin_in_list", 
     "accent_active_tab", "accent_address_bar", "accent_commandbar", "archive_choices", "details_name_only", "dialog_placement", "dock_backdrop_hide_maximized", "dock_bar_app_theme", "dock_hyperisland", "dock_hyperisland_lock_keys", "dock_icon_shadow", "dock_keep_thin_on_hover", "dock_middle_low", "dock_language_hint", "dock_left_centre", "dock_left_centre_space", "dock_reveal_delay", "dock_show_task_manager", "dock_start_app_overview", "dock_start_icon", "dock_tray_all_icons", "dock_volume_mixer", "dock_win_search", "dock_window_titles", "double_click_closes_tab", "folder_animations", "folder_size_on_hover", "heatmap_style", "hg_flat_maximized", "home_drives_list", "new_tabs_beside", "paste_image_format", "preview_autoplay_video", "preview_compare", "preview_narrow_mode", "quicklook_path", "shell_volume_keys", "sidebar_groups_on", "sidebar_recent", "snip_sound", "space_seer", "usb_stop_hotkey", "usb_stop_hotkey_keys", "vertical_tabs", "vertical_tabs_collapsed", "vertical_tabs_width",
+    // (the skipped update, HyperSearch's result cap and what a theme bundle replaced: no page resets them yet; the theme page's
+    // reset also clears `before_bundle`, see `reset_fields`)
+    "dismissed_update", "search_max_results", "before_bundle",
 ];
 
 /// The fields drawn on a sub-page: resetting that page puts exactly these back to their defaults.
@@ -258,14 +264,16 @@ const FIELD_NAMES: &[&str] = &[
     "desktop_copy_windows", "ferry_enabled", "ferry_visibility", "ferry_name", "ferry_inbox", 
     "hd_downloads", "ferry_auto_accept_trusted", "show_whats_new", "whats_new_seen", 
     "accent_active_tab", "accent_address_bar", "accent_commandbar", "archive_choices", "cursor_blur", "cursor_blur_hide", "cursor_blur_length", "cursor_blur_opacity", "cursor_blur_speed", "cursor_shake", "details_name_only", "dialog_placement", "dock_backdrop_hide_maximized", "dock_bar_app_theme", "dock_hyperisland", "dock_hyperisland_lock_keys", "dock_icon_shadow", "dock_keep_thin_on_hover", "dock_middle_low", "dock_language_hint", "dock_left_centre", "dock_left_centre_space", "dock_reveal_delay", "dock_show_task_manager", "dock_start_app_overview", "dock_start_icon", "dock_tray_all_icons", "dock_volume_mixer", "dock_win_search", "dock_window_titles", "double_click_closes_tab", "folder_animations", "folder_size_on_hover", "heatmap_style", "hg_flat_maximized", "home_drives_list", "new_tabs_beside", "paste_image_format", "preview_autoplay_video", "preview_compare", "preview_narrow_mode", "quicklook_path", "seasonal_decor_no_dock", "seasonal_reset_done", "shell_volume_keys", "sidebar_groups_on", "sidebar_recent", "snip_sound", "space_seer", "usb_stop_hotkey", "usb_stop_hotkey_keys", "vertical_tabs", "vertical_tabs_collapsed", "vertical_tabs_width",
+    "hide_tray_icon", "dock_opacity", "dock_switcher_glass", "dock_fullscreen_ignored_apps", "dismissed_update",
+    "search_max_results", "before_bundle", "sidebar_groups", "recent_hidden", "recent_removed",
 ];
 
 /// The fields each sub-page draws (see the module doc). Fields drawn on no page are in [`ONLY_RESET_ALL`] (reset by the
 /// reset-all alone) or kept ([`KEEP_ALWAYS`] / [`KEEP_PRIVATE`]).
-const FIELDS_ON: &[(Sub, &[&str])] = &[
+pub(crate) const FIELDS_ON: &[(Sub, &[&str])] = &[
 
     (Sub::GeneralLanguage, &["binary_prefixes", "date_format", "decimal_sizes", "language", "quick_setup_closed", "startup", "tips_off"]),
-    (Sub::GeneralStartup, &["quick_setup_closed", "run_in_background", "startup", "startup_pages", "tips_off"]),
+    (Sub::GeneralStartup, &["hide_tray_icon", "quick_setup_closed", "run_in_background", "startup", "startup_pages", "tips_off"]),
     (Sub::GeneralOps, &["notify_long_ops", "sound_long_ops", "status_clear_hours", "transfer_progress"]),
     (Sub::GeneralBackup, &[]),
     (Sub::GeneralSeasonal, &["seasonal_decor", "seasonal_decor_no_dock", "seasonal_desktop_snow", "seasonal_snow_density", "seasonal_snow_amount", "seasonal_snow_size", "seasonal_snow_speed", "seasonal_snow_sway"]),
@@ -294,7 +302,7 @@ const FIELDS_ON: &[(Sub, &[&str])] = &[
     (Sub::HyperMouse, &["cursor_blur", "cursor_blur_hide", "cursor_blur_length", "cursor_blur_opacity", "cursor_blur_speed", "cursor_shake"]),
     (Sub::HyperSearch, &["quick_search", "quick_search_bar", "quick_search_bar_moved", "quick_search_bookmarks", "quick_search_file_limit", "quick_search_keys", "quick_search_recent", "web_search"]),
     (Sub::FileSearch, &["index_clouds", "index_drives", "index_excluded", "index_hard_drives", "name_index", "search_index"]),
-    (Sub::DockGeneral, &["dock_adaptive_tone", "dock_all_monitors", "dock_apps_left", "dock_autohide", "dock_autohide_delay", "dock_autohide_slide", "dock_autohide_windows", "dock_backdrop_always", "dock_corner_radius", "dock_edge_gap", "dock_enabled", "dock_gap_menu", "dock_hypertask", "dock_labels", "dock_text_color", "dock_lively", "dock_lock_icons", "dock_magnify", "dock_maximized_backdrop", "dock_minimize_flight", "dock_opaque", "dock_performance", "dock_pins_left", "dock_position", "dock_preview_size", "dock_reserve", "dock_scroll_volume", "dock_scroll_volume_overall", "dock_show_desktop", "dock_side_same", "dock_side_size", "dock_side_tall", "dock_size", "dock_start_grow", "dock_switcher_hover_selects", "dock_switcher_leave_grave", "dock_tray_compact", "dock_tray_two_rows", "dock_weather_location", "shell_desktop_cover", "shell_hide_taskbar", "shell_own_switcher", "shell_taskbar_fully_hidden", "shell_tray_host", "shell_win_key"]),
+    (Sub::DockGeneral, &["dock_adaptive_tone", "dock_all_monitors", "dock_apps_left", "dock_autohide", "dock_autohide_delay", "dock_autohide_slide", "dock_autohide_windows", "dock_backdrop_always", "dock_corner_radius", "dock_edge_gap", "dock_enabled", "dock_fullscreen_ignored_apps", "dock_gap_menu", "dock_hypertask", "dock_labels", "dock_text_color", "dock_lively", "dock_lock_icons", "dock_magnify", "dock_maximized_backdrop", "dock_minimize_flight", "dock_opaque", "dock_opacity", "dock_performance", "dock_pins_left", "dock_position", "dock_preview_size", "dock_reserve", "dock_scroll_volume", "dock_scroll_volume_overall", "dock_show_desktop", "dock_side_same", "dock_side_size", "dock_side_tall", "dock_size", "dock_start_grow", "dock_switcher_glass", "dock_switcher_hover_selects", "dock_switcher_leave_grave", "dock_tray_compact", "dock_tray_two_rows", "dock_weather_location", "shell_desktop_cover", "shell_hide_taskbar", "shell_own_switcher", "shell_taskbar_fully_hidden", "shell_tray_host", "shell_win_key"]),
     (Sub::DockLeft, &["dock_own_start", "dock_power_skip_confirmation", "dock_search", "dock_search_hypersearch", "dock_start_main_only", "dock_start_recommended", "dock_start_size", "dock_weather_location"]),
     (Sub::DockMiddle, &["dock_app_badges", "dock_app_menu", "dock_apps_where", "dock_attention_bounce", "dock_compact_when_thin", "dock_hide_downloads", "dock_hide_recycle_bin", "dock_hover_previews", "dock_ignored_apps", "dock_middle_low", "dock_pins_main_only", "dock_preview_middle_close", "dock_recent_apps", "dock_running_divider", "dock_thin_when_maximized", "dock_window_title_size"]),
     (Sub::DockRight, &["dock_battery_block", "dock_battery_level", "dock_calendar_url", "dock_cc_hidden", "dock_clock_hide_date", "dock_clock_seconds", "dock_monitor_brightness", "dock_own_calendar", "dock_own_control_centre", "dock_own_notifications", "dock_status_hidden", "dock_status_order", "dock_volume_preview_sound", "dock_volume_right_click_menu"]),
@@ -338,6 +346,11 @@ mod tests {
         let table = toml::Table::try_from(Settings::default()).unwrap();
         let renamed: Vec<&str> = table.keys().map(String::as_str).filter(|k| !FIELD_NAMES.contains(k)).collect();
         assert!(renamed.is_empty(), "keys of the default's table that FIELD_NAMES does not name (a serde rename?): {renamed:?}");
+        // and against the struct's source, which also sees the fields that write no key at their default (ten of them were
+        // missing from FIELD_NAMES until the settings redesign's first step, so this test passed without them)
+        let in_struct = crate::settings_spec::struct_fields();
+        let unnamed: Vec<&str> = in_struct.iter().copied().filter(|f| !FIELD_NAMES.contains(f)).collect();
+        assert!(unnamed.is_empty(), "fields of struct Settings that FIELD_NAMES does not name: {unnamed:?}");
     }
 
     /// A reset puts a page's fields back and leaves the rest: a field of another page, and the language, stay.
@@ -375,6 +388,8 @@ mod tests {
         s.search_history = vec!["secret".into()];
         s.session_tabs = vec!["C:\\".into()];
         s.dock_weather_city = "Erzincan".into();
+        s.sidebar_groups = vec![crate::settings::SidebarGroup { name: "Work".into(), ..Default::default() }];
+        s.recent_removed = vec![("C:\\x".into(), 1)];
         reset_all_fields(&mut s);
         assert!(s.delete_to_bin);
         assert_eq!(s.language, crate::i18n::Lang::En);
@@ -386,6 +401,8 @@ mod tests {
         assert_eq!(s.search_history, vec![String::from("secret")], "the history stayed");
         assert_eq!(s.session_tabs, vec![String::from("C:\\")], "the saved tabs stayed (issue 2143)");
         assert_eq!(s.dock_weather_city, "Erzincan");
+        assert_eq!(s.sidebar_groups.len(), 1, "the user's own sidebar groups stayed");
+        assert_eq!(s.recent_removed.len(), 1, "what was taken off Recent stayed");
         let table = toml::Table::try_from(&s).unwrap();
         assert_eq!(table.get("delete_to_bin"), Some(&toml::Value::Boolean(true)), "a reset field goes back to its default in the file");
     }
