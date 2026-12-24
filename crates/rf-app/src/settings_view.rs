@@ -1773,7 +1773,9 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
                 // (while results are shown: how many are in this category, and a category with none dimmed, still a click away)
                 let hits = counts.as_ref().map(|c| c.get(&cat).copied().unwrap_or(0));
                 let dim = hits == Some(0);
-                let row = nav_row(selected, crate::glass::key_of(&i), 36.)
+                // (each kind of row its own key: a bare index hashes like the `Sub` of that discriminant, and the lens took a
+                // category row and a page row with the same key for one row scrolled, showing its stand-in instead of sliding)
+                let row = nav_row(selected, crate::glass::key_of(&("cat", i)), 36.)
                     .when(!strip, |d| d.px_3())
                     .when(strip, |d| d.justify_center())
                     .child(Icon::new(icon).size(icon::MD).text_color(if open { p.accent } else if dim { p.text_tertiary } else { p.text_secondary }))
@@ -1793,7 +1795,7 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
             NavRow::Page(info) => {
                 let sub = info.sub;
                 // (indented 28 px past the category's own padding, no icon: design 4.2)
-                let row = nav_row(at.sub == Some(sub), crate::glass::key_of(&sub), 32.)
+                let row = nav_row(at.sub == Some(sub), crate::glass::key_of(&("page", sub)), 32.)
                     .pl(px(40.))
                     .pr_3()
                     .child(
