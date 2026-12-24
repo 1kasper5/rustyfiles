@@ -904,7 +904,7 @@ mod tests {
         ("Varsayılan dosya yöneticisi olarak ayarla", Sub::WindowsExplorer),
         ("Windows kabuğu olarak rustyfiles (deneysel)", Sub::WindowsExplorer),
         ("Boşluk QuickLook'u açsın", Sub::LookWindow),
-        ("Güncelleme kanalı", Sub::About),
+        ("Güncelleme kanalı", Sub::Updates),
         ("Düzenini değiştirdiğiniz klasörler kendi düzenini korur", Sub::FilesLayout),
     ];
 

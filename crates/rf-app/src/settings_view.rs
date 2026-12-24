@@ -667,8 +667,10 @@ const SOURCES: &[(Page, &[Sub])] = &[
     (Page::Actions, &[Sub::Shortcuts, Sub::ShortcutsGlobal]),
     (Page::Files, &[Sub::FilesView, Sub::FilesBehaviour, Sub::FilesDelete, Sub::FilesArchives, Sub::FilesCopy, Sub::FileSearch, Sub::GeneralLanguage, Sub::FilesSizes, Sub::AppearanceSidebar, Sub::Aliases]),
     (Page::Appearance, &[Sub::AppearanceTheme, Sub::AppearanceGlass, Sub::AppearanceWindow, Sub::Tabs, Sub::AppearanceBars, Sub::AppearanceSidebar, Sub::FilesView, Sub::FilesPreview, Sub::AppearanceHome]),
-    (Page::Advanced, &[Sub::FilesArchives, Sub::GeneralBackup, Sub::WindowsStartup, Sub::FilesCopy, Sub::FilesDelete, Sub::Performance, Sub::WindowsExplorer, Sub::Admin, Sub::WindowsDialogs, Sub::ContextMenu, Sub::Diagnostics, Sub::Developer]),
+    (Page::Advanced, &[Sub::FilesArchives, Sub::GeneralBackup, Sub::WindowsStartup, Sub::FilesCopy, Sub::FilesDelete, Sub::Performance, Sub::WindowsExplorer, Sub::Admin, Sub::WindowsDialogs, Sub::ContextMenu, Sub::Diagnostics, Sub::Developer, Sub::Privacy]),
     (Page::Look, &[Sub::LookWindow, Sub::LookContent]),
+    // (About's update rows went to System › Updates, its help rows to Help and tips: design 1.11 and 1.12, M21)
+    (Page::About, &[Sub::About, Sub::Updates, Sub::GeneralStartup]),
     (Page::Dock, &[Sub::DockGeneral, Sub::DockLook, Sub::AppearanceGlass, Sub::DockLeft, Sub::DockMiddle, Sub::DockAltTab, Sub::DockRight]),
 ];
 
@@ -747,6 +749,8 @@ fn build_page(page: Page, p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyEle
             part_at(v.len(), Sub::Developer);
             v.push(section(p, t!("Geliştirici araçları")));
             v.extend(dev(p, s, cx));
+            part_at(v.len(), Sub::Privacy);
+            v.extend(privacy(p, s));
             v
         }
         Page::Speed => crate::bench_view::page(p, cx),
@@ -799,9 +803,9 @@ fn link_place(arg: &str) -> (Option<Place>, Option<String>) {
 /// tables, then the labels the page resets name (`settings_spec::LABELS`) on the first sub-page whose reset lists the field. An id
 /// that is none of these (a setting with no label yet, a misspelt one) is `None`.
 pub(crate) fn row_of_id(id: &str) -> Option<(Sub, Option<String>)> {
-    // (the speed test is a page of its own until it joins Diagnostics, design 4.13)
+    // (the speed test is a part of Diagnostics, design 4.13: its page, unmarked)
     if id == "action:speed_test" {
-        return Some((Sub::Speed, None));
+        return Some((Sub::Diagnostics, None));
     }
     if let Some(e) = crate::dock_page::entries().into_iter().find(|e| e.field == id) {
         return Some((e.section.sub(), Some(e.title.to_string())));
@@ -8062,9 +8066,77 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             }),
         ),
     ]);
-    // the thumbnail cache's limit and a clear button (thumb_cache.rs)
-    out.push(section(p, t!("Önbellek")));
+    // the thumbnail cache's limit and a clear button (thumb_cache.rs): a Performance setting (design 1.11), where its page reset
+    // already was, not Diagnostics', which reset nothing
+    part_at(out.len(), Sub::Performance);
+    out.push(section(p, t!("Küçük resim önbelleği")));
     out.extend(crate::thumb_cache::cards(p, s, cx));
+    out
+}
+
+/// System › Privacy at a glance (design 1.11, M21): everything that reads or sends data, each a row that opens its own page with
+/// the setting marked, and its state. WHY: these were on six pages, and nothing said in one place that rustyfiles sends no
+/// telemetry. Links only: each setting's one home stays where it is.
+fn privacy(p: &Palette, s: &Settings) -> Vec<AnyElement> {
+    let on = |b: bool| if b { t!("Açık") } else { t!("Kapalı") };
+    let wide = LookSettings::load().look_system_wide;
+    // (the page, the title its row is marked by, if it has one there, the title shown, and the state or what it does)
+    let rows: Vec<(Sub, Option<&'static str>, &'static str, String)> = vec![
+        (Sub::Updates, Some("Güncellemeleri kendiliğinden indir"), t!("Güncellemeleri kendiliğinden indir"), format!("{} · GitHub", on(s.auto_update))),
+        (Sub::Addons, None, t!("Eklenti listesi"), t!("Bir eklenti kuruluyken 6 saatte bir, eklenti mağazası açılınca da okunur").to_string()),
+        (Sub::DockLeft, None, t!("Hava durumu"), t!("Yalnızca Dock'ta bir şehir ya da konum seçiliyken Open-Meteo'dan alınır").to_string()),
+        (Sub::Ferry, None, "Ferry", if s.ferry_enabled { format!("{}: {}", on(true), t!("yerel ağdaki cihazlar bu bilgisayarı görebilir")) } else { on(false).to_string() }),
+        (Sub::HyperSearch, Some("Chrome ve Edge yer imlerini de ara"), t!("Chrome ve Edge yer imlerini de ara"), format!("{} · {}", on(s.quick_search_bookmarks), t!("Yer imleri bu bilgisayarda okunur, hiçbir yere gönderilmez"))),
+        (Sub::Developer, Some("Betikler açık klasörleri okuyabilsin"), t!("Betikler açık klasörleri okuyabilsin"), on(s.state_api).to_string()),
+        (Sub::LookWindow, Some("Explorer ve masaüstünde de Boşluk ile önizle"), t!("Explorer ve masaüstünde de Boşluk ile önizle"), format!("{} · {}", on(wide), t!("Açıkken bir klavye kancası Boşluk tuşunu her yerde dinler"))),
+    ];
+    let mut out = vec![
+        typography::BODY
+            .apply(div())
+            .px_1()
+            .pb_2()
+            .whitespace_normal()
+            .text_color(p.text_secondary)
+            .child(t!("rustyfiles telemetri ve çökme raporu göndermez. Bilgisayarın dışına bir şey gönderen ya da bir şey okuyan her ayar burada; birine tıklayınca kendi sayfası açılır."))
+            .into_any_element(),
+    ];
+    // (a page this system leaves out would open empty: the Dock's on Linux)
+    for (i, (to, mark, title, state)) in rows.into_iter().filter(|r| nav::on_this_system(r.0)).enumerate() {
+        out.push(
+            shell(p)
+                .id(("privacy-row", i))
+                .cursor_pointer()
+                .hover(|d| d.bg(p.pressed))
+                .on_click(move |_, window, cx| {
+                    open_place(Place::sub(to), cx);
+                    if let Some(m) = mark {
+                        mark_found(crate::i18n::t(m).to_string(), window, cx);
+                    }
+                    window.refresh();
+                })
+                // (drawn as the related links are, not as a card: a card is noted by the search, which finds each setting at its
+                // home only)
+                .child(
+                    h_flex()
+                        .min_h(px(56.))
+                        .px_4()
+                        .py_2()
+                        .gap_4()
+                        .items_center()
+                        .child(Icon::new(nav::info(to).icon).size(icon::MD).text_color(p.text_secondary))
+                        .child(
+                            v_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .child(div().text_sm().whitespace_normal().child(title))
+                                .child(typography::CAPTION.apply(div()).whitespace_normal().text_color(p.text_secondary).child(state)),
+                        )
+                        .child(div().flex_shrink_0().text_xs().text_color(p.text_secondary).child(path_text(to)))
+                        .child(Icon::new(L::ChevronRight).size(icon::SM).text_color(p.text_secondary)),
+                )
+                .into_any_element(),
+        );
+    }
     out
 }
 
@@ -8313,41 +8385,6 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
     let version = format!("{} {ver}", t!("Sürüm:"));
     let pp = *p;
     let s = cx.global::<Settings>().clone();
-    // the Store edition is updated by the Store: the switches for our own updates have nothing to switch there
-    let own_updates: Vec<AnyElement> = if rf_win::package::is_packaged() {
-        Vec::new()
-    } else {
-        vec![
-        card(
-            p,
-            L::Download,
-            t!("Güncellemeleri kendiliğinden indir"),
-            Some(t!("Arka planda denetlenir ve indirilir; bir sonraki açılışta uygulanır.")),
-            sw("auto-upd", p, s.auto_update, |s, v| s.auto_update = v),
-        ),
-        card(
-            p,
-            L::Sparkles,
-            t!("Güncelleme kanalı"),
-            Some(if crate::installer::is_beta(env!("CARGO_PKG_VERSION")) && s.beta_updates == crate::settings::UpdateChannel::Stable {
-                t!("Bu kopya bir test sürümüdür: kanal Kararlı olsa da kendi kanalının sonraki sürümlerini alır, kararlı sürüm çıkınca ona geçer.")
-            } else {
-                t!("Kararlı yalnızca yayınlanan sürümleri alır. Canary yayın öncesi betaları da alır. Nightly ana daldan günlük yapıları da alır, bozulabilir.")
-            }),
-            dropdown(
-                "update-channel",
-                p,
-                s.beta_updates,
-                vec![
-                    (crate::settings::UpdateChannel::Stable, t!("Kararlı (Stable)").into()),
-                    (crate::settings::UpdateChannel::Canary, "Canary".into()),
-                    (crate::settings::UpdateChannel::Nightly, "Nightly".into()),
-                ],
-                |s, v| s.beta_updates = v,
-            ),
-        ),
-        ]
-    };
     let mut v = vec![
         about_wordmark(p),
         card(
@@ -8357,7 +8394,6 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
             Some(&version),
             button("copy-ver", p, t!("Kopyala"), move |_, cx| cx.write_to_clipboard(ClipboardItem::new_string(format!("rustyfiles {ver}")))),
         ),
-        update_card(p, &s),
         section(p, "GitHub"),
         link_row(p, "gh-star", L::Star, t!("GitHub'da yıldız ver"), Some(t!("rustyfiles işinize yarıyorsa başkalarının da bulmasına yardım eder.")), |_, _| open_url(REPO_URL)),
         link_row(p, "coffee", L::Coffee, t!("Geliştiriciye bir kahve ısmarla"), Some(t!("rustyfiles'ı tek başıma geliştiriyorum; her destek, devam etmeme yardım eder.")), |_, _| open_url(crate::installer::DONATE)),
@@ -8379,14 +8415,6 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
             .text_color(p.text_secondary)
             .child(t!("Rust + GPUI ile yazılmış, hiç donmayan hafif dosya yöneticisi."))
             .into_any_element(),
-        section(p, t!("Yardım ve destek")),
-        // in rustyfiles itself: it is a file manager, and the folder opened in File Explorer even with rustyfiles as the default
-        // one (issue 1163)
-        link_row(p, "open-log", L::FolderOpen, t!("Kayıt ve ayar klasörünü aç"), settings::app_dir().map(|d| d.display().to_string()).as_deref(), |_, cx| {
-            if let Some(d) = settings::app_dir() {
-                crate::open_main_window_in_front(Some(rf_core::history::Location::Path(d)), cx);
-            }
-        }),
         section(p, t!("Açık kaynak")),
         link_row(
             p,
@@ -8436,26 +8464,88 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
             cx,
         ),
     ];
+    // System › Updates (design 1.11, M21): the update card, the switches for our own updates and the skipped version. WHY: people
+    // looked for the update channel under General and Advanced; About was the one place they did not look
+    part_at(v.len(), Sub::Updates);
+    v.push(update_card(p, &s));
+    // the Store edition is updated by the Store: the switches for our own updates have nothing to switch there
+    let own_updates: Vec<AnyElement> = if rf_win::package::is_packaged() {
+        Vec::new()
+    } else {
+        vec![
+        card(
+            p,
+            L::Download,
+            t!("Güncellemeleri kendiliğinden indir"),
+            Some(t!("Arka planda denetlenir ve indirilir; bir sonraki açılışta uygulanır.")),
+            sw("auto-upd", p, s.auto_update, |s, v| s.auto_update = v),
+        ),
+        card(
+            p,
+            L::Sparkles,
+            t!("Güncelleme kanalı"),
+            Some(if crate::installer::is_beta(env!("CARGO_PKG_VERSION")) && s.beta_updates == crate::settings::UpdateChannel::Stable {
+                t!("Bu kopya bir test sürümüdür: kanal Kararlı olsa da kendi kanalının sonraki sürümlerini alır, kararlı sürüm çıkınca ona geçer.")
+            } else {
+                t!("Kararlı yalnızca yayınlanan sürümleri alır. Canary yayın öncesi betaları da alır. Nightly ana daldan günlük yapıları da alır, bozulabilir.")
+            }),
+            dropdown(
+                "update-channel",
+                p,
+                s.beta_updates,
+                vec![
+                    (crate::settings::UpdateChannel::Stable, t!("Kararlı (Stable)").into()),
+                    (crate::settings::UpdateChannel::Canary, "Canary".into()),
+                    (crate::settings::UpdateChannel::Nightly, "Nightly".into()),
+                ],
+                |s, v| s.beta_updates = v,
+            ),
+        ),
+        ]
+    };
+    v.extend(own_updates);
+    v.push(skipped_update_card(p, &s));
     // The "What's new" tab after an update: its switch (on by default), and a row that opens the page of this version again when it has one
-    let mut own_updates = own_updates;
-    own_updates.push(card(
+    v.push(card(
         p,
         L::Sparkles,
         t!("Güncellemeden sonra yenilikleri göster"),
         Some(t!("Güncellemeden sonra açılan ilk pencerede, yeni sürümün getirdiklerini anlatan bir sekme bir kez açılır.")),
         sw("whats-new", p, s.show_whats_new, |s, v| s.show_whats_new = v),
     ));
+    // About and help › Help and tips (design 1.12): what's new in this version and the folder of the log and the settings, after
+    // Quick setup and the tips
+    part_at(v.len(), Sub::GeneralStartup);
     if crate::whats_new::has_page_for_running_version() {
         // (deferred: this click runs inside the window's update, which the workspace's own window update cannot nest in)
-        own_updates.push(link_row(p, "whats-new-open", L::Sparkles, t!("Yenilikler"), Some(t!("Bu sürümde neler yeni, bir sekmede.")), |_, cx| {
+        v.push(link_row(p, "whats-new-open", L::Sparkles, t!("Yenilikler"), Some(t!("Bu sürümde neler yeni, bir sekmede.")), |_, cx| {
             cx.defer(|cx| {
                 crate::workspace::show_whats_new(cx);
             });
         }));
     }
-    // (after the update card: the wordmark, the version, the update card)
-    v.splice(3..3, own_updates);
+    // in rustyfiles itself: it is a file manager, and the folder opened in File Explorer even with rustyfiles as the default
+    // one (issue 1163)
+    v.push(link_row(p, "open-log", L::FolderOpen, t!("Kayıt ve ayar klasörünü aç"), settings::app_dir().map(|d| d.display().to_string()).as_deref(), |_, cx| {
+        if let Some(d) = settings::app_dir() {
+            crate::open_main_window_in_front(Some(rf_core::history::Location::Path(d)), cx);
+        }
+    }));
     v
+}
+
+/// The skipped version (design 1.11): the update toast's "Skip" writes it, and nothing showed it or took it back. The row is
+/// always there, so the search finds it whatever the value; with nothing skipped it says so and has nothing to click.
+fn skipped_update_card(p: &Palette, s: &Settings) -> AnyElement {
+    let control = match &s.dismissed_update {
+        Some(_) => button("skipped-update-undo", p, t!("Geri al"), |_, cx| settings::update(cx, |s| s.dismissed_update = None)),
+        None => div().into_any_element(),
+    };
+    let desc = match &s.dismissed_update {
+        Some(v) => t!("{v} sürümünü atladınız: bu sürüm için güncelleme bildirimi gösterilmez.").replace("{v}", v),
+        None => t!("Atlanan bir sürüm yok.").to_string(),
+    };
+    card(p, L::SkipForward, t!("Atlanan sürüm"), Some(desc.as_str()), control)
 }
 
 /// Shows or hides a section of the Home page (`Settings::home_hidden`).
@@ -9475,7 +9565,7 @@ mod placement_tests {
         assert_eq!(super::link_place("Dock/Dock#dock_autohide").0, Some(Place::sub(Sub::DockGeneral)));
         assert_eq!(super::link_place("dock/dock#no_such_setting"), (Some(Place::sub(Sub::DockGeneral)), None));
         assert_eq!(super::link_place("dock/dock#Dock_Autohide"), (Some(Place::sub(Sub::DockGeneral)), None), "ids are kept as typed");
-        assert_eq!(super::link_place("system/diagnostics#action:speed_test"), (Some(Place::sub(Sub::Speed)), None));
+        assert_eq!(super::link_place("system/diagnostics#action:speed_test"), (Some(Place::sub(Sub::Diagnostics)), None));
         assert_eq!(super::link_place("#dock_autohide").0, Some(Place::sub(Sub::DockGeneral)));
         assert_eq!(super::link_place(""), (None, None));
     }

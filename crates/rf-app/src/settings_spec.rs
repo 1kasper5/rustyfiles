@@ -1390,8 +1390,7 @@ pub(crate) mod tests {
         use crate::settings_nav::Sub as S;
         use Page::*;
         match sub {
-            // quick_setup_closed and tips_off (the first-run card and the tips) move to Help
-            S::GeneralLanguage => &[Language, Help],
+            S::GeneralLanguage => &[Language],
             S::GeneralStartup => &[Help],
             S::WindowsExplorer => &[WindowsExplorer],
             S::WindowsStartup => &[WindowsStartup],
@@ -1440,8 +1439,10 @@ pub(crate) mod tests {
             S::Performance => &[Performance, AppearanceWindow],
             S::Admin => &[Permissions],
             S::Developer => &[Tools],
-            S::Diagnostics | S::Speed => &[Diagnostics],
-            S::About => &[Updates],
+            S::Diagnostics => &[Diagnostics],
+            S::Updates => &[Updates],
+            S::Privacy => &[Privacy],
+            S::About => &[About],
         }
     }
 
@@ -1550,7 +1551,7 @@ pub(crate) mod tests {
             assert_eq!(lines.len(), 2, "{lines:?}");
             // a switch drawn turned round says what the switch shows
             let s = Settings { tips_off: !d.tips_off, ..Default::default() };
-            let lines = reset_lines(&s, &changed_on(&s, Sub::GeneralLanguage), "Dil");
+            let lines = reset_lines(&s, &changed_on(&s, Sub::GeneralStartup), "Yardım ve ipuçları");
             assert_eq!(lines, [format!("Öneriler: {} → {}", word(!s.tips_off), word(!d.tips_off))]);
             // two fields of one row: one line, by the label alone
             let s = Settings { decimal_sizes: !d.decimal_sizes, binary_prefixes: !d.binary_prefixes, ..Default::default() };

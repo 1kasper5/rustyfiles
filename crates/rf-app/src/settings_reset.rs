@@ -80,9 +80,9 @@ pub(crate) const ONLY_RESET_ALL: &[&str] = &[
     "dock_hide_places", "drive_place_icons", "drive_places", "explorer_sidebar_width", 
     "hd_pinned_top", "own_thumbnails", "restore_session", "sidebar_bin_in_list", 
     "accent_active_tab", "accent_address_bar", "accent_commandbar", "archive_choices", "dialog_placement", "dock_backdrop_hide_maximized", "dock_bar_app_theme", "dock_hyperisland", "dock_hyperisland_lock_keys", "dock_icon_shadow", "dock_keep_thin_on_hover", "dock_middle_low", "dock_language_hint", "dock_left_centre", "dock_left_centre_space", "dock_reveal_delay", "dock_show_task_manager", "dock_start_app_overview", "dock_start_icon", "dock_tray_all_icons", "dock_volume_mixer", "dock_win_search", "dock_window_titles", "double_click_closes_tab", "folder_animations", "heatmap_style", "hg_flat_maximized", "home_drives_list", "new_tabs_beside", "shell_volume_keys", "sidebar_groups_on", "sidebar_recent", "vertical_tabs", "vertical_tabs_collapsed", "vertical_tabs_width",
-    // (the skipped update, HyperSearch's result cap and what a theme bundle replaced: no page resets them yet; the theme page's
-    // reset also clears `before_bundle`, see `reset_fields`)
-    "dismissed_update", "search_max_results", "before_bundle",
+    // (HyperSearch's result cap and what a theme bundle replaced: no page resets them yet; the theme page's reset also clears
+    // `before_bundle`, see `reset_fields`)
+    "search_max_results", "before_bundle",
 ];
 
 /// DirectLook's own settings, in `directlook.toml` (look/config.rs: a file of its own, so the two processes do not write over each
@@ -320,7 +320,8 @@ const FIELD_NAMES: &[&str] = &[
 /// reset-all alone) or kept ([`KEEP_ALWAYS`] / [`KEEP_PRIVATE`]).
 pub(crate) const FIELDS_ON: &[(Sub, &[&str])] = &[
 
-    (Sub::GeneralLanguage, &["binary_prefixes", "date_format", "decimal_sizes", "language", "quick_setup_closed", "tips_off"]),
+    // (Quick setup and the tips are Help and tips' alone since M21: the Language page reset them too)
+    (Sub::GeneralLanguage, &["binary_prefixes", "date_format", "decimal_sizes", "language"]),
     (Sub::GeneralStartup, &["quick_setup_closed", "tips_off"]),
     (Sub::WindowsExplorer, &["catch_explorer_windows"]),
     (Sub::WindowsStartup, &["hide_tray_icon", "run_in_background"]),
@@ -380,8 +381,10 @@ pub(crate) const FIELDS_ON: &[(Sub, &[&str])] = &[
     (Sub::Admin, &[]),
     (Sub::Developer, &["git_integration", "git_path", "ide_button", "ide_path", "state_api", "terminal_path", "terminal_profile", "terminal_arguments", "text_editor_path"]),
     (Sub::Diagnostics, &[]),
-    (Sub::Speed, &[]),
-    (Sub::About, &["auto_update", "beta_updates", "show_whats_new"]),
+    // (System › Updates, M21: About's update rows, and the skipped version, which no page reset reached and no row showed)
+    (Sub::Updates, &["auto_update", "beta_updates", "dismissed_update", "show_whats_new"]),
+    (Sub::Privacy, &[]),
+    (Sub::About, &[]),
 ];
 
 #[cfg(test)]

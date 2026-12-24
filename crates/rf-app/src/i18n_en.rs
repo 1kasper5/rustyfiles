@@ -3976,6 +3976,28 @@ pub const EN: &[(&str, &str)] = &[
     ("Yalnızca kaydırır", "Only scrolls"),
     ("Ayar dosyasında iki anahtar da açık: yalnızca kaydırma geçerli. Bir seçim yapınca düzelir.", "Both switches are on in the settings file: only scrolling applies. Choosing one sets it right."),
     ("Dosya listesinin üzerinde Ctrl basılıyken tekerleğin ne yapacağı. Düzeni değiştirirken Ctrl+Shift+tekerlek o düzenin boyutunu değiştirir.", "What the wheel does over the file list while Ctrl is held. With Changes the layout, Ctrl+Shift+wheel changes that layout's size."),
+    // System, About and help (M21)
+    ("Hakkında ve yardım", "About and help"),
+    ("Güncelleme denetimi, güncelleme kanalı, yenilikler", "Update check, update channel, what's new"),
+    ("Yedekleme ve sıfırlama", "Backup and reset"),
+    ("Ayarları dışa ve içe aktarma, ayar dosyası, tümünü sıfırlama", "Export and import settings, the settings file, reset all"),
+    ("Çizim yöntemi, küçük resim önbelleği", "Drawing method, thumbnail cache"),
+    ("Terminal, metin düzenleyici, kod düzenleyici, Git", "Terminal, text editor, code editor, Git"),
+    ("Günlük dosyası, bu bilgisayarda hız testi", "Log file, speed test on this PC"),
+    ("Gizlilik özeti", "Privacy at a glance"),
+    ("Veri okuyan ya da gönderen her şey, bir bakışta", "Everything that reads or sends data, at a glance"),
+    ("Sürüm, bağlantılar, lisanslar", "Version, links, licences"),
+    ("Yardım ve ipuçları", "Help and tips"),
+    ("Hızlı kurulum, öneriler, yenilikler, kayıt klasörü", "Quick setup, tips, what's new, the log folder"),
+    ("Hava durumu", "Weather"),
+    ("Bir eklenti kuruluyken 6 saatte bir, eklenti mağazası açılınca da okunur", "Read every 6 hours while an add-on is installed, and when the add-on store opens"),
+    ("Yalnızca Dock'ta bir şehir ya da konum seçiliyken Open-Meteo'dan alınır", "Taken from Open-Meteo only while the Dock has a city or the location set"),
+    ("yerel ağdaki cihazlar bu bilgisayarı görebilir", "devices on the local network can see this PC"),
+    ("Açıkken bir klavye kancası Boşluk tuşunu her yerde dinler", "While on, a keyboard hook listens for Space everywhere"),
+    ("rustyfiles telemetri ve çökme raporu göndermez. Bilgisayarın dışına bir şey gönderen ya da bir şey okuyan her ayar burada; birine tıklayınca kendi sayfası açılır.", "rustyfiles sends no telemetry and no crash reports. Every setting that sends something off this PC or reads something is here; click one to open its page."),
+    ("{v} sürümünü atladınız: bu sürüm için güncelleme bildirimi gösterilmez.", "You skipped version {v}: no update notice is shown for it."),
+    ("Atlanan bir sürüm yok.", "No version is skipped."),
+    ("Atlanan sürüm", "Skipped version"),
 ];
 
 

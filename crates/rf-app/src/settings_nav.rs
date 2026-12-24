@@ -85,7 +85,8 @@ pub enum Sub {
     Admin,
     Developer,
     Diagnostics,
-    Speed,
+    Updates,
+    Privacy,
     About,
 }
 
@@ -108,8 +109,10 @@ pub const CATS: [(Cat, L, &str); 13] = [
     // (design 2.2, M19: people think "preview" or "Space", not "DirectLook", FAQ #14; the Files category's preview pane moved in)
     (Cat::Look, L::Eye, "Önizlemeler"),
     (Cat::Addons, L::Package, "Eklentiler"),
-    (Cat::Advanced, L::Wrench, "Gelişmiş"),
-    (Cat::About, L::Info, "Hakkında"),
+    // (design 2.2, M21: "General" and "Advanced" were junk drawers, and people looked in both for updates and backup; System holds
+    // what is about the program on this PC, About and help the program itself and the help)
+    (Cat::Advanced, L::Wrench, "Sistem"),
+    (Cat::About, L::Info, "Hakkında ve yardım"),
 ];
 
 /// A sub-page: its icon, name and one line on what is in it (the search reads the line). `ready`: it has its settings already (the pages
@@ -137,10 +140,7 @@ const fn s(sub: Sub, cat: Cat, icon: L, name: &'static str, blurb: &'static str,
 }
 
 /// Every sub-page, in the order its category lists them.
-pub static SUBS: [SubInfo; 52] = [
-    s(Sub::GeneralLanguage, Cat::General, L::Languages, "Dil ve bölge", "Arayüzün dili, tarih ve boyut biçimi", true),
-    s(Sub::GeneralStartup, Cat::General, L::Power, "Başlangıç", "Hızlı kurulum ve öneriler", true),
-    s(Sub::GeneralBackup, Cat::General, L::Archive, "Ayarları yedekle", "Ayarları dışa ve içe aktarma, ayar dosyası", true),
+pub static SUBS: [SubInfo; 53] = [
     s(Sub::GeneralSeasonal, Cat::General, L::Snowflake, "Sezonsal", "Yılbaşı gibi dönemlerin süsleri", true),
     s(Sub::WindowsExplorer, Cat::Windows, L::FolderOpen, "Dosya Gezgini'nin yerine", "Klasörler, Win+E ve Dosya Gezgini rustyfiles'ta açılsın ya da Explorer kalsın", true),
     s(Sub::WindowsStartup, Cat::Windows, L::Power, "Açılış ve arka plan", "Windows ile başlatma, pencere kapanınca arka planda çalışma", true),
@@ -198,12 +198,18 @@ pub static SUBS: [SubInfo; 52] = [
     s(Sub::Addons, Cat::Addons, L::Package, "Eklenti mağazası", "Eklentileri ve temaları kurma, kaldırma", true),
     s(Sub::Ferry, Cat::Addons, L::Send, "Ferry", "Yakındaki cihazlara dosya gönderme", true),
     s(Sub::Organizer, Cat::Addons, L::WandSparkles, "Dosya düzenleyici", "Klasörleri kurallarla düzenleme", true),
-    s(Sub::Performance, Cat::Advanced, L::Gauge, "Performans", "Performans bilgisi", true),
-    s(Sub::Admin, Cat::Advanced, L::ShieldCheck, "Yönetici izinleri", "Yönetici izni gereken özellikler", true),
-    s(Sub::Developer, Cat::Advanced, L::Code, "Geliştirici", "Düzenleyici, Git durumu", true),
-    s(Sub::Diagnostics, Cat::Advanced, L::FileText, "Tanılama", "Günlük dosyası, önbellek, betikler", true),
-    s(Sub::Speed, Cat::Advanced, L::Gauge, "Hız testi", "rustyfiles'ın hızını bu bilgisayarda ölçme", true),
-    s(Sub::About, Cat::About, L::Info, "Hakkında", "Sürüm, güncellemeler, lisanslar", true),
+    // System (design 1.11, M21): General's language and backup, the updates from About, Advanced's pages; the speed test is a part
+    // of Diagnostics, the thumbnail cache of Performance, and "Developer" was named for what it held, the terminal and the editor
+    s(Sub::GeneralLanguage, Cat::Advanced, L::Languages, "Dil ve bölge", "Arayüzün dili, tarih ve boyut biçimi", true),
+    s(Sub::Updates, Cat::Advanced, L::Download, "Güncellemeler", "Güncelleme denetimi, güncelleme kanalı, yenilikler", true),
+    s(Sub::GeneralBackup, Cat::Advanced, L::Archive, "Yedekleme ve sıfırlama", "Ayarları dışa ve içe aktarma, ayar dosyası, tümünü sıfırlama", true),
+    s(Sub::Performance, Cat::Advanced, L::Gauge, "Performans", "Çizim yöntemi, küçük resim önbelleği", true),
+    s(Sub::Admin, Cat::Advanced, L::ShieldCheck, "İzinler", "Yönetici izni gereken özellikler", true),
+    s(Sub::Developer, Cat::Advanced, L::Code, "Araçlar", "Terminal, metin düzenleyici, kod düzenleyici, Git", true),
+    s(Sub::Diagnostics, Cat::Advanced, L::FileText, "Tanılama", "Günlük dosyası, bu bilgisayarda hız testi", true),
+    s(Sub::Privacy, Cat::Advanced, L::Lock, "Gizlilik özeti", "Veri okuyan ya da gönderen her şey, bir bakışta", true),
+    s(Sub::About, Cat::About, L::Info, "Hakkında", "Sürüm, bağlantılar, lisanslar", true),
+    s(Sub::GeneralStartup, Cat::About, L::Lightbulb, "Yardım ve ipuçları", "Hızlı kurulum, öneriler, yenilikler, kayıt klasörü", true),
 ];
 
 pub fn info(sub: Sub) -> &'static SubInfo {
@@ -269,7 +275,7 @@ pub fn from_old(page: Page) -> Place {
         Page::Search => Sub::HyperSearch,
         Page::Addons => Sub::Addons,
         Page::Advanced => Sub::Performance,
-        Page::Speed => Sub::Speed,
+        Page::Speed => Sub::Diagnostics,
         Page::Organizer => Sub::Organizer,
         Page::About => Sub::About,
     })
@@ -317,8 +323,10 @@ fn place_of_name(name: &str) -> Place {
         }
     }
     match name {
-        "speed" => Place::sub(Sub::Speed),
-        "general" => Place::cat(Cat::General),
+        // (the speed test is a part of Diagnostics since M21, design 1.11)
+        "speed" => Place::sub(Sub::Diagnostics),
+        // (General is gone, design 6.5: its address is the Overview's, which opens where Settings starts until it is built)
+        "general" => Place::sub(drawn_on(New::Overview)),
         "appearance" => Place::cat(Cat::Appearance),
         "dock" => Place::sub(Sub::DockGeneral),
         "filetypes" => Place::sub(Sub::FileTypes),
@@ -346,7 +354,8 @@ fn place_of_name(name: &str) -> Place {
 /// pages, and `general/startup`'s start and background switches went to "Açılış ve arka plan" (M14); what opens at the start went
 /// to Tabs and windows › "Klasör ve pencere açma" (`tabs/opening`, M18), and only the tips are left on General's startup page.
 /// General's "İşlemler ve bildirimler" is a group of Copy and move now (M17). DirectLook's category is Previews (`preview`, M19), with
-/// the preview pane from Files and DirectLook's two last pages as one.
+/// the preview pane from Files and DirectLook's two last pages as one. General's language and backup pages and Advanced's pages are
+/// System's now (`system`, M21), with the speed test inside Diagnostics.
 pub(crate) const MOVED: &[(&str, Sub)] = &[
     ("shell/integration", Sub::WindowsExplorer),
     ("general/startup", Sub::WindowsStartup),
@@ -355,6 +364,13 @@ pub(crate) const MOVED: &[(&str, Sub)] = &[
     ("directlook/window", Sub::LookWindow),
     ("directlook/content", Sub::LookContent),
     ("directlook/files", Sub::LookContent),
+    ("general/language", Sub::GeneralLanguage),
+    ("general/backup", Sub::GeneralBackup),
+    ("advanced/performance", Sub::Performance),
+    ("advanced/admin", Sub::Admin),
+    ("advanced/developer", Sub::Developer),
+    ("advanced/diagnostics", Sub::Diagnostics),
+    ("advanced/speed", Sub::Diagnostics),
 ];
 
 /// The sub-page that draws a page of the new layout today, so that its address opens it before the page itself is built (design
@@ -407,10 +423,12 @@ pub fn drawn_on(page: crate::settings_spec::Page) -> Sub {
         P::AddonStore | P::AddonHyperDownload | P::AddonHyperTask | P::AddonInalterm | P::AddonHypersnip | P::AddonHyperdrive => Sub::Addons,
         P::Ferry => Sub::Ferry,
         P::Organizer => Sub::Organizer,
-        P::Language | P::Privacy => Sub::GeneralLanguage,
-        // (Quick setup and the tips: what General's startup page has left since M18)
+        P::Language => Sub::GeneralLanguage,
+        P::Privacy => Sub::Privacy,
+        // (Quick setup and the tips, what General's startup page had left since M18, and the help rows of About: M21)
         P::Help => Sub::GeneralStartup,
-        P::Updates | P::About => Sub::About,
+        P::Updates => Sub::Updates,
+        P::About => Sub::About,
         P::Backup => Sub::GeneralBackup,
         P::Performance => Sub::Performance,
         P::Permissions => Sub::Admin,
@@ -433,7 +451,7 @@ pub fn arg_of_cat(cat: Cat) -> &'static str {
         Cat::Shell => "shell",
         Cat::Look => "preview",
         Cat::Addons => "addons",
-        Cat::Advanced => "advanced",
+        Cat::Advanced => "system",
         Cat::About => "about",
     }
 }
@@ -442,7 +460,7 @@ pub fn arg_of_cat(cat: Cat) -> &'static str {
 pub fn arg_of(sub: Sub) -> &'static str {
     match sub {
         Sub::GeneralLanguage => "language",
-        Sub::GeneralStartup => "startup",
+        Sub::GeneralStartup => "help",
         Sub::GeneralBackup => "backup",
         Sub::GeneralSeasonal => "seasonal",
         Sub::AppearanceTheme => "theme",
@@ -488,10 +506,11 @@ pub fn arg_of(sub: Sub) -> &'static str {
         Sub::Ferry => "ferry",
         Sub::Organizer => "organizer",
         Sub::Performance => "performance",
-        Sub::Admin => "admin",
-        Sub::Developer => "developer",
+        Sub::Admin => "permissions",
+        Sub::Developer => "tools",
         Sub::Diagnostics => "diagnostics",
-        Sub::Speed => "speed",
+        Sub::Updates => "updates",
+        Sub::Privacy => "privacy",
         Sub::About => "about",
     }
 }
@@ -584,8 +603,9 @@ mod tests {
         ] {
             assert_eq!(open(arg), Some(from_old(page)), "--settings={arg}");
         }
-        // the three that named a whole page of many parts open the category now (its first page)
-        assert_eq!(open("general"), Some(Place::cat(Cat::General)));
+        // the three that named a whole page of many parts open the category now (its first page); General is gone (M21), its
+        // name opens where Settings starts
+        assert_eq!(open("general"), Some(Place::sub(drawn_on(crate::settings_spec::Page::Overview))));
         assert_eq!(open("appearance"), Some(Place::cat(Cat::Appearance)));
         assert_eq!(open("advanced"), Some(Place::cat(Cat::Advanced)));
         // a category's own name opens it (its first page)
@@ -616,7 +636,7 @@ mod tests {
 
     /// The sub-pages the redesign made, or moved to a category it renamed (5.1, M14 on): their pair is their new address, no old
     /// argument (the old ones that named the moved pages are in `MOVED`).
-    const NEW_SUBS: [Sub; 11] = [
+    const NEW_SUBS: [Sub; 20] = [
         Sub::WindowsExplorer,
         Sub::WindowsStartup,
         Sub::WindowsDialogs,
@@ -628,9 +648,18 @@ mod tests {
         Sub::LookWindow,
         Sub::LookContent,
         Sub::ShortcutsGlobal,
+        Sub::GeneralLanguage,
+        Sub::GeneralBackup,
+        Sub::GeneralStartup,
+        Sub::Updates,
+        Sub::Performance,
+        Sub::Admin,
+        Sub::Developer,
+        Sub::Diagnostics,
+        Sub::Privacy,
     ];
     /// The categories it made, or gave a new address (`directlook` is `preview` since M19; the old name still opens DirectLook).
-    const NEW_CATS: [Cat; 2] = [Cat::Windows, Cat::Look];
+    const NEW_CATS: [Cat; 3] = [Cat::Windows, Cat::Look, Cat::Advanced];
 
     /// Design 4.13's table of old arguments, line by line: the old argument, the address that names its place now, the sub-page it
     /// opens while that place is still drawn by the old code, and whether it named a whole category (then the new address is the
@@ -690,13 +719,13 @@ mod tests {
         ("addons/addons", "addons/store", Sub::Addons, false),
         ("addons/ferry", "addons/ferry", Sub::Ferry, false),
         ("addons/organizer", "addons/organizer", Sub::Organizer, false),
-        ("advanced", "system/language", Sub::Performance, true),
+        ("advanced", "system/language", Sub::GeneralLanguage, true),
         ("advanced/performance", "system/performance", Sub::Performance, false),
         ("advanced/admin", "system/permissions", Sub::Admin, false),
         ("advanced/developer", "system/tools", Sub::Developer, false),
         ("advanced/diagnostics", "system/diagnostics", Sub::Diagnostics, false),
-        ("speed", "system/diagnostics#action:speed_test", Sub::Speed, false),
-        ("advanced/speed", "system/diagnostics#action:speed_test", Sub::Speed, false),
+        ("speed", "system/diagnostics#action:speed_test", Sub::Diagnostics, false),
+        ("advanced/speed", "system/diagnostics#action:speed_test", Sub::Diagnostics, false),
         ("about", "about/about", Sub::About, true),
         ("about/about", "about/about", Sub::About, false),
     ];
