@@ -5426,6 +5426,7 @@ fn accent_parts_card(p: &Palette, s: &Settings, cx: &mut App) -> AnyElement {
     let pp = *p;
     let accent_parts = [s.accent_active_tab, s.accent_address_bar, s.accent_commandbar];
     let accent_icons = s.toolbar_accent_icons;
+    let toolbar_shown = s.show_toolbar;
     expander(
         "accent-parts",
         p,
@@ -5454,13 +5455,15 @@ fn accent_parts_card(p: &Palette, s: &Settings, cx: &mut App) -> AnyElement {
                     })))
                 })
                 .collect();
-            // the toolbar's pictures in the accent colour (issue 413)
-            rows.push(sub(
+            // the toolbar's pictures in the accent colour (issue 413): they are drawn only while the toolbar is shown (the command bar
+            // is not drawn without it, workspace.rs), so the row waits for that switch as the toolbar's Windows icons do (design 1.2.1)
+            let icons = sub(
                 &pp,
                 t!("Simgeler vurgu renginde"),
                 Some(t!("Araç çubuğunun simgeleri Windows'un vurgu renginde, Files'taki gibi")),
                 switch("tb-accent-icons", &pp, accent_icons, move |_, cx| settings::update(cx, |s| s.toolbar_accent_icons = !accent_icons)),
-            ));
+            );
+            rows.push(needs_on(&pp, "tb-accent-icons-toolbar", toolbar_shown, t!("Araç çubuğunu göster"), icons, |_, cx| settings::update(cx, |s| s.show_toolbar = true)));
             rows
         },
         cx,
