@@ -5587,10 +5587,13 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         |s, v| s.browse_archives = v,
         move || {
             use crate::settings::ArchiveOpen as A;
+            // (design 1.4.6 asks for "needs a dual-pane tab" under "In the other pane", but it does not: a tab with one pane is
+            // split for the archive, workspace.rs `OpenArchiveInOtherPane`. The line says that instead)
+            let other_pane = (open_in == A::OtherPane).then(|| t!("Tek bölmeli bir sekme bunun için ikiye bölünür."));
             vec![Kid::of(sub(
                 &pp,
                 t!("Arşivler nerede açılsın"),
-                None,
+                other_pane,
                 dropdown("archives-open-in", &pp, open_in, vec![(A::Here, t!("Aynı sekmede").to_string()), (A::NewTab, t!("Yeni sekmede").to_string()), (A::NewWindow, t!("Yeni pencerede").to_string()), (A::OtherPane, t!("Diğer panelde aç").to_string())], |s, v| {
                     s.archives_open_in = v
                 }),
