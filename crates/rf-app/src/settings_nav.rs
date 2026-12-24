@@ -249,16 +249,44 @@ pub fn from_old(page: Page) -> Place {
     })
 }
 
-/// The place `--settings=<name>` opens. The old page names keep opening what they opened (the dock's Settings button, DirectLook's,
-/// the tray menu and links people keep); `category/sub` names reach any sub-page (`files/archives`).
-pub fn place_from_arg(name: &str) -> Place {
+/// What a `--settings=` argument asks for (design 4.13): a place (`None`: Settings where it was last, for `--settings=` alone) and
+/// the id of a row on it to mark (`#id`, a field's name).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Target {
+    pub place: Option<Place>,
+    pub id: Option<String>,
+}
+
+/// The place `--settings=<address>#<id>` opens. The addresses of the new layout (`dock/start`, `system/backup`) are read first,
+/// then the old `category/sub` pairs, then the bare names, old and new; the old ones keep opening what they opened (the Dock's
+/// Settings button, DirectLook's, the tray menu, links people keep and support answers). An unknown name opens DirectLook's page,
+/// what the argument was first made for.
+///
+/// WHY `#id` first (review F7): the id is split off before the name is lowercased, and kept as typed. Ids are field names, already
+/// lower case; lowercasing the whole argument first would have made a wrong id look right.
+pub fn place_from_arg(arg: &str) -> Target {
+    let (name, id) = match arg.split_once('#') {
+        Some((name, id)) => (name, Some(id.trim()).filter(|id| !id.is_empty()).map(str::to_string)),
+        None => (arg, None),
+    };
     let name = name.trim().to_ascii_lowercase();
+    let place = (!name.is_empty()).then(|| place_of_name(&name));
+    Target { place, id }
+}
+
+/// The place an address names (lower case, no `#id`).
+fn place_of_name(name: &str) -> Place {
+    use crate::settings_spec::Page as New;
+    // the new layout's own addresses, each opening the sub-page that draws that page's rows until it moves (design 5.1)
+    if let Some(page) = New::ALL.iter().find(|p| p.address() == name) {
+        return Place::sub(drawn_on(*page));
+    }
     if let Some((cat, sub)) = name.split_once('/') {
         if let Some(i) = SUBS.iter().find(|i| arg_of(i.sub) == sub && arg_of_cat(i.cat) == cat) {
             return Place::sub(i.sub);
         }
     }
-    match name.as_str() {
+    match name {
         "speed" => Place::sub(Sub::Speed),
         "general" => Place::cat(Cat::General),
         "appearance" => Place::cat(Cat::Appearance),
@@ -270,8 +298,71 @@ pub fn place_from_arg(name: &str) -> Place {
         "about" => Place::sub(Sub::About),
         // (DirectLook's own "Settings": its page, as before the categories)
         "directlook" => Place::sub(Sub::LookWindow),
-        // a category's own name: its first page; anything else is DirectLook's, what the argument was first made for
-        other => CATS.iter().find(|c| arg_of_cat(c.0) == other).map_or(Place::sub(Sub::LookWindow), |c| Place::cat(c.0)),
+        // (the Overview's other name)
+        "home" => Place::sub(drawn_on(New::Overview)),
+        other => {
+            // an old category's own name: its first page
+            if let Some(c) = CATS.iter().find(|c| arg_of_cat(c.0) == other) {
+                return Place::cat(c.0);
+            }
+            // a new category's name: its first page (`windows`, `preview`, `system`)
+            let prefix = format!("{other}/");
+            New::ALL.iter().find(|p| p.address().starts_with(&prefix)).map_or(Place::sub(Sub::LookWindow), |p| Place::sub(drawn_on(*p)))
+        }
+    }
+}
+
+/// The sub-page that draws a page of the new layout today, so that its address opens it before the page itself is built (design
+/// 5.1: the old sub-pages keep drawing the window until each page moves over; the test holds this against the placement table).
+/// A page that holds no setting yet (the Overview, Privacy at a glance) opens where its category, or Settings, starts.
+pub fn drawn_on(page: crate::settings_spec::Page) -> Sub {
+    use crate::settings_spec::Page as P;
+    match page {
+        P::Overview => Sub::GeneralLanguage,
+        P::WindowsExplorer | P::WindowsDialogs => Sub::Integration,
+        P::WindowsStartup | P::TabsOpening => Sub::GeneralStartup,
+        P::AppearanceTheme | P::AppearanceGlass | P::AppearanceText => Sub::AppearanceTheme,
+        P::AppearanceWindow => Sub::AppearanceWindow,
+        P::AppearanceBars => Sub::AppearanceBars,
+        P::AppearanceSidebar => Sub::AppearanceSidebar,
+        P::AppearanceHome => Sub::AppearanceHome,
+        P::AppearanceDecorations => Sub::GeneralSeasonal,
+        P::Dock | P::DockLook | P::DockAltTab => Sub::DockGeneral,
+        P::DockStart => Sub::DockLeft,
+        P::DockApps => Sub::DockMiddle,
+        P::DockTray => Sub::DockRight,
+        P::DockDesktop => Sub::Desktop,
+        P::FilesView => Sub::FilesView,
+        P::FilesLayout => Sub::FilesLayout,
+        P::FilesBehaviour => Sub::FilesBehaviour,
+        P::FilesDelete => Sub::FilesDelete,
+        P::FilesCopy => Sub::FilesCopy,
+        P::FilesArchives => Sub::FilesArchives,
+        P::FilesSizes => Sub::FilesSizes,
+        P::FilesTags => Sub::Tags,
+        P::FilesAliases => Sub::Aliases,
+        P::FilesTypes => Sub::FileTypes,
+        P::Tabs => Sub::Tabs,
+        P::DualPane => Sub::TwinPane,
+        P::ContextMenu => Sub::ContextMenu,
+        P::PreviewPane => Sub::FilesPreview,
+        P::DirectLook => Sub::LookWindow,
+        P::DirectLookContent => Sub::LookContent,
+        P::HyperSearch => Sub::HyperSearch,
+        P::SearchFiles => Sub::FileSearch,
+        P::Shortcuts | P::ShortcutsGlobal => Sub::Shortcuts,
+        P::Mouse => Sub::Scrolling,
+        P::HyperMouse => Sub::HyperMouse,
+        P::AddonStore | P::AddonHyperDownload | P::AddonHyperTask | P::AddonInalterm | P::AddonHypersnip | P::AddonHyperdrive => Sub::Addons,
+        P::Ferry => Sub::Ferry,
+        P::Organizer => Sub::Organizer,
+        P::Language | P::Privacy | P::Help => Sub::GeneralLanguage,
+        P::Updates | P::About => Sub::About,
+        P::Backup => Sub::GeneralBackup,
+        P::Performance => Sub::Performance,
+        P::Permissions => Sub::Admin,
+        P::Tools => Sub::Developer,
+        P::Diagnostics => Sub::Diagnostics,
     }
 }
 
@@ -357,7 +448,7 @@ mod tests {
             assert!(seen.insert(i.sub), "{:?} is listed twice", i.sub);
             assert!(CATS.iter().any(|c| c.0 == i.cat), "{:?}'s category is not in the list", i.sub);
             assert_eq!(cat_of(i.sub), i.cat);
-            assert_eq!(place_from_arg(&format!("{}/{}", arg_of_cat(i.cat), arg_of(i.sub))), Place::sub(i.sub), "{:?}", i.sub);
+            assert_eq!(place_from_arg(&format!("{}/{}", arg_of_cat(i.cat), arg_of(i.sub))).place, Some(Place::sub(i.sub)), "{:?}", i.sub);
         }
         // every category has at least one sub-page that is ready (else it would be an empty entry in the list)
         for (cat, _, _) in CATS {
@@ -404,6 +495,7 @@ mod tests {
 
     #[test]
     fn old_settings_arguments_still_open_the_same_place() {
+        let open = |arg: &str| place_from_arg(arg).place;
         // the names `--settings=` took before the categories, and the page each opened then
         for (arg, page) in [
             ("speed", Page::Speed),
@@ -413,25 +505,179 @@ mod tests {
             ("addons", Page::Addons),
             ("about", Page::About),
             ("look", Page::Look),
-            ("", Page::Look),
         ] {
-            assert_eq!(place_from_arg(arg), from_old(page), "--settings={arg}");
+            assert_eq!(open(arg), Some(from_old(page)), "--settings={arg}");
         }
         // the three that named a whole page of many parts open the category now (its first page)
-        assert_eq!(place_from_arg("general"), Place::cat(Cat::General));
-        assert_eq!(place_from_arg("appearance"), Place::cat(Cat::Appearance));
-        assert_eq!(place_from_arg("advanced"), Place::cat(Cat::Advanced));
+        assert_eq!(open("general"), Some(Place::cat(Cat::General)));
+        assert_eq!(open("appearance"), Some(Place::cat(Cat::Appearance)));
+        assert_eq!(open("advanced"), Some(Place::cat(Cat::Advanced)));
         // a category's own name opens it (its first page)
-        assert_eq!(place_from_arg("files"), Place::cat(Cat::Files));
-        assert_eq!(place_from_arg("shell"), Place::cat(Cat::Shell));
+        assert_eq!(open("files"), Some(Place::cat(Cat::Files)));
+        assert_eq!(open("shell"), Some(Place::cat(Cat::Shell)));
         // DirectLook's own "Settings" (its tray menu) opens its page, as it always did (review)
-        assert_eq!(place_from_arg("directlook"), Place::sub(Sub::LookWindow));
+        assert_eq!(open("directlook"), Some(Place::sub(Sub::LookWindow)));
         // Edit panel in the control centre opens the page that holds its card (issue 3067)
-        assert_eq!(place_from_arg("shell/dockright"), Place::sub(Sub::DockRight));
+        assert_eq!(open("shell/dockright"), Some(Place::sub(Sub::DockRight)));
         // a sub-page of the old page's category holds what the old page had
         for page in [Page::General, Page::Appearance, Page::Advanced] {
             let old = from_old(page);
             assert!(subs(old.cat).iter().any(|i| Some(i.sub) == old.sub));
         }
+    }
+
+    /// The pages of the new layout that hold no setting yet (nothing a page reset lists is placed on them): their address opens
+    /// where their category, or Settings, starts.
+    const HOLD_NOTHING_YET: [crate::settings_spec::Page; 4] = {
+        use crate::settings_spec::Page as P;
+        [P::Overview, P::Privacy, P::About, P::AddonInalterm]
+    };
+
+    /// Whether the rows of an old sub-page go to a new page (the placement's map, `settings_spec`), or the page holds nothing yet.
+    fn holds(sub: Sub, page: crate::settings_spec::Page) -> bool {
+        crate::settings_spec::tests::new_pages_of(sub).contains(&page) || HOLD_NOTHING_YET.contains(&page)
+    }
+
+    /// Design 4.13's table of old arguments, line by line: the old argument, the address that names its place now, the sub-page it
+    /// opens while that place is still drawn by the old code, and whether it named a whole category (then the new address is the
+    /// first page of the category that replaced it).
+    const OLD_ARGS: &[(&str, &str, Sub, bool)] = &[
+        ("general", "overview", Sub::GeneralLanguage, true),
+        ("general/language", "system/language", Sub::GeneralLanguage, false),
+        ("general/startup", "windows/startup", Sub::GeneralStartup, false),
+        ("general/operations", "files/copy", Sub::GeneralOps, false),
+        ("general/backup", "system/backup", Sub::GeneralBackup, false),
+        ("general/seasonal", "appearance/decorations", Sub::GeneralSeasonal, false),
+        ("appearance", "appearance/theme", Sub::AppearanceTheme, true),
+        ("appearance/theme", "appearance/theme", Sub::AppearanceTheme, false),
+        ("appearance/window", "appearance/window", Sub::AppearanceWindow, false),
+        ("appearance/bars", "appearance/bars", Sub::AppearanceBars, false),
+        ("appearance/sidebar", "appearance/sidebar", Sub::AppearanceSidebar, false),
+        ("appearance/home", "appearance/home", Sub::AppearanceHome, false),
+        ("tabs", "tabs/opening", Sub::Tabs, true),
+        ("tabs/tabs", "tabs/tabs", Sub::Tabs, false),
+        ("tabs/twinpane", "tabs/dualpane", Sub::TwinPane, false),
+        ("files", "files/view", Sub::FilesView, true),
+        ("files/view", "files/view", Sub::FilesView, false),
+        ("files/layout", "files/layout", Sub::FilesLayout, false),
+        ("files/behaviour", "files/behaviour", Sub::FilesBehaviour, false),
+        ("files/delete", "files/delete", Sub::FilesDelete, false),
+        ("files/copy", "files/copy", Sub::FilesCopy, false),
+        ("files/archives", "files/archives", Sub::FilesArchives, false),
+        ("files/sizes", "files/sizes", Sub::FilesSizes, false),
+        ("files/tags", "files/tags", Sub::Tags, false),
+        ("files/aliases", "files/aliases", Sub::Aliases, false),
+        ("files/filetypes", "files/filetypes", Sub::FileTypes, false),
+        ("files/preview", "preview/pane", Sub::FilesPreview, false),
+        ("filetypes", "files/filetypes", Sub::FileTypes, false),
+        ("contextmenu", "contextmenu", Sub::ContextMenu, true),
+        ("contextmenu/contextmenu", "contextmenu", Sub::ContextMenu, false),
+        ("input", "input/shortcuts", Sub::Shortcuts, true),
+        ("input/shortcuts", "input/shortcuts", Sub::Shortcuts, false),
+        ("input/scrolling", "input/mouse", Sub::Scrolling, false),
+        ("input/hypermouse", "input/hypermouse", Sub::HyperMouse, false),
+        ("search", "search/hypersearch", Sub::HyperSearch, true),
+        ("search/hypersearch", "search/hypersearch", Sub::HyperSearch, false),
+        ("search/files", "search/files", Sub::FileSearch, false),
+        ("hypersearch", "search/hypersearch", Sub::HyperSearch, false),
+        ("shell", "dock/dock", Sub::DockGeneral, true),
+        ("dock", "dock/dock", Sub::DockGeneral, false),
+        ("shell/dock", "dock/dock", Sub::DockGeneral, false),
+        ("shell/dockleft", "dock/start", Sub::DockLeft, false),
+        ("shell/dockmiddle", "dock/apps", Sub::DockMiddle, false),
+        ("shell/dockright", "dock/tray", Sub::DockRight, false),
+        ("shell/desktop", "dock/desktop", Sub::Desktop, false),
+        ("shell/integration", "windows/explorer", Sub::Integration, false),
+        ("directlook", "preview/directlook", Sub::LookWindow, false),
+        ("directlook/window", "preview/directlook", Sub::LookWindow, false),
+        ("directlook/content", "preview/content", Sub::LookContent, false),
+        ("directlook/files", "preview/content", Sub::LookTypes, false),
+        ("addons", "addons/store", Sub::Addons, true),
+        ("addons/addons", "addons/store", Sub::Addons, false),
+        ("addons/ferry", "addons/ferry", Sub::Ferry, false),
+        ("addons/organizer", "addons/organizer", Sub::Organizer, false),
+        ("advanced", "system/language", Sub::Performance, true),
+        ("advanced/performance", "system/performance", Sub::Performance, false),
+        ("advanced/admin", "system/permissions", Sub::Admin, false),
+        ("advanced/developer", "system/tools", Sub::Developer, false),
+        ("advanced/diagnostics", "system/diagnostics", Sub::Diagnostics, false),
+        ("speed", "system/diagnostics#action:speed_test", Sub::Speed, false),
+        ("advanced/speed", "system/diagnostics#action:speed_test", Sub::Speed, false),
+        ("about", "about/about", Sub::About, true),
+        ("about/about", "about/about", Sub::About, false),
+    ];
+
+    /// Guard 9 of the design (5.2), the whole table of 4.13: every old argument still opens what it opened, the address that
+    /// replaces it names a page its rows go to, and that address opens a sub-page whose rows go to that page.
+    #[test]
+    fn every_old_argument_opens_the_page_that_holds_what_it_held() {
+        use crate::settings_spec::Page as New;
+        // (every old pair is in the table, and every old name the parser knows)
+        for i in &SUBS {
+            let pair = format!("{}/{}", arg_of_cat(i.cat), arg_of(i.sub));
+            assert!(OLD_ARGS.iter().any(|l| l.0 == pair), "{pair} is not in the table");
+        }
+        for (cat, _, _) in CATS {
+            assert!(OLD_ARGS.iter().any(|l| l.0 == arg_of_cat(cat)), "{} is not in the table", arg_of_cat(cat));
+        }
+        for (old, new, now, whole) in OLD_ARGS.iter().copied() {
+            // (the Dock's pages on Linux: left out of the list, opened as their category by `open_place`)
+            if on_this_system(now) {
+                assert_eq!(place_from_arg(old), Target { place: Some(Place::sub(now)), id: None }, "--settings={old}");
+            }
+            // (spelt with capitals and spaces, as a person types it into a shortcut)
+            assert_eq!(place_from_arg(&format!(" {} ", old.to_uppercase())).place, place_from_arg(old).place, "{old} in capitals");
+            let addr = new.split('#').next().unwrap();
+            let page = New::ALL.iter().copied().find(|p| p.address() == addr).unwrap_or_else(|| panic!("{new} is no address"));
+            if whole {
+                let cat = addr.split('/').next().unwrap();
+                let first = New::ALL.iter().copied().find(|p| p.address() == cat || p.address().starts_with(&format!("{cat}/"))).unwrap();
+                assert_eq!(page, first, "{old} named a category: {new} is to be its successor's first page");
+                assert_eq!(Place::sub(now), Place::cat(cat_of(now)), "{old} named a category: it opens that category's first page");
+            } else {
+                assert!(holds(now, page), "{old}: what {now:?} holds does not go to {new}");
+            }
+            let opened = place_from_arg(new).place.and_then(|p| p.sub).unwrap();
+            assert!(holds(opened, page), "{new} opens {opened:?}, whose rows do not go to that page");
+        }
+    }
+
+    /// Every address of the new layout opens the sub-page that draws its rows today; a new category's name opens its first page.
+    #[test]
+    fn every_new_address_opens_the_sub_page_that_draws_it() {
+        use crate::settings_spec::Page as New;
+        for page in New::ALL {
+            let sub = drawn_on(page);
+            assert!(holds(sub, page), "{page:?} is drawn on {sub:?}, whose rows do not go to it");
+            assert_eq!(place_from_arg(page.address()).place, Some(Place::sub(sub)), "{}", page.address());
+            let caps = page.address().to_uppercase();
+            assert_eq!(place_from_arg(&caps).place, Some(Place::sub(sub)), "{caps}");
+        }
+        for (name, first) in [("overview", New::Overview), ("home", New::Overview), ("windows", New::WindowsExplorer), ("preview", New::PreviewPane), ("system", New::Language)] {
+            assert_eq!(place_from_arg(name).place, Some(Place::sub(drawn_on(first))), "--settings={name}");
+        }
+        // two old sub names that are new names elsewhere keep their old targets as pairs (design 4.13)
+        assert_eq!(place_from_arg("search/files").place, Some(Place::sub(Sub::FileSearch)));
+        assert_eq!(place_from_arg("directlook/files").place, Some(Place::sub(Sub::LookTypes)));
+        assert_eq!(place_from_arg("appearance/window").place, Some(Place::sub(Sub::AppearanceWindow)));
+        assert_eq!(place_from_arg("directlook/window").place, Some(Place::sub(Sub::LookWindow)));
+        // a name that is none of these: DirectLook's page, what the argument was first made for
+        for name in ["window", "xyz", "addons/xyz", "files/xyz"] {
+            assert_eq!(place_from_arg(name).place, Some(Place::sub(Sub::LookWindow)), "--settings={name}");
+        }
+    }
+
+    /// The `#id` part (design 4.13, review F7): split off before the lowercase and kept as typed; the page part may have capitals;
+    /// `--settings=` alone asks for no place (Settings where it was last).
+    #[test]
+    fn the_id_is_split_off_first_and_kept_as_typed() {
+        let t = place_from_arg("Dock/Dock#dock_autohide");
+        assert_eq!(t, Target { place: Some(Place::sub(Sub::DockGeneral)), id: Some("dock_autohide".into()) });
+        assert_eq!(place_from_arg(" files/view # show_hidden ").id.as_deref(), Some("show_hidden"));
+        assert_eq!(place_from_arg("files/view#Show_Hidden").id.as_deref(), Some("Show_Hidden"), "the id is not lowercased");
+        assert_eq!(place_from_arg("files/view#").id, None);
+        assert_eq!(place_from_arg("#dock_autohide"), Target { place: None, id: Some("dock_autohide".into()) });
+        assert_eq!(place_from_arg(""), Target { place: None, id: None });
+        assert_eq!(place_from_arg("  "), Target { place: None, id: None });
     }
 }

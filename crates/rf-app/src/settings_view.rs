@@ -110,6 +110,9 @@ struct Ui {
     /// The settings the search last folded ([`ranked_kept`]): kept while the pages give the same settings in the same language, so
     /// that a redraw while results are shown (a hover, a refresh) only compares the query with them.
     searched: Option<Searched>,
+    /// The title of the row a `--settings=…#id` link named ([`open_link`]), marked at the next draw: the mark needs the window, which
+    /// the link, coming from another process or the command line, does not have.
+    link: Option<String>,
 }
 impl Global for Ui {}
 
@@ -137,7 +140,7 @@ pub(crate) fn nav_is_strip(pane_w: f32) -> bool {
 
 fn ui(cx: &mut App) -> &mut Ui {
     if !cx.has_global::<Ui>() {
-        cx.set_global(Ui { at: Place::sub(Sub::GeneralLanguage), query_now: String::new(), result_for: None, open: HashSet::new(), opened_by_switch: HashSet::new(), search: None, hg_focus: Vec::new(), pane_w: 0.0, searched: None });
+        cx.set_global(Ui { at: Place::sub(Sub::GeneralLanguage), query_now: String::new(), result_for: None, open: HashSet::new(), opened_by_switch: HashSet::new(), search: None, hg_focus: Vec::new(), pane_w: 0.0, searched: None, link: None });
     }
     cx.global_mut::<Ui>()
 }
@@ -768,6 +771,64 @@ pub fn page_from_arg(name: &str) -> Page {
         "about" => Page::About,
         _ => Page::Look,
     }
+}
+
+/// Opens what a `--settings=<address>#<id>` argument names (design 4.13): the row's own page when the id names a known row (its
+/// title is marked at the next draw), else the address's page; `--settings=` alone leaves Settings where it was last (4.2).
+pub fn open_link(arg: &str, cx: &mut App) {
+    let (place, title) = link_place(arg);
+    if let Some(place) = place {
+        open_place(place, cx);
+    }
+    ui(cx).link = title;
+}
+
+/// Where a `--settings=` argument goes and the title of the row to mark there, without opening it (what [`open_link`] does).
+fn link_place(arg: &str) -> (Option<Place>, Option<String>) {
+    let target = nav::place_from_arg(arg);
+    match target.id.as_deref().and_then(row_of_id) {
+        // an id names one row: its page wins, as the page part may already name the page the row moves to (design 5.1)
+        Some((sub, title)) => (Some(Place::sub(sub)), title),
+        // (an unknown id: the page without a mark)
+        None => (target.place, None),
+    }
+}
+
+/// The row an address's `#id` names: the sub-page that draws it today and its title as drawn. From the Dock's and the desktop's
+/// tables, then the labels the page resets name (`settings_spec::LABELS`) on the first sub-page whose reset lists the field. An id
+/// that is none of these (a setting with no label yet, a misspelt one) is `None`.
+pub(crate) fn row_of_id(id: &str) -> Option<(Sub, Option<String>)> {
+    // (the speed test is a page of its own until it joins Diagnostics, design 4.13)
+    if id == "action:speed_test" {
+        return Some((Sub::Speed, None));
+    }
+    if let Some(e) = crate::dock_page::entries().into_iter().find(|e| e.field == id) {
+        return Some((e.section.sub(), Some(e.title.to_string())));
+    }
+    if let Some(e) = crate::desktop_page::entries().into_iter().find(|e| e.field == id) {
+        return Some((Sub::Desktop, Some(e.title.to_string())));
+    }
+    let (_, title, _) = crate::settings_spec::LABELS.iter().find(|(f, ..)| *f == id)?;
+    let sub = crate::settings_reset::FIELDS_ON.iter().find(|(_, fields)| fields.contains(&id))?.0;
+    Some((sub, Some(crate::i18n::t(title).to_string())))
+}
+
+/// Marks the row a link named ([`open_link`]), at the first draw after it. The search's notes say where that title is drawn and in
+/// which expander: a field two pages reset is marked where its row is, and a row in a closed expander gets the expander opened.
+fn mark_link(p: &Palette, window: &mut Window, cx: &mut App) {
+    let Some(title) = ui(cx).link.take() else {
+        return;
+    };
+    let s = cx.global::<Settings>().clone();
+    let found: Vec<Found> = collect(p, &s, cx).into_iter().filter(|f| f.title == title).collect();
+    let at = ui(cx).at;
+    if let Some(f) = found.iter().find(|f| Some(f.sub) == at.sub).or(found.first()) {
+        open_place(Place::sub(f.sub), cx);
+        if let Some(k) = f.expander {
+            ui(cx).open.insert(k);
+        }
+    }
+    mark_found(title, window, cx);
 }
 
 pub fn open_page(page: Page, cx: &mut App) {
@@ -1601,6 +1662,7 @@ fn link_row(p: &Palette, id: &'static str, icon: L, title: &str, desc: Option<&s
 /// `lens_owner`: this page owns the window's settings lens (see `FolderView::lens_owner`); only then is the selected entry glass.
 pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, scroll: &ScrollHandle) -> AnyElement {
     use rf_ui::input::InputState;
+    mark_link(p, window, cx);
     let at = ui(cx).at;
     let page = at.sub.and_then(old_page_of);
     PAGE_SCROLL.with(|h| *h.borrow_mut() = Some(scroll.clone()));
@@ -8957,6 +9019,42 @@ mod placement_tests {
         assert!(!shows_page("arşiv", None), "a search: the results");
         assert!(shows_page("arşiv", Some("arşiv")), "a result picked for this query: its page");
         assert!(!shows_page("arşivler", Some("arşiv")), "the query changed since: the results again");
+    }
+
+    /// Guard 9's `#id` part (design 4.13, 5.2): every field a row is known by (the Dock's and the desktop's tables, the labels) opens
+    /// the sub-page that draws it with its title to mark, also with capitals in the page part; an unknown id opens the page unmarked;
+    /// `--settings=` alone opens nothing new (Settings where it was last).
+    #[test]
+    fn every_id_opens_its_rows_page_with_its_title() {
+        use crate::settings_nav::{Place, Sub};
+        let dock = crate::dock_page::entries();
+        let desktop = crate::desktop_page::entries();
+        let mut resolved = 0;
+        for place in crate::settings_spec::PLACEMENT {
+            let Some(page) = place.page else { continue };
+            let Some((sub, title)) = super::row_of_id(place.field) else { continue };
+            resolved += 1;
+            for addr in [page.address().to_string(), page.address().to_uppercase()] {
+                let (opened, mark) = super::link_place(&format!("{addr}#{}", place.field));
+                assert_eq!(opened, Some(Place::sub(sub)), "{addr}#{}", place.field);
+                assert!(mark.is_some() && mark == title, "{addr}#{}: no title to mark", place.field);
+            }
+            // (the sub-page is the one that draws the row: its table's, or one whose reset lists the field)
+            let drawn = dock.iter().any(|e| e.field == place.field && e.section.sub() == sub)
+                || desktop.iter().any(|e| e.field == place.field && sub == Sub::Desktop)
+                || crate::settings_reset::FIELDS_ON.iter().any(|(s, f)| *s == sub && f.contains(&place.field));
+            assert!(drawn, "{} resolves to {sub:?}, which does not draw it", place.field);
+        }
+        for f in crate::settings_spec::LABELS.iter().map(|l| l.0).chain(dock.iter().map(|e| e.field)).chain(desktop.iter().map(|e| e.field)) {
+            assert!(super::row_of_id(f).is_some(), "{f} has a row but its id does not resolve");
+        }
+        assert!(resolved > 250, "only {resolved} ids resolve");
+        assert_eq!(super::link_place("Dock/Dock#dock_autohide").0, Some(Place::sub(Sub::DockGeneral)));
+        assert_eq!(super::link_place("dock/dock#no_such_setting"), (Some(Place::sub(Sub::DockGeneral)), None));
+        assert_eq!(super::link_place("dock/dock#Dock_Autohide"), (Some(Place::sub(Sub::DockGeneral)), None), "ids are kept as typed");
+        assert_eq!(super::link_place("system/diagnostics#action:speed_test"), (Some(Place::sub(Sub::Speed)), None));
+        assert_eq!(super::link_place("#dock_autohide").0, Some(Place::sub(Sub::DockGeneral)));
+        assert_eq!(super::link_place(""), (None, None));
     }
 
     /// Back in Settings (review findings): from a picked result to the results; with the results themselves on screen, out of

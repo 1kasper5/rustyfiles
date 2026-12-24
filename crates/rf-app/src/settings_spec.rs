@@ -1333,7 +1333,7 @@ pub(crate) fn struct_fields() -> Vec<&'static str> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::collections::HashSet;
 
@@ -1380,7 +1380,7 @@ mod tests {
     /// nothing). An old page can split over several new ones, so this is a list; until M25 derives the resets from the
     /// registry, it is what holds the hand-kept `FIELDS_ON` lists against the table page by page. The match has no `_` arm,
     /// so a new old-style sub-page fails to build here until it is mapped.
-    fn new_pages_of(sub: crate::settings_nav::Sub) -> &'static [Page] {
+    pub(crate) fn new_pages_of(sub: crate::settings_nav::Sub) -> &'static [Page] {
         use crate::settings_nav::Sub as S;
         use Page::*;
         match sub {
