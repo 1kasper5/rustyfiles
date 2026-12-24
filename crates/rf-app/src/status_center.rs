@@ -1380,10 +1380,11 @@ fn transfer_now(
         }) {
             return Ok(false);
         }
+        let _arriving = Arriving::bringing(&dest, &rf_win::wide::long_names(&sources));
         // (a drop names items past 260 characters by their short names: the pane they leave is found by the real ones, issue 4924)
-        let sources = rf_win::wide::long_names(&sources);
-        let _arriving = Arriving::bringing(&dest, &sources);
-        noted.note(kind, &sources, &dest);
+        let mut touched = rf_win::wide::long_names(&sources);
+        touched.extend(sources.iter().filter(|s| s.to_string_lossy().contains('~')).cloned());
+        noted.note(kind, &touched, &dest);
         t.set_verify(verify);
         t.limit.store(limit, Ordering::Relaxed);
         *t.names.lock().unwrap() = replay.unwrap_or_default();

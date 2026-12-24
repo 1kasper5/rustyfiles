@@ -1693,6 +1693,8 @@ pub mod fileops {
     pub struct ByteProgress {
         done: AtomicU64,
         total: AtomicU64,
+        speed: AtomicU64,
+        speed_reported: AtomicBool,
     }
 
     impl ByteProgress {
@@ -1705,6 +1707,13 @@ pub mod fileops {
             let done = self.done.load(Ordering::Relaxed);
             let total = self.total.load(Ordering::Relaxed);
             (done.min(total), total)
+        }
+        pub fn report_speed(&self, speed: u64) {
+            self.speed.store(speed, Ordering::Relaxed);
+            self.speed_reported.store(true, Ordering::Relaxed);
+        }
+        pub fn reported_speed(&self) -> Option<u64> {
+            self.speed_reported.load(Ordering::Relaxed).then(|| self.speed.load(Ordering::Relaxed))
         }
     }
 

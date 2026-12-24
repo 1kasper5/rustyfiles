@@ -933,21 +933,32 @@ pub fn copy(sources: &[PathBuf], dest_dir: &Path, tracker: &Tracker, threads: us
     out
 }
 
+/// `paths` with each item's own name written out where it is given in its short form; the folder part stays as it was given.
+fn own_names(paths: &[PathBuf]) -> Vec<PathBuf> {
+    paths
+        .iter()
+        .zip(crate::wide::long_names(paths))
+        .map(|(s, long)| match long.file_name() {
+            Some(name) if s.file_name() != Some(name) => s.with_file_name(name),
+            _ => s.clone(),
+        })
+        .collect()
+}
+
 /// Copy or move with our engine where it can, the shell engine for the rest. Returns like
 /// `fileops::transfer_tracked`; undo pairs land in `tracker.results`. A verification failure
 /// is an `Err` (the copies stay).
 pub fn transfer(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, tracker: Arc<Tracker>) -> anyhow::Result<bool> {
-    // an item arrives under the last part of its path: that has to be its own name, not its short one (issue 4924)
-    let sources = &crate::wide::long_names(sources)[..];
-    // the names a conflict answer gave are keyed by the items as the caller named them: their keys get the same long names, or
-    // "Keep both" and "Rename" lost their new names wherever a folder above the items had a short form (C:\Users\RUNNER~1, a
-    // profile folder of a long user name: CI's run of #5683)
+    // an item arrives under the last part of its path: that has to be its own name, not its short one (issue 4924). Its folder stays
+    // as the caller wrote it: it is compared with the destination, and the names asked for are found by the path
+    let sources: &[PathBuf] = &own_names(sources);
+    // the names a conflict answer gave are keyed by the items as the caller named them: their keys get the same own names, or
+    // "Keep both" and "Rename" lost their new names where an item was given in its short form (CI's run of #5683)
     {
         let mut names = tracker.names.lock().unwrap();
         if !names.is_empty() {
-            let old: Vec<_> = names.drain().collect();
-            let keys = crate::wide::long_names(&old.iter().map(|(k, _)| k.clone()).collect::<Vec<_>>());
-            names.extend(keys.into_iter().zip(old.into_iter().map(|(_, v)| v)));
+            let (keys, values): (Vec<_>, Vec<_>) = names.drain().unzip();
+            names.extend(own_names(&keys).into_iter().zip(values));
         }
     }
     // A folder into itself or one of its own subfolders is refused here, before the destination is made or a byte is read (issue 3283):
@@ -2122,7 +2133,7 @@ mod tests {
             assert!(names.iter().any(|n| n == name), "{short:?} arrived as {names:?}");
             assert!(dst.join(name).join("inner").is_dir());
             assert_eq!(src.exists(), kind == Transfer::Copy);
-            assert!(t.results.lock().unwrap().iter().all(|(s, _)| s.starts_with(&from)), "undo knows the real place");
+            assert_eq!(*t.results.lock().unwrap(), [(short.with_file_name(name), dst.join(name))], "undo knows the real name");
         }
         let _ = std::fs::remove_dir_all(&base);
     }
