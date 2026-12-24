@@ -1459,6 +1459,17 @@ fn value_words(e: &Entry, s: &Settings) -> Option<String> {
     }
 }
 
+/// `s` with the Dock's row of `field` back at its default through the row's own setter, as its … menu's reset does (`None`: no
+/// row of the Dock writes it). The row whose own field it is first; else the merged row that holds it (the taskbar layout's second
+/// switch). For the Changed view (M29).
+pub(crate) fn reset_field(s: &Settings, field: &str) -> Option<Settings> {
+    let all = entries();
+    let e = all.iter().find(|e| e.field == field).or_else(|| all.iter().find(|e| row_fields(e).contains(&field)))?;
+    let mut back = s.clone();
+    reset_entry(e, &mut back);
+    Some(back)
+}
+
 /// The value in words of the Dock's row of `field` (`None`: no row of the Dock; `Some(None)`: a text, which a word cannot say).
 pub(crate) fn words_of(field: &str, s: &Settings) -> Option<Option<String>> {
     entries().iter().find(|e| e.field == field).map(|e| value_words(e, s))

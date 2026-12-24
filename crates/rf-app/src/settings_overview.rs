@@ -213,9 +213,23 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     }
     let changed = drawn(s, |d| d.differ);
     if changed > 0 {
-        // (the reset-all lists them, grouped, on Backup and reset; the Changed view of design 4.6 comes with M29)
+        // (the Changed view, design 4.6, M29: grouped by page, each with its own reset; the reset-all stays on Backup and reset)
         let title = t!("Varsayılandan farklı ayarlar: {n}").replace("{n}", &changed.to_string());
-        out.push(row(p, title, t!("Hepsini birden varsayılanlarına döndürmek: Yedekleme ve sıfırlama").to_string(), vec![go_button(p, ("ov-changed", 0), Sub::GeneralBackup, None)]));
+        let pp = *p;
+        let open = div()
+            .id(("ov-changed", 0usize))
+            .flex_shrink_0()
+            .p_1()
+            .rounded(theme::RADIUS_SM)
+            .cursor_pointer()
+            .hover(move |d| d.bg(pp.pressed))
+            .child(Icon::new(L::ChevronRight).size(icon::SM).text_color(p.text_secondary))
+            .on_click(|_, window, cx| {
+                crate::settings_view::set_filter(Some(crate::settings_changed::Filter::Changed), None, cx);
+                window.refresh();
+            })
+            .into_any_element();
+        out.push(row(p, title, t!("Her biri şimdiki değeri, varsayılanı ve kendi sıfırlamasıyla").to_string(), vec![open]));
     }
     // New in this version (left out while the table is empty)
     if !NEW_IN.is_empty() {
@@ -332,7 +346,8 @@ fn drawn<T>(s: &Settings, read: impl FnOnce(&Drawn) -> T) -> T {
         if d.as_ref().is_none_or(|d| d.changes != changes) {
             *d = Some(Drawn {
                 changes,
-                differ: crate::settings_reset::changed_all(s).len(),
+                // (the Changed view's rows: a merged choice is one, M29)
+                differ: crate::settings_changed::changed(s).len(),
                 tiles: MOST_ASKED.iter().map(target).collect(),
                 recent: recent_rows(s),
             });

@@ -115,6 +115,11 @@ struct Ui {
     link: Option<String>,
     /// The Overview was opened: its search box takes the keys at the next draw (design 4.10, "focused on open").
     focus_search: bool,
+    /// The search's filter chip that is on (M29): with an empty box it lists what it keeps (Changed: the Changed view), with a query
+    /// it narrows the results. Going to a page with an empty box takes it off.
+    filter: Option<crate::settings_changed::Filter>,
+    /// The Changed view for one page alone (that page's "Changed N" chip).
+    filter_page: Option<Sub>,
 }
 impl Global for Ui {}
 
@@ -146,7 +151,7 @@ fn ui(cx: &mut App) -> &mut Ui {
         let last = cx.try_global::<Settings>().map(|s| s.settings_page.clone()).unwrap_or_default();
         let at = nav::place_from_arg(&last).place.filter(|p| p.sub.is_some_and(nav::on_this_system)).unwrap_or(Place::sub(Sub::Overview));
         let focus_search = at.sub == Some(Sub::Overview);
-        cx.set_global(Ui { at, query_now: String::new(), result_for: None, open: HashSet::new(), opened_by_switch: HashSet::new(), search: None, hg_focus: Vec::new(), pane_w: 0.0, searched: None, link: None, focus_search });
+        cx.set_global(Ui { at, query_now: String::new(), result_for: None, open: HashSet::new(), opened_by_switch: HashSet::new(), search: None, hg_focus: Vec::new(), pane_w: 0.0, searched: None, link: None, focus_search, filter: None, filter_page: None });
     }
     cx.global_mut::<Ui>()
 }
@@ -166,6 +171,8 @@ struct Found {
     sub: Sub,
     /// The expander it is inside (opened when the result is picked).
     expander: Option<&'static str>,
+    /// The row says it is experimental (its pill): the search's Experimental chip keeps it (M29).
+    experimental: bool,
 }
 
 thread_local! {
@@ -401,10 +408,15 @@ pub(crate) fn collecting() -> bool {
 
 /// Notes a setting's texts (the card and row builders call it; a no-op outside a search).
 fn note_setting(title: &str, desc: Option<&str>) {
+    note_setting_marked(title, desc, false);
+}
+
+/// [`note_setting`] for a row that says it is experimental, or not.
+fn note_setting_marked(title: &str, desc: Option<&str>, experimental: bool) {
     COLLECT.with(|c| {
         if let Some(list) = c.borrow_mut().as_mut() {
             let (sub, expander) = COLLECT_AT.with(|a| a.get());
-            list.push(Found { title: title.to_string(), desc: desc.map(str::to_string), sub, expander });
+            list.push(Found { title: title.to_string(), desc: desc.map(str::to_string), sub, expander, experimental });
         }
     });
 }
@@ -862,7 +874,26 @@ pub(crate) fn open_addons(window: &mut Window, cx: &mut App) {
 }
 
 /// Opens a place of Settings. A category opens its first sub-page (there is no list of cards, design 6.5).
+/// Puts a filter chip on or takes it off (M29); `page`: the Changed view of that page alone.
+pub(crate) fn set_filter(filter: Option<crate::settings_changed::Filter>, page: Option<Sub>, cx: &mut App) {
+    let u = ui(cx);
+    u.filter = filter;
+    u.filter_page = filter.and(page);
+    u.result_for = None;
+    PAGE_SCROLL.with(|s| {
+        if let Some(scroll) = s.borrow().as_ref() {
+            scroll.set_offset(Point::default());
+        }
+    });
+}
+
 pub fn open_place(place: Place, cx: &mut App) {
+    // (a page opened with no query in the box leaves a chip's list: with a query the chip stays, so Back finds the same results)
+    if ui(cx).query_now.is_empty() {
+        let u = ui(cx);
+        u.filter = None;
+        u.filter_page = None;
+    }
     let place = match place.sub {
         // (a page this system leaves out, asked for by `--settings=dock` or a notice: its category instead)
         Some(sub) if !nav::on_this_system(sub) && !waits_for_addons(sub, cx) => Place::cat(place.cat),
@@ -1233,7 +1264,7 @@ pub(crate) fn card_body(p: &Palette, icon: L, title: SharedString, desc: Option<
 
 /// [`card_body`], with the "Experimental" pill after the title when `experimental` (an add-on that says so in `addons.json`).
 pub(crate) fn card_body_marked(p: &Palette, icon: L, title: SharedString, experimental: bool, desc: Option<SharedString>, control: Option<AnyElement>) -> Div {
-    note_setting(&title, desc.as_deref());
+    note_setting_marked(&title, desc.as_deref(), experimental);
     let marked = title.clone();
     let row = h_flex()
         .min_h(px(64.))
@@ -1756,13 +1787,22 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
         u.result_for = result_for_now(&query, u.result_for.as_deref());
         u.query_now = query.clone();
     }
-    let page_shown = shows_page(&query, ui(cx).result_for.as_deref());
+    // (a filter chip with an empty box is a list of its own, M29: the Changed view, or every new, experimental or admin setting)
+    let (filter, filter_page) = (ui(cx).filter, ui(cx).filter_page);
+    let page_shown = shows_page(&query, ui(cx).result_for.as_deref()) && !(query.is_empty() && filter.is_some());
     // a query of one letter, or of little words and verbs only ("how do i", "turn off"), shows nothing (design 3.2, 3.7): no
     // results, no "no setting matches", and no category dimmed from the first key pressed
     let searchable = crate::settings_search::is_searchable(&query);
-    let results = (!page_shown && searchable).then(|| {
+    let results = (!page_shown && (searchable || filter.is_some())).then(|| {
         let all = collect(p, &s, cx);
-        let found = ranked_kept(&all, &query, cx);
+        let found = if searchable { ranked_kept(&all, &query, cx) } else { kept(&all).into_iter().enumerate().map(|(i, f)| (f, crate::settings_search::Hit::listed(i))).collect() };
+        let found = match filter {
+            Some(f) => {
+                let titled = crate::settings_changed::titled(f, &s, filter_page);
+                found.into_iter().filter(|(x, _)| crate::settings_changed::keeps(f, x.sub, &x.title, x.experimental || experimental_sub(x.sub), titled.as_ref())).collect()
+            }
+            None => found,
+        };
         (all, found)
     });
     let counts: Option<HashMap<nav::Cat, usize>> = results.as_ref().map(|(_, found)| {
@@ -1930,9 +1970,15 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
                 if strip && nav::subs(at.cat).len() > 1 {
                     body.push(page_pills(p, at));
                 }
+                // (the page's own "Changed N", design 4.2, M29: the Changed view of this page)
+                if sub != Sub::Overview {
+                    body.extend(crate::settings_changed::page_chip(p, &s, sub));
+                }
                 if sub == Sub::Overview {
                     // (no setting of its own: nothing to relate or to reset, design 4.10)
                     body.push(crate::text_menu::search(&search, p).w_full().into_any_element());
+                    // (the search's filter chips, M29: here too, so the lists they make are a click away without typing)
+                    body.push(crate::settings_changed::chips(p, None, None));
                     body.extend(crate::settings_overview::page(p, &s, cx));
                 } else {
                     body.extend(build_sub(sub, p, &s, cx));
@@ -1947,14 +1993,26 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
     } else {
         let (all, found) = results.unwrap_or_default();
         let mut rows: Vec<AnyElement> = if box_in_page { vec![crate::text_menu::search(&search, p).w_full().into_any_element()] } else { Vec::new() };
-        rows.extend(if !searchable {
+        if searchable || filter.is_some() {
+            rows.push(crate::settings_changed::chips(p, filter, filter_page));
+        }
+        rows.extend(if !searchable && filter == Some(crate::settings_changed::Filter::Changed) {
+            // (the Changed view, design 4.6: each row with its value, its default and its own reset)
+            crate::settings_changed::view(p, &s, filter_page)
+        } else if !searchable && filter.is_none() {
             Vec::new()
-        } else if found.is_empty() {
+        } else if found.is_empty() && searchable {
             no_results(p, &all, &query)
+        } else if found.is_empty() {
+            vec![div().pt_4().px_1().text_sm().text_color(p.text_secondary).child(t!("Burada gösterilecek ayar yok.")).into_any_element()]
         } else {
             result_rows(p, found, &query)
         });
-        (t!("Arama sonuçları").to_string(), rows)
+        let title = match filter {
+            Some(f) if !searchable => f.heading_on(filter_page),
+            _ => t!("Arama sonuçları").to_string(),
+        };
+        (title, rows)
     };
     h_flex()
         .size_full()
@@ -9257,7 +9315,7 @@ mod search_tests {
 
     #[test]
     fn settings_are_found_by_every_word_of_the_query() {
-        let f = |title: &str, desc: Option<&str>, sub: Sub| Found { title: title.into(), desc: desc.map(str::to_string), sub, expander: None };
+        let f = |title: &str, desc: Option<&str>, sub: Sub| Found { title: title.into(), desc: desc.map(str::to_string), sub, expander: None, experimental: false };
         let all = vec![
             f("Arşivleri klasör gibi aç", Some("ZIP, 7z ve tar dosyaları"), Sub::FilesArchives),
             f("Önizleme paneli", None, Sub::FilesPreview),
@@ -9281,7 +9339,7 @@ mod search_tests {
         for (title, _) in crate::settings_search::WORDS {
             assert!(crate::i18n_en::EN.iter().any(|(tr, _)| tr == title), "no setting is called {title:?} any more");
         }
-        let f = |title: &str| Found { title: title.into(), desc: None, sub: Sub::AppearanceTheme, expander: None };
+        let f = |title: &str| Found { title: title.into(), desc: None, sub: Sub::AppearanceTheme, expander: None, experimental: false };
         let all = vec![f("Düz Dock (camsız)"), f("Simge büyütme"), f("Klasör boyutlarını hesapla"), f("Önizleme paneli")];
         let titles = |q: &str| matching(all.clone(), q).into_iter().map(|f| f.title).collect::<Vec<_>>();
         assert_eq!(titles("transparent"), vec!["Düz Dock (camsız)"]);
@@ -9294,7 +9352,7 @@ mod search_tests {
     /// setting at the bottom. The settings that name the words themselves come first; the page's others still follow.
     #[test]
     fn a_setting_that_names_the_words_comes_before_those_its_page_names() {
-        let f = |title: &str| Found { title: title.into(), desc: None, sub: Sub::DockLeft, expander: None };
+        let f = |title: &str| Found { title: title.into(), desc: None, sub: Sub::DockLeft, expander: None, experimental: false };
         let all = vec![f("Başlat düğmesi"), f("Arama kutusu"), f("Hava durumu şehri")];
         let titles = matching(all, "weather").into_iter().map(|f| f.title).collect::<Vec<_>>();
         assert_eq!(titles.first().map(String::as_str), Some("Hava durumu şehri"), "{titles:?}");
@@ -9305,7 +9363,7 @@ mod search_tests {
     /// spell that name ("HyperMouse" found nothing), and by the page's blurb words too.
     #[test]
     fn settings_are_found_by_the_name_of_their_page() {
-        let f = |title: &str, sub: Sub| Found { title: title.into(), desc: None, sub, expander: None };
+        let f = |title: &str, sub: Sub| Found { title: title.into(), desc: None, sub, expander: None, experimental: false };
         let all = vec![f("İmleç hareket bulanıklığı", Sub::HyperMouse), f("Sallayınca imleci büyüt", Sub::HyperMouse), f("Akıcı kaydırma", Sub::Scrolling), f("Klavye kısayolları", Sub::Shortcuts)];
         let titles = |q: &str| matching(all.clone(), q).into_iter().map(|f| f.title).collect::<Vec<_>>();
         assert_eq!(titles("HyperMouse"), vec!["İmleç hareket bulanıklığı", "Sallayınca imleci büyüt"]);
@@ -9327,7 +9385,7 @@ mod search_tests {
         let both: &[&str] = &["klasöre taşı", "move to a folder", "move"];
         for (lang, queries) in [(crate::i18n::Lang::Tr, both), (crate::i18n::Lang::En, &both[1..])] {
             crate::i18n::set(lang);
-            let entry = Found { title: crate::t!("Klasöre taşı").into(), desc: None, sub: Sub::ContextMenu, expander: Some("ctx") };
+            let entry = Found { title: crate::t!("Klasöre taşı").into(), desc: None, sub: Sub::ContextMenu, expander: Some("ctx"), experimental: false };
             for &q in queries {
                 assert_eq!(matching(vec![entry.clone()], q).len(), 1, "query {q:?} missed in {lang:?}");
             }
@@ -9344,6 +9402,7 @@ mod search_tests {
                 desc: Some(crate::t!("Açıkken kenar çubuğu dar bir simge şeridine dönüşür ve üstüne gelince açılır. Kenarını sürükleyerek de değiştirebilirsiniz.").into()),
                 sub: Sub::AppearanceSidebar,
                 expander: None,
+                experimental: false,
             };
             for q in ["rail", "sidebar", "icon rail"] {
                 assert_eq!(matching(vec![entry.clone()], q).len(), 1, "query {q:?} missed in {lang:?}");

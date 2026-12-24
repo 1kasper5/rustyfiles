@@ -4028,7 +4028,6 @@ pub const EN: &[(&str, &str)] = &[
     ("Henüz bir ayar değiştirilmedi.", "No setting has been changed yet."),
     ("Önceki değer: {v}", "Was: {v}"),
     ("Varsayılandan farklı ayarlar: {n}", "Settings changed from their defaults: {n}"),
-    ("Hepsini birden varsayılanlarına döndürmek: Yedekleme ve sıfırlama", "To put them all back at once: Backup and reset"),
     ("Bu sürümde yeni", "New in this version"),
     // choice and preset cards, merged choices (settings redesign, M27)
     ("Görev çubuğu düzeni", "Taskbar layout"),
@@ -4063,6 +4062,17 @@ pub const EN: &[(&str, &str)] = &[
     ("Alt+Tab Windows'unkini açıyor: bu ayar yalnızca “Alt+Tab rustyfiles'ın pencere değiştiricisini açsın” açıkken işe yarar.", "Alt+Tab opens Windows' own: this setting only works while “Alt+Tab opens rustyfiles' switcher” is on."),
     ("Programların tepsi simgeleri Dock'ta değil: bu ayar yalnızca “Programların tepsi simgeleri Dock'ta” açıkken işe yarar.", "Programs' tray icons are not in the Dock: this setting only works while “Programs' tray icons in the Dock” is on."),
     ("Kapalıyken Windows'un kendi Alt+Tab'ı gelir; Dock çalışmaya devam eder.", "Off gives Windows' own Alt+Tab back; the Dock keeps running."),
+    // the Changed view and the search's filter chips (settings redesign, M29)
+    ("Değiştirilenler", "Changed"),
+    ("Yönetici izni isteyenler", "Needs admin"),
+    ("Varsayılandan farklı ayarlar", "Settings changed from their defaults"),
+    ("Deneysel ayarlar", "Experimental settings"),
+    ("Yönetici izni isteyen ayarlar", "Settings that need administrator rights"),
+    ("Değiştirilenler: {n}", "Changed: {n}"),
+    ("Varsayılanından farklı bir ayar yok.", "No setting differs from its default."),
+    ("Bu sayfada {n} değişiklik daha", "{n} more changes on this page"),
+    ("Burada gösterilecek ayar yok.", "No setting to show here."),
+    ("Her biri şimdiki değeri, varsayılanı ve kendi sıfırlamasıyla", "Each with its value now, its default and its own reset"),
 ];
 
 

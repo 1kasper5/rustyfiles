@@ -1581,6 +1581,7 @@ pub(crate) mod tests {
             ("settings_search.rs", include_str!("settings_search.rs")),
             ("settings_related.rs", include_str!("settings_related.rs")),
             ("settings_overview.rs", include_str!("settings_overview.rs")),
+            ("settings_changed.rs", include_str!("settings_changed.rs")),
             ("settings_cards.rs", include_str!("settings_cards.rs")),
         ];
         let mut out = Vec::new();

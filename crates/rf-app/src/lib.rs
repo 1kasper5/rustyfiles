@@ -141,6 +141,7 @@ mod select_box;
 mod seasonal;
 mod settings_nav;
 mod settings_cards;
+mod settings_changed;
 mod settings_overview;
 mod settings_related;
 mod settings_reset;

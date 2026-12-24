@@ -67,6 +67,14 @@ pub(crate) struct Hit {
     by_page: bool,
 }
 
+impl Hit {
+    /// A setting listed by a filter chip with no query (M29): nothing matched, so nothing to say and no rank; the list keeps the
+    /// pages' order.
+    pub(crate) fn listed(index: usize) -> Hit {
+        Hit { index, tier: Tier::Exact, why: Why::Own, inner: 0, popular: 0, by_page: true }
+    }
+}
+
 // ---------------------------------------------------------------- the words of a text
 
 /// Folds a word for comparing: case and the Turkish dotless i (`fold_case`), and the marks of Latin letters, so that a Turkish
