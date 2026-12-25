@@ -1720,6 +1720,13 @@ fn toolbar_icon_of(key: &str) -> L {
         "selectsame" => L::Files,
         "compress" => L::Archive,
         "extract" => L::FolderOutput,
+        // (as in the View menu, `ctx_menu::layout_items`)
+        "viewdetails" => L::List,
+        "viewlist" => L::TextAlignJustify,
+        "viewcards" => L::LayoutList,
+        "viewgrid" => L::LayoutGrid,
+        "viewphotos" => L::Images,
+        "viewcolumns" => L::Columns3,
         "more" => L::Ellipsis,
         "filter" => L::ListFilter,
         "sort" => L::ArrowUpDown,
@@ -5418,7 +5425,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         move || {
             use crate::toolbar_layout::{Look, SEP};
             // (key, id, label, off unless asked for)
-            const BUTTONS: [(&str, &str, &str, bool); 32] = [
+            const BUTTONS: [(&str, &str, &str, bool); 38] = [
                 ("new", "tb-new", "Yeni", false),
                 ("newfolder", "tb-newfolder", "Yeni klasör", true),
                 ("cut", "tb-cut", "Kes", false),
@@ -5445,6 +5452,12 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 ("selectsame", "tb-selectsame", "Aynı türdekileri seç", true),
                 ("compress", "tb-compress", "Sıkıştır", true),
                 ("extract", "tb-extract", "Çıkar", true),
+                ("viewdetails", "tb-viewdetails", "Ayrıntılar görünümü", true),
+                ("viewlist", "tb-viewlist", "Liste görünümü", true),
+                ("viewcards", "tb-viewcards", "Kart görünümü", true),
+                ("viewgrid", "tb-viewgrid", "Izgara görünümü", true),
+                ("viewphotos", "tb-viewphotos", "Fotoğraf görünümü", true),
+                ("viewcolumns", "tb-viewcolumns", "Sütun görünümü", true),
                 ("more", "tb-more", "Diğer", false),
                 ("filter", "tb-filter", "Filtrele", false),
                 ("sort", "tb-sort", "Sırala ve gruplandır", false),
