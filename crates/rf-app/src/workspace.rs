@@ -884,6 +884,8 @@ pub struct Workspace {
     preview_no_room: bool,
     /// Space: big preview of the focused item over the file list.
     quick_look: Option<Entity<Preview>>,
+    /// Panes sent Home because their drive was to be removed: letter, pane, folder and when (issue 5738).
+    moved_off: Vec<(char, WeakEntity<FolderView>, Location, std::time::Instant)>,
     shelf: Entity<crate::shelf_view::ShelfView>,
     shelf_open: bool,
     address: Entity<InputState>,
@@ -1314,6 +1316,16 @@ pub fn release_drive(letter: char, cx: &mut App) {
     for (handle, ws) in list {
         let Some(ws) = ws.upgrade() else { continue };
         let _ = handle.update(cx, |_, _, cx| ws.update(cx, |w, cx| w.release_drive(letter, cx)));
+    }
+}
+
+/// Drive `letter` was let go of and is still there (a removal that was only asked about, or failed): the panes that went Home
+/// for it return to their folders (issue 5738).
+pub fn restore_drive(letter: char, cx: &mut App) {
+    let list = cx.try_global::<OpenWorkspaces>().map(|g| g.0.clone()).unwrap_or_default();
+    for (handle, ws) in list {
+        let Some(ws) = ws.upgrade() else { continue };
+        let _ = handle.update(cx, |_, _, cx| ws.update(cx, |w, cx| w.restore_drive(letter, cx)));
     }
 }
 
@@ -3030,6 +3042,7 @@ impl Workspace {
             #[cfg(windows)]
             device_preview: None,
             quick_look: None,
+            moved_off: Vec::new(),
             preview_open: prefs.preview_open,
             preview_no_room: false,
             shelf,
@@ -4817,6 +4830,7 @@ impl Workspace {
         for v in views {
             let here = v.read(cx).location().path().is_some_and(|p| on_drive(p, letter));
             if here {
+                self.moved_off.push((letter, v.downgrade(), v.read(cx).location().clone(), std::time::Instant::now()));
                 v.update(cx, |v, cx| v.navigate(Location::Home, cx));
                 moved = true;
             }
@@ -4832,6 +4846,32 @@ impl Workspace {
             log::info!("{letter}: is being removed; its panes went Home");
         }
         cx.notify();
+    }
+
+    fn restore_drive(&mut self, letter: char, cx: &mut Context<Self>) {
+        let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.moved_off).into_iter().partition(|m| m.0 == letter);
+        self.moved_off = rest;
+        // (an old entry belongs to a removal that did happen: a drive that comes later under the letter is another one)
+        let mine: Vec<_> = mine.into_iter().filter(|m| m.3.elapsed() < std::time::Duration::from_secs(60)).collect();
+        if mine.is_empty() {
+            return;
+        }
+        cx.spawn(async move |_, cx| {
+            let there = cx
+                .background_executor()
+                .spawn(async move { mine.into_iter().filter(|m| m.2.path().is_some_and(Path::is_dir)).collect::<Vec<_>>() })
+                .await;
+            for (letter, view, to, _) in there {
+                let _ = view.update(cx, |v, cx| {
+                    // (a pane the user has moved on since stays where it is)
+                    if *v.location() == Location::Home {
+                        log::info!("{letter}: stayed; a pane returns to it");
+                        v.navigate(to, cx);
+                    }
+                });
+            }
+        })
+        .detach();
     }
 
     fn close_quick_look(&mut self, cx: &mut Context<Self>) {

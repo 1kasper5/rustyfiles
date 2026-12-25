@@ -2138,9 +2138,21 @@ pub fn main() {
         // "Safely remove" / eject: let go of a drive when Windows asks (see rf_win::removal)
         {
             let (tx, mut rx) = futures::channel::mpsc::unbounded::<(char, std::sync::mpsc::Sender<()>)>();
+            // a drive that stayed after all gets its panes back (issue 5738)
+            let (stayed_tx, mut stayed_rx) = futures::channel::mpsc::unbounded::<char>();
+            rf_win::removal::on_stayed(move |letter| {
+                let _ = stayed_tx.unbounded_send(letter);
+            });
             rf_win::removal::start(move |letter, ack| {
                 let _ = tx.unbounded_send((letter, ack));
             });
+            cx.spawn(async move |cx| {
+                use futures::StreamExt;
+                while let Some(letter) = stayed_rx.next().await {
+                    cx.update(|cx| workspace::restore_drive(letter, cx));
+                }
+            })
+            .detach();
             cx.spawn(async move |cx| {
                 use futures::StreamExt;
                 while let Some((letter, ack)) = rx.next().await {
