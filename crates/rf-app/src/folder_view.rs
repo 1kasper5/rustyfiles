@@ -2314,6 +2314,43 @@ pub struct FolderView {
     /// Active WinUI-style content transition `(kind, unique_serial, started)`.
     nav_anim: Option<(crate::nav_anim::NavTransition, usize, Instant)>,
     nav_anim_serial: usize,
+    /// Incremented whenever `selected` changes so cached selection aggregates stay valid.
+    selection_gen: u64,
+    /// Cached `(count, total_size, has_dir)` for `selection_summary`, keyed by `(selection_gen, entries_gen)`.
+    selection_summary_cache: SelectionSummaryCache,
+}
+
+/// Cached selection aggregate `(count, total_size, has_dir)` keyed by `(selection_gen, entries_gen)`.
+#[derive(Default)]
+struct SelectionSummaryCache {
+    cached: std::cell::Cell<Option<(u64, u64, (usize, u64, bool))>>,
+}
+
+impl SelectionSummaryCache {
+    /// Returns the cached `(count, total_size, has_dir)` when `(selection_gen, entries_gen)`
+    /// matches, or recomputes it once from `selected` and `entries`.
+    fn get_or_compute(&self, selection_gen: u64, entries_gen: u64, selected: &HashSet<u32>, entries: &[Entry]) -> (usize, u64, bool) {
+        if selected.is_empty() {
+            return (0, 0, false);
+        }
+        if let Some((sg, eg, summary)) = self.cached.get()
+            && sg == selection_gen
+            && eg == entries_gen
+            && summary.0 == selected.len()
+        {
+            return summary;
+        }
+        let mut size = 0;
+        let mut has_dir = false;
+        for &i in selected {
+            let e = &entries[i as usize];
+            size += e.size;
+            has_dir |= e.is_dir();
+        }
+        let summary = (selected.len(), size, has_dir);
+        self.cached.set(Some((selection_gen, entries_gen, summary)));
+        summary
+    }
 }
 
 impl EventEmitter<FolderEvent> for FolderView {}
@@ -2743,6 +2780,8 @@ impl FolderView {
             pending_nav_anim: Some(crate::nav_anim::NavTransition::BottomToTop),
             nav_anim: None,
             nav_anim_serial: 0,
+            selection_gen: 0,
+            selection_summary_cache: SelectionSummaryCache::default(),
         };
         this.load(cx);
         this
@@ -3090,6 +3129,7 @@ impl FolderView {
     fn focus_parent_row(&mut self, cx: &mut Context<Self>) {
         if !self.tc_on || self.tc_unmark {
             self.selected.clear();
+            self.bump_selection();
         }
         self.cursor = None;
         self.focus_walk = false;
@@ -4290,6 +4330,7 @@ impl FolderView {
             self.row_of_vi.clear();
             self.photo_layout = None;
             self.selected.clear();
+            self.bump_selection();
             self.cursor = None;
             self.anchor = None;
             self.focus_walk = false;
@@ -5057,6 +5098,7 @@ impl FolderView {
             && let Some((_, h)) = self.bg_menu_after_load.take()
         {
             self.selected.clear();
+            self.bump_selection();
             let me = cx.entity().downgrade();
             cx.defer(move |cx| {
                 let _ = h.update(cx, |_, window, cx| me.update(cx, |v, cx| v.show_context_menu(true, window, cx)));
@@ -5070,6 +5112,7 @@ impl FolderView {
                 for &vi in &found {
                     self.selected.insert(self.visible[vi]);
                 }
+                self.bump_selection();
                 self.cursor = found.first().copied();
                 self.anchor = found.first().copied();
                 self.focus_walk = false;
@@ -5330,6 +5373,7 @@ impl FolderView {
                 .map(|(i, _)| i as u32)
                 .collect(),
         };
+        self.bump_selection();
         self.focus_walk = false;
         // the cursor's file renamed or deleted in the background: keep the pre-swap place, not the stale-index remap from `install_view` (issue 3659)
         self.cursor = restored_place(cursor_name.as_deref(), old_cursor, &self.entries, &self.visible);
@@ -5543,6 +5587,7 @@ impl FolderView {
         }
         if let Some((first, last)) = group_span(&self.rows, label) {
             self.cursor = Some(select_between(&mut self.selected, &self.visible, first, last));
+            self.bump_selection();
             self.anchor = Some(first);
             self.focus_walk = false;
         }
@@ -5616,6 +5661,7 @@ impl FolderView {
         }
         // Never act on items the user can't see (filtered out / hidden).
         retain_visible_selection(&mut self.selected, &self.visible);
+        self.bump_selection();
         self.cursor = remapped_place(cursor_at, &self.visible);
         self.anchor = remapped_place(anchor_at, &self.visible);
         if self.cursor.is_none() {
@@ -6326,11 +6372,13 @@ impl FolderView {
             self.cursor = Some(vi);
             self.anchor = Some(vi);
         }
+        self.bump_selection();
     }
 
     fn select_range(&mut self, from: usize, to: usize) {
         self.focus_walk = false;
         self.cursor = Some(select_between(&mut self.selected, &self.visible, from, to));
+        self.bump_selection();
     }
 
     /// The keyboard came to the list with Tab (issue 38): the item it is on (else the first selected) is brought into view; with
@@ -6510,6 +6558,7 @@ impl FolderView {
                 // (only when the cursor can move: in an empty list or under a rename the marks stay)
                 if !self.visible.is_empty() && self.renaming.is_none() {
                     self.selected.clear();
+                    self.bump_selection();
                 }
                 self.move_focus(delta, cx);
             }
@@ -6531,6 +6580,7 @@ impl FolderView {
         }
         let Some(vi) = space_target(self.cursor, self.visible.len()) else { return false };
         toggle_mark(&mut self.selected, self.visible[vi]);
+        self.bump_selection();
         self.cursor = Some(vi);
         self.anchor = Some(vi);
         self.focus_walk = true;
@@ -6545,6 +6595,7 @@ impl FolderView {
             return false;
         }
         toggle_all(&self.visible, &mut self.selected);
+        self.bump_selection();
         self.focus_walk = true;
         cx.notify();
         true
@@ -6590,6 +6641,7 @@ impl FolderView {
         let Some((mark, next)) = insert_step(self.cursor, self.visible.len()) else { return };
         if let Some(&ei) = mark.and_then(|vi| self.visible.get(vi)) {
             toggle_mark(&mut self.selected, ei);
+            self.bump_selection();
         }
         self.cursor = Some(next);
         self.anchor = Some(next);
@@ -7850,6 +7902,7 @@ impl FolderView {
                     if !this.selected.remove(&ei) {
                         this.selected.insert(ei);
                     }
+                    this.bump_selection();
                     this.cursor = Some(vi);
                     this.anchor = Some(vi);
                     // (nothing of an earlier press on this item is left for a release to act on)
@@ -7937,6 +7990,7 @@ impl FolderView {
             let anchor = self.anchor.unwrap_or(vi);
             self.focus_walk = false;
             self.cursor = Some(add_between(&mut self.selected, &self.visible, anchor, vi));
+            self.bump_selection();
             self.anchor = Some(anchor);
             self.reveal_item(vi);
         } else if ev.modifiers.shift {
@@ -7956,6 +8010,7 @@ impl FolderView {
                 on_release = Release::Deselect(ei);
             } else {
                 self.selected.insert(ei);
+                self.bump_selection();
             }
             self.cursor = Some(vi);
             self.anchor = Some(vi);
@@ -7994,6 +8049,7 @@ impl FolderView {
             match release {
                 Release::Deselect(e) if e == ei => {
                     self.selected.remove(&ei);
+                    self.bump_selection();
                     cx.notify();
                 }
                 Release::SelectOnly if self.cursor == Some(vi) => {
@@ -8297,6 +8353,7 @@ impl FolderView {
                     }
                     HoverSelect::Add => {
                         if v.selected.insert(ei) {
+                            v.bump_selection();
                             v.cursor = Some(now);
                             v.anchor = Some(now);
                             cx.notify();
@@ -8650,6 +8707,7 @@ impl FolderView {
         }
         if let Some(m) = self.marquee.as_ref() {
             self.selected = marquee_selection(&m.base, sel, m.toggle);
+            self.bump_selection();
         }
         self.focus_walk = false;
         cx.notify();
@@ -8981,14 +9039,12 @@ impl FolderView {
     }
 
     pub fn selection_summary(&self) -> (usize, u64, bool) {
-        let mut size = 0;
-        let mut has_dir = false;
-        for &i in &self.selected {
-            let e = &self.entries[i as usize];
-            size += e.size;
-            has_dir |= e.is_dir();
-        }
-        (self.selected.len(), size, has_dir)
+        self.selection_summary_cache.get_or_compute(self.selection_gen, self.entries_gen, &self.selected, &self.entries)
+    }
+
+    /// Marks `selected` as changed so cached selection aggregates recompute on the next read.
+    pub(super) fn bump_selection(&mut self) {
+        self.selection_gen = self.selection_gen.wrapping_add(1);
     }
 
     /// Folders whose size was measured carry it in their entry, so sorting by Size puts them
@@ -9890,6 +9946,7 @@ impl FolderView {
         self.right_press = None;
         window.focus(&self.focus, cx);
         self.selected.clear();
+        self.bump_selection();
         self.focus_walk = false;
         cx.notify();
         self.show_context_menu(true, window, cx);
@@ -11758,6 +11815,7 @@ impl FolderView {
                             }
                             if !(ev.modifiers.control || ev.modifiers.shift) && !this.selected.is_empty() {
                                 this.selected.clear();
+                                this.bump_selection();
                                 this.focus_walk = false;
                                 cx.notify();
                             }
@@ -15092,6 +15150,7 @@ impl Render for FolderView {
                     return;
                 }
                 this.selected = this.visible.iter().copied().collect();
+                this.bump_selection();
                 this.focus_walk = false;
                 cx.notify();
             }))
@@ -15105,6 +15164,7 @@ impl Render for FolderView {
                 }
                 let next: HashSet<u32> = this.visible.iter().copied().filter(|i| !this.selected.contains(i)).collect();
                 this.selected = next;
+                this.bump_selection();
                 this.focus_walk = false;
                 cx.notify();
             }))
@@ -15113,6 +15173,7 @@ impl Render for FolderView {
                     if !this.selected.remove(&ei) {
                         this.selected.insert(ei);
                     }
+                    this.bump_selection();
                     this.focus_walk = true;
                     cx.notify();
                 }
@@ -15143,6 +15204,7 @@ impl Render for FolderView {
                     return;
                 }
                 this.selected.clear();
+                this.bump_selection();
                 this.focus_walk = false;
                 cx.emit(FolderEvent::Escape);
                 cx.notify();
@@ -16776,6 +16838,7 @@ impl FolderView {
     /// Every shown item selected (the toolbar's "…" menu; Ctrl+A does the same through its action).
     pub(crate) fn select_all_items(&mut self, cx: &mut Context<Self>) {
         self.selected = self.visible.iter().copied().collect();
+        self.bump_selection();
         self.focus_walk = false;
         cx.notify();
     }
@@ -16783,6 +16846,7 @@ impl FolderView {
     /// Nothing selected; the cursor stays where it is.
     pub(crate) fn select_no_items(&mut self, cx: &mut Context<Self>) {
         self.selected.clear();
+        self.bump_selection();
         self.focus_walk = false;
         cx.notify();
     }
@@ -16796,6 +16860,7 @@ impl FolderView {
             return;
         }
         self.selected = self.visible.iter().copied().filter(|&i| self.entries.get(i as usize).is_some_and(|e| kinds.contains(&key(e)))).collect();
+        self.bump_selection();
         self.focus_walk = false;
         cx.notify();
     }
@@ -16804,6 +16869,7 @@ impl FolderView {
     pub(crate) fn invert_selected_items(&mut self, cx: &mut Context<Self>) {
         let next: HashSet<u32> = self.visible.iter().copied().filter(|i| !self.selected.contains(i)).collect();
         self.selected = next;
+        self.bump_selection();
         self.focus_walk = false;
         cx.notify();
     }
@@ -17919,5 +17985,52 @@ mod column_scroll_tests {
             range.map(|_| div()).collect::<Vec<_>>()
         }));
         assert_eq!(list.style().restrict_scroll_to_axis, Some(true));
+    }
+}
+
+#[cfg(test)]
+mod selection_summary_cache_tests {
+    // (no `use super::*`: it brings gpui's own `test` attribute in and `#[test]` then recurses)
+    use super::SelectionSummaryCache;
+    use rf_core::entry::{Entry, EntryKind};
+    use std::collections::HashSet;
+
+    fn fake_entry(name: &str, size: u64, is_dir: bool) -> Entry {
+        let kind = if is_dir { EntryKind::Dir } else { EntryKind::File };
+        Entry::new(name, kind, size, 0, 0, 0)
+    }
+
+    #[test]
+    fn selection_summary_cache_reuses_and_invalidates_on_gen_changes() {
+        let mut entries = vec![
+            fake_entry("a.txt", 100, false),
+            fake_entry("b.txt", 250, false),
+            fake_entry("dir", 0, true),
+        ];
+        let cache = SelectionSummaryCache::default();
+        let mut selected = HashSet::new();
+
+        // Empty selection returns zeroed summary without touching entries.
+        assert_eq!(cache.get_or_compute(0, 0, &selected, &entries), (0, 0, false));
+
+        // Initial selection computes exact totals and caches them.
+        selected.insert(0);
+        assert_eq!(cache.get_or_compute(1, 0, &selected, &entries), (1, 100, false));
+
+        // Same (selection_gen, entries_gen) returns cached value without rescanning entries.
+        entries[0].size = 999;
+        assert_eq!(cache.get_or_compute(1, 0, &selected, &entries), (1, 100, false));
+
+        // Bumping entries_gen invalidates cache (e.g. after apply_dir_sizes updates sizes).
+        assert_eq!(cache.get_or_compute(1, 1, &selected, &entries), (1, 999, false));
+
+        // 1-for-1 replacement keeps selected.len() == 1; bumping selection_gen must invalidate.
+        selected.remove(&0);
+        selected.insert(2);
+        assert_eq!(cache.get_or_compute(2, 1, &selected, &entries), (1, 0, true));
+
+        // Multi-item selection sums sizes and reports has_dir accurately.
+        selected.insert(1);
+        assert_eq!(cache.get_or_compute(3, 1, &selected, &entries), (2, 250, true));
     }
 }
