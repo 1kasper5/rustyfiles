@@ -1082,6 +1082,11 @@ pub struct Workspace {
 pub struct OpenWorkspaces(Vec<(AnyWindowHandle, WeakEntity<Workspace>)>);
 impl Global for OpenWorkspaces {}
 
+/// The most recently activated main window's workspace, so Open / Save dialogs can auto-jump to its active folder (issue 5544).
+#[derive(Default)]
+struct LastActiveWorkspace(Option<(AnyWindowHandle, WeakEntity<Workspace>)>);
+impl Global for LastActiveWorkspace {}
+
 pub(crate) fn show_dialog(title: &'static str, form: impl rf_ui::dialog::Form, window: &mut Window, cx: &mut App) {
     let Some(owner) = cx.try_global::<OpenWorkspaces>().and_then(|all| all.0.iter()
         .find(|(handle, _)| *handle == window.window_handle()).and_then(|(_, ws)| ws.upgrade())) else { return };
@@ -1467,6 +1472,32 @@ pub(crate) fn browser_windows(cx: &App) -> Vec<AnyWindowHandle> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// The folder shown in the active tab/pane of the most recently active non-picker rustyfiles window (issue 5544).
+/// Returns `None` when no main window is open or its active tab is not a filesystem folder (e.g. Home, Recycle Bin, cloud).
+#[cfg(windows)]
+pub(crate) fn active_folder(cx: &App) -> Option<PathBuf> {
+    let open = cx.windows();
+    let live_main = |h: &AnyWindowHandle, ws: &WeakEntity<Workspace>| -> Option<Entity<Workspace>> {
+        let ws = ws.upgrade()?;
+        if !open.iter().any(|w| w.window_id() == h.window_id()) || ws.read(cx).picker.is_some() {
+            return None;
+        }
+        Some(ws)
+    };
+    if let Some((h, ws)) = cx.try_global::<LastActiveWorkspace>().and_then(|g| g.0.as_ref()) {
+        if let Some(ws) = live_main(h, ws) {
+            return ws.read(cx).active_tab().read(cx).location().path().map(Path::to_path_buf);
+        }
+    }
+    let all = cx.try_global::<OpenWorkspaces>()?;
+    for (h, ws) in all.0.iter().rev() {
+        if let Some(ws) = live_main(h, ws) {
+            return ws.read(cx).active_tab().read(cx).location().path().map(Path::to_path_buf);
+        }
+    }
+    None
 }
 
 /// The folders open in the tabs of rustyfiles' windows (not an Open / Save dialog's), each once, in the order of the windows and their
@@ -2993,6 +3024,9 @@ impl Workspace {
             // (a drag picture left on the screen after a drag goes when rustyfiles comes to the front: issue 80)
             if window.is_window_active() {
                 rf_win::dnd::sweep_drag_images();
+                if this.picker.is_none() {
+                    cx.default_global::<LastActiveWorkspace>().0 = Some((window.window_handle(), cx.entity().downgrade()));
+                }
             }
             if crate::settings::windows_file_explorer_theme() {
                 cx.notify();
