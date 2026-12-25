@@ -1101,6 +1101,11 @@ impl FolderView {
         if !in_archive && !rf_win::ftp::is_remote(dir) && crate::addons::installed(crate::hyperdownload::ID).is_some() {
             v.push(Item::action(t!("Bağlantıdan indir…"), icon(L::Download), act(me, |v, w, cx| v.download_from_link(w, cx))));
         }
+        // the other pane to this folder (issue 2881); a folder's own menu has "Open in other pane" for the folder clicked
+        if self.dual {
+            let here = self.location().clone();
+            v.push(Item::action(t!("Klasörü diğer panelde göster"), icon(L::Columns2), act(me, move |_, _, cx| cx.emit(FolderEvent::OpenInOtherPane(here.clone())))));
+        }
         let d = dir.to_path_buf();
         // (the switches that take these out of an item's menu take them out of the empty space's too)
         if mp.pin {
