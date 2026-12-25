@@ -6963,8 +6963,16 @@ impl Workspace {
 
     /// Live pane resize; the width is kept in settings (written with the next session save).
     fn set_pane_width(&mut self, sidebar: bool, w: f32, cx: &mut Context<Self>) {
+        // (the column of tabs takes its share of the window from the sidebar's room too)
+        let vtab_w = {
+            let s = cx.global::<crate::settings::Settings>();
+            if s.vertical_tabs && self.compact.is_none() { vertical_tabs_layout(s.vertical_tabs_width, s.vertical_tabs_collapsed, self.viewport_w).0 } else { 0. }
+        };
         if sidebar {
             let rail = if self.sidebar_rail { w < RAIL_SNAP + 30. } else { w < RAIL_SNAP };
+            // (a window with room for the rail only keeps it: the wide sidebar would be hidden at once, with the edge it is dragged
+            // by, and nothing left to drag it back with, issue 5874)
+            let rail = rail || (self.sidebar_rail && !wide_sidebar_fits(self.viewport_w, vtab_w));
             if rail != self.sidebar_rail {
                 self.sidebar_rail = rail;
                 if self.picker.is_none() {
@@ -6982,7 +6990,7 @@ impl Workspace {
         let w = if sidebar {
             // (the file list keeps its minimum width beside the sidebar, as it does beside the pane: 420 px used to be the end, a user
             // asked for no limit, issue 3177)
-            w.clamp(SIDEBAR_MIN, sidebar_drag_max(self.viewport_w))
+            w.clamp(SIDEBAR_MIN, sidebar_drag_max(self.viewport_w - vtab_w))
         } else {
             // (the list keeps its minimum width beside the pane and the sidebar)
             let side = if !self.sidebar_open { 0. } else if self.sidebar_rail { RAIL_W } else { self.sidebar_w };
@@ -11590,6 +11598,10 @@ const SIDEBAR_MAX: f32 = 2400.;
 fn sidebar_drag_max(viewport_w: f32) -> f32 {
     (viewport_w - rf_core::previewpane::LIST_MIN_W).clamp(SIDEBAR_MIN, SIDEBAR_MAX)
 }
+/// Whether a window this wide shows the wide sidebar at all, at its narrowest (issue 5874).
+fn wide_sidebar_fits(viewport_w: f32, vertical_tabs_w: f32) -> bool {
+    main_sidebar_visible(true, false, viewport_w, SIDEBAR_MIN, vertical_tabs_w)
+}
 const PREVIEW_MIN: f32 = 220.;
 /// The widest a saved preview width is taken. While it is dragged the pane may grow as far as the list keeps its own minimum width
 /// (720 px used to be the end: too narrow to read a whole PDF page, a user asked on Threads, 2026-11-18).
@@ -14596,8 +14608,17 @@ mod pane_tests {
 
 #[cfg(test)]
 mod sidebar_width_tests {
-    use super::{VTAB_COLLAPSED_W, main_sidebar_visible, vertical_tabs_layout};
+    use super::{SIDEBAR_MIN, VTAB_COLLAPSED_W, main_sidebar_visible, vertical_tabs_layout, wide_sidebar_fits};
     use rf_core::previewpane::LIST_MIN_W;
+
+    #[test]
+    fn the_rail_is_not_dragged_wide_where_the_wide_sidebar_would_be_hidden() {
+        // issue 5874: 504 px has room for the rail beside the list, not for the wide sidebar
+        assert!(main_sidebar_visible(true, false, 504., super::RAIL_W, 0.));
+        assert!(!wide_sidebar_fits(504., 0.));
+        assert!(wide_sidebar_fits(SIDEBAR_MIN + LIST_MIN_W, 0.));
+        assert!(!wide_sidebar_fits(SIDEBAR_MIN + LIST_MIN_W, VTAB_COLLAPSED_W));
+    }
 
     #[test]
     fn narrow_main_window_hides_sidebar_and_restores_it_when_widened() {
