@@ -2334,6 +2334,9 @@ pub struct Settings {
     /// Task Manager from the Dock (the menu of a right click on an island's empty glass, Start) is the HyperTask add-on when it is
     /// installed, not Windows' own (off; issue 1096).
     pub dock_hypertask: bool,
+    /// The program that opens as Task Manager from the Dock and Start: a full path. Empty: Windows' own, or HyperTask with
+    /// [`Settings::dock_hypertask`] (issue 4043).
+    pub dock_task_manager_program: String,
     /// Ctrl+Shift+Esc opens the HyperTask add-on instead of Windows' Task Manager, caught by the keyboard layer, so that no
     /// administrator right or registry change is needed (off). Only while the add-on is installed; Windows' Task Manager is the way
     /// out when it fails to start.
@@ -3180,6 +3183,7 @@ impl Default for Settings {
             dock_performance: false,
             dock_show_desktop: false,
             dock_hypertask: false,
+            dock_task_manager_program: String::new(),
             hypertask_key: false,
             hypersnip_snip: true,
             dock_clock_seconds: false,
@@ -3357,6 +3361,21 @@ pub static DOCK_HYPERTASK: std::sync::atomic::AtomicBool = std::sync::atomic::At
 
 pub fn dock_hypertask() -> bool {
     DOCK_HYPERTASK.load(Ordering::Relaxed)
+}
+
+/// [`Settings::dock_task_manager_program`], read by the Dock's actions (where there is no `App`).
+pub static TASK_MANAGER_PROGRAM: parking_lot::RwLock<String> = parking_lot::RwLock::new(String::new());
+
+/// The program the user chose as Task Manager, when there is one.
+pub fn task_manager_program() -> Option<std::path::PathBuf> {
+    let path = TASK_MANAGER_PROGRAM.read();
+    let path = path.trim();
+    (!path.is_empty()).then(|| path.into())
+}
+
+/// Whether the Dock's Task Manager is another than Windows' own: one that has to be brought forward by us.
+pub fn other_task_manager() -> bool {
+    dock_hypertask() || task_manager_program().is_some()
 }
 
 /// [`Settings::scrollbar_always`], for the scrollbars' mode (`folder_view::scrollbar_mode`).

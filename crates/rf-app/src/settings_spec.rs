@@ -453,6 +453,7 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("dock_hide_downloads", Some(DockApps), Top),
     p("dock_hide_places", Some(DockApps), State),
     p("dock_show_task_manager", Some(DockApps), Top),
+    p("dock_task_manager_program", Some(DockApps), Top),
     p("dock_ignored_apps", Some(DockApps), Top),
     // 1.3 dock/tray
     p("shell_tray_host", Some(DockTray), Top),
