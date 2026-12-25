@@ -5126,6 +5126,11 @@ impl FolderView {
                         base.set_offset(o);
                     }
                     let strategy = if std::mem::take(&mut self.center_reselect) { ScrollStrategy::Center } else { ScrollStrategy::Nearest };
+                    // the listing often comes before this folder's first frame, and `grid_cols` is still the folder's one came out of:
+                    // with other tile sizes there, Back or Up scrolled to another row than the selected folder's (issue 5827)
+                    if self.view_mode == ViewMode::Grid && matches!(self.grid_style, GridStyle::Tiles | GridStyle::Cards) {
+                        self.grid_cols = self.grid_cols_now();
+                    }
                     let line = self.scroll_line(vi);
                     self.scroll.scroll_to_item(line, strategy);
                     if self.view_mode == ViewMode::Grid && self.grid_style == GridStyle::List {
@@ -6601,6 +6606,10 @@ impl FolderView {
             // (what is not a picture is drawn as the Grid's smallest tile)
             GridStyle::Photos => px(photos::OTHER_W),
         }
+    }
+    /// How many tiles the Grid puts in a row at the width the list has now.
+    fn grid_cols_now(&self) -> usize {
+        (((self.content_width - px(12.)) / (self.grid_tile_w() + GRID_GAP)).floor() as usize).max(1)
     }
     fn grid_row_h(&self) -> Pixels {
         match self.grid_style {
@@ -11621,7 +11630,7 @@ impl FolderView {
                 self.list_size = size;
                 self.list_tile_w = self.list_cell_width(f32::from(avail), ext, list_chrome(cx), window);
             }
-            let cols = ((avail / (self.grid_tile_w() + GRID_GAP)).floor() as usize).max(1);
+            let cols = self.grid_cols_now();
             self.grid_cols = cols;
             list_body = true;
             if self.photos() {
