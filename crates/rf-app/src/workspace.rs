@@ -8622,6 +8622,10 @@ impl Workspace {
             .when(windows_theme && !bookmarks_above, |d| d.border_t_1())
             .border_b_1()
             .border_color(bar_border)
+            // the bookmarks bar's own menu: with the bar hidden there is no place of its own left to bring it back from (issue 4065)
+            .when(self.picker.is_none(), |d| {
+                d.on_mouse_down(MouseButton::Right, cx.listener(|this, ev: &MouseDownEvent, window, cx| this.bookmarks_bar_menu(None, ev.position, window, cx)))
+            })
             // the left group, in the order the user put it (Settings > Appearance > Toolbar buttons; issues 373, 248), with their lines
             .children(left_group)
             .children(measure_all)
@@ -13709,6 +13713,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &CompareSubfolders, window, cx| this.compare_subfolders(window, cx)))
             .on_action(cx.listener(|this, _: &SelectCompareDifferences, window, cx| this.select_compare_differences(window, cx)))
             .on_action(cx.listener(|this, _: &ToggleShelf, _, cx| this.toggle_shelf(cx)))
+            .on_action(cx.listener(|_, _: &ToggleBookmarksBar, _, cx| crate::settings::update(cx, |s| s.bookmarks_bar = !s.bookmarks_bar)))
             .on_action(cx.listener(|_, _: &ToggleFullscreen, window, _| window.toggle_fullscreen()))
             .on_action(cx.listener(|this, _: &ToggleAlwaysOnTop, window, _| this.toggle_always_on_top(window)))
             .on_action(cx.listener(|this, _: &ToggleCompactOverlay, window, cx| this.toggle_compact(window, cx)))
