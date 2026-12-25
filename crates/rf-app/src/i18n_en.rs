@@ -3168,6 +3168,8 @@ pub const EN: &[(&str, &str)] = &[
     ("İndirilenler'i gizle", "Hide Downloads"),
     ("Orta adanın sonundaki İndirilenler simgesi gösterilmez.", "The Downloads icon at the end of the middle island is not shown."),
     ("Dock'ta Görev Yöneticisi", "Task Manager on the Dock"),
+    ("Görev Yöneticisi olarak açılacak program", "Program to open as Task Manager"),
+    ("Dock'taki, Dock'un sağ tık menüsündeki ve Başlat'taki Görev Yöneticisi bu programı açar. Program seçilmediyse Windows'unki açılır.", "Task Manager on the Dock, in its right-click menu and in Start opens this program. While none is chosen, Windows' own opens."),
     ("Orta adanın sonuna bir Görev Yöneticisi simgesi eklenir.", "A Task Manager icon is added to the end of the middle island."),
     ("Sabitlenenlerle çalışanlar arasında ayırıcı", "Divider between pinned and running apps"),
     ("Son kullanılan uygulamalar", "Recent apps"),
