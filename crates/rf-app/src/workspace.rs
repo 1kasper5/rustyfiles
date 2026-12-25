@@ -773,6 +773,13 @@ fn vertical_tabs_layout(setting_width: f32, setting_collapsed: bool, viewport_wi
     (vertical_tabs_width(setting_width, collapsed), collapsed, room_for_full)
 }
 
+/// The button looks off while the right pane is hidden for lack of room (issue 1458).
+/// Pressing it should open the pane even when its saved switch is already on.
+fn toggle_right_preview(open: bool, no_room: bool, mode: crate::settings::NarrowPreviewMode) -> (bool, bool) {
+    let float_once = no_room && mode == crate::settings::NarrowPreviewMode::Hide;
+    (!open || float_once, float_once)
+}
+
 fn normal_narrow_preview_fits(preview_bottom: bool, room_for_preview: bool, main_row_width: f32) -> bool {
     !preview_bottom && !room_for_preview && main_row_width >= NARROW_PREVIEW_LIST_MIN_W + PREVIEW_MIN
 }
@@ -879,9 +886,10 @@ pub struct Workspace {
     #[cfg(windows)]
     device_preview: Option<device_preview::DevicePreview>,
     preview_open: bool,
-    /// The window has no room for the open preview pane, which then hides (`preview_room`): the toolbar's button shows it off, and a
-    /// press closes the preview (issue 1458: the button stayed lit while the pane was gone).
+    /// The toolbar shows the preview as off while it cannot fit (issue 1458).
     preview_no_room: bool,
+    /// An explicit request in this window only, until the pane closes or fits again.
+    preview_narrow_float: bool,
     /// Space: big preview of the focused item over the file list.
     quick_look: Option<Entity<Preview>>,
     shelf: Entity<crate::shelf_view::ShelfView>,
@@ -3032,6 +3040,7 @@ impl Workspace {
             quick_look: None,
             preview_open: prefs.preview_open,
             preview_no_room: false,
+            preview_narrow_float: false,
             shelf,
             shelf_open: false,
             address,
@@ -3205,7 +3214,17 @@ impl Workspace {
     /// Open/Save dialog window: its answer, filter and session (see `picker`).
     /// The preview pane on/off: the saved setting, or only this window when it is a file dialog.
     fn toggle_preview(&mut self, cx: &mut Context<Self>) {
-        let v = !self.preview_open;
+        let (v, float_once) = if self.preview_at_bottom(cx) {
+            (!self.preview_open, false)
+        } else {
+            toggle_right_preview(self.preview_open, self.preview_no_room, cx.global::<crate::settings::Settings>().preview_narrow_mode)
+        };
+        self.preview_narrow_float = float_once;
+        if float_once && self.preview_open {
+            // No setting changes in this case, so the settings observer will not redraw the window.
+            cx.notify();
+            return;
+        }
         if self.picker.is_some() {
             self.preview_open = v;
             crate::settings::update(cx, |s| s.picker_preview_open = v);
@@ -12895,7 +12914,9 @@ impl Render for Workspace {
         let content_right_inset_w = if !windows_theme && !compact { CONTENT_BORDER_W + CONTENT_CARD_RIGHT_MARGIN_W } else { 0. };
         let main_row_width = (self.viewport_w - content_side_used - content_left_border_w - content_right_inset_w).max(0.);
         let narrow_mode = cx.global::<crate::settings::Settings>().preview_narrow_mode;
-        let floating_preview = !preview_bottom && !room_for_preview && narrow_mode == crate::settings::NarrowPreviewMode::Float;
+        let narrow_right = !preview_bottom && !room_for_preview;
+        self.preview_narrow_float &= narrow_right && self.preview_open && narrow_mode == crate::settings::NarrowPreviewMode::Hide;
+        let floating_preview = narrow_right && (narrow_mode == crate::settings::NarrowPreviewMode::Float || self.preview_narrow_float);
         self.floating_preview_row = floating_preview.then_some(main_row_width);
         let force_normal_preview = narrow_mode == crate::settings::NarrowPreviewMode::Normal
             && normal_narrow_preview_fits(preview_bottom, room_for_preview, main_row_width);
@@ -14205,6 +14226,19 @@ mod responsive_chrome_tests {
         PREVIEW_MIN, preview_drag_max, docked_right_preview_width, normal_narrow_preview_fits, session_label_max_width, session_text_width, shelf_width,
         should_scroll_active_tab, titlebar_content_width, TITLEBAR_DRAG_W, titlebar_session_label_max_width, titlebar_tabs_width, toolbar_chrome,
     };
+
+    #[test]
+    fn pressing_preview_when_hidden_opens_it_once_then_closes_it() {
+        use crate::settings::NarrowPreviewMode::{Float, Hide, Normal};
+        use super::toggle_right_preview;
+        for open in [false, true] {
+            assert_eq!(toggle_right_preview(open, true, Hide), (true, true));
+            assert_eq!(toggle_right_preview(open, false, Hide), (!open, false));
+            for mode in [Float, Normal] {
+                assert_eq!(toggle_right_preview(open, true, mode), (!open, false));
+            }
+        }
+    }
 
     #[test]
     fn shelf_leaves_the_minimum_list_width_and_returns_when_the_window_expands() {
