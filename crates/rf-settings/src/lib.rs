@@ -1969,6 +1969,9 @@ pub struct Settings {
     /// In the Details and Columns views a press on the empty space of a row starts a selection box, as in Explorer (issue 239). Off:
     /// the item is dragged from anywhere on its row, as before 0.9.9 (asked for on Discord, 2026-11-24: "It feels off").
     pub row_selection_box: bool,
+    /// In the Details view a selection box starts only inside the columns: a press right of the last one or below the last row starts
+    /// none (issue 5929). Off.
+    pub details_box_in_columns: bool,
     pub details_name_only: bool,
     pub select_previous_on_up: bool,
     pub decimal_sizes: bool,
@@ -3069,6 +3072,7 @@ impl Default for Settings {
             middle_click_up: false,
             parent_row: false,
             row_selection_box: true,
+            details_box_in_columns: false,
             details_name_only: false,
             select_previous_on_up: true,
             decimal_sizes: false,
