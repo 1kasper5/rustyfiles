@@ -12689,6 +12689,11 @@ impl Render for Workspace {
         } else if peek_wanted {
             self.side_tree.apply_pending_peek_sync();
         }
+        // (a drag on its edge ends the hover, which starts it on its way back in, and makes the sidebar itself wide meanwhile: drawing it
+        // then set `sidebar_rail` again below, and a short drag ended on the rail while the setting said wide, issue 5861)
+        if !self.sidebar_rail {
+            self.rail_peek_closing = false;
+        }
         let peek = (peek_wanted || self.rail_peek_closing).then(|| {
             self.sidebar_rail = false;
             self.set_tree_peek(true);
