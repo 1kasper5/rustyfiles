@@ -317,9 +317,15 @@ fn list(dir: &Path) -> Listing {
         if name == [b'.' as u16] || name == [b'.' as u16, b'.' as u16] {
             return;
         }
-        let s = String::from_utf16_lossy(name);
-        out.names.extend_from_slice(s.as_bytes());
-        out.lens.push(s.len().min(u16::MAX as usize) as u16);
+        // (UTF-8 straight from UTF-16, with the same replacement for unpaired surrogates as
+        // String::from_utf16_lossy, without a String allocation per entry)
+        let start = out.names.len();
+        for c in char::decode_utf16(name.iter().copied()) {
+            let c = c.unwrap_or(char::REPLACEMENT_CHARACTER);
+            let mut buf = [0u8; 4];
+            out.names.extend_from_slice(c.encode_utf8(&mut buf).as_bytes());
+        }
+        out.lens.push((out.names.len() - start).min(u16::MAX as usize) as u16);
         out.flags.push(flags_of(attrs, tag));
         out.ids.push(id);
     };
@@ -541,8 +547,19 @@ pub fn skipped(dir: &Path) -> bool {
 
 /// [`skipped`] without looking into the folder (the MFT build knows the folder's contents already).
 fn skipped_by_rule(dir: &Path) -> bool {
-    let Some(name) = dir.file_name().map(|n| n.to_string_lossy().to_lowercase()) else { return false };
-    if SKIP_NAMES.contains(&name.as_str()) {
+    let Some(raw) = dir.file_name().map(|n| n.to_string_lossy()) else { return false };
+    let lowered;
+    let name: &str = if raw.is_ascii() {
+        raw.as_ref()
+    } else {
+        lowered = raw.to_lowercase();
+        &lowered
+    };
+    if if raw.is_ascii() {
+        SKIP_NAMES.iter().any(|s| raw.eq_ignore_ascii_case(s))
+    } else {
+        SKIP_NAMES.contains(&name)
+    } {
         return true;
     }
     {
@@ -554,10 +571,11 @@ fn skipped_by_rule(dir: &Path) -> bool {
             }
         }
     }
-    if name == "containers" && is_sandbox_containers(dir) {
+    let is = |s: &str| if raw.is_ascii() { raw.eq_ignore_ascii_case(s) } else { name == s };
+    if is("containers") && is_sandbox_containers(dir) {
         return true;
     }
-    name == "windows" && std::env::var_os("WINDIR").is_some_and(|w| Path::new(&w).eq(dir) || w.to_string_lossy().eq_ignore_ascii_case(&dir.to_string_lossy()))
+    is("windows") && std::env::var_os("WINDIR").is_some_and(|w| Path::new(&w).eq(dir) || w.to_string_lossy().eq_ignore_ascii_case(&dir.to_string_lossy()))
 }
 
 /// Windows Sandbox's base image, `%ProgramData%\Microsoft\Windows\Containers`: opening the
