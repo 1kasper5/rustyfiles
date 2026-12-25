@@ -6698,7 +6698,7 @@ impl Workspace {
             .child(new_tab)
             .child(list)
             .when(self.viewport_w >= VTAB_MIN_W + rf_core::previewpane::LIST_MIN_W, |d| {
-                d.child(resize_handle("vtab-resize", ResizeVtabs, false))
+                d.child(resize_handle("vtab-resize", ResizeVtabs, false, gpui::layout_rtl()))
             })
             .into_any_element()
     }
@@ -11619,6 +11619,12 @@ fn preview_drag_max(floating_row: Option<f32>, viewport_w: f32, side: f32) -> f3
     room.clamp(PREVIEW_MIN, PREVIEW_MAX)
 }
 
+/// The width a pane takes while its edge is dragged to `x`, in the row from `left` to `right`. `from_right`: the pane stands at the
+/// row's right end. The pointer's place is never mirrored, so right to left every pane is measured from the other end (issue 5875).
+fn pane_drag_width(x: f32, left: f32, right: f32, from_right: bool) -> f32 {
+    if from_right { right - x } else { x - left }
+}
+
 /// Drag payloads for the pane edges.
 #[derive(Clone)]
 struct ResizeSidebar;
@@ -11647,17 +11653,22 @@ impl Render for ResizeGhost {
     }
 }
 
-/// A thin invisible strip on a pane edge (`left` = on the pane's left edge) that starts a resize.
-fn resize_handle<T: Clone + 'static>(id: &'static str, payload: T, left: bool) -> impl IntoElement {
+/// A thin invisible strip on a pane edge (`left` = on the pane's left edge) that starts a resize. `mirrored`: the pane stands at
+/// the other side because the layout is right to left, and so does the edge. rf-gpui does not move an absolute element with a
+/// `left` or `right` of its own, so it is done here: the handle stayed at the window's outer edge (issue 5875).
+fn resize_handle<T: Clone + 'static>(id: &'static str, payload: T, left: bool, mirrored: bool) -> impl IntoElement {
     div()
         .id(id)
         .absolute()
         .top_0()
         .h_full()
         .w(px(6.))
-        .when(left, |d| d.left(px(-3.)))
-        // the sidebar's right edge: stay inside it, the content card is painted on top
-        .when(!left, |d| d.right_0())
+        .map(|d| match (left, mirrored) {
+            (true, false) => d.left(px(-3.)),
+            (true, true) => d.right(px(-3.)),
+            // the sidebar's edge beside the content: stay inside it, the content card is painted on top
+            (false, _) => crate::rtl::at_trailing_edge(d, mirrored),
+        })
         .cursor_col_resize()
         // the press is the handle's alone: it reached the list and the preview under the handle too, which started a selection box
         // and dropped the previewed file (issue 202: "Resizing the preview pane ... starts selecting things and cancels the preview")
@@ -12977,7 +12988,7 @@ impl Render for Workspace {
                 .child(div().h_full().w(px(full_w)).when(rtl, |d| d.ml(px(-1.))).flex_shrink_0().child(full))
                 // the rail's own handle lies under this panel while it is out: the panel's edge sizes the sidebar too, so a rail made by
                 // dragging can be dragged wide again (a user on Discord, 2026-11-20: "now seems impossible")
-                .child(resize_handle("rail-peek-resize", ResizeSidebar, false));
+                .child(resize_handle("rail-peek-resize", ResizeSidebar, false, rtl));
             if !crate::settings::animations() {
                 return panel.into_any_element();
             }
@@ -13453,7 +13464,7 @@ impl Render for Workspace {
                         .border_color(p.divider)
                         .child(self.pane_content(&p, cx))
                         .on_key_down(cx.listener(Self::preview_key))
-                        .child(resize_handle("preview-resize", ResizePreview, true)),
+                        .child(resize_handle("preview-resize", ResizePreview, true, false)),
                 )
             } else {
                 Some(
@@ -13466,7 +13477,7 @@ impl Render for Workspace {
                         .border_color(p.divider)
                         .child(self.pane_content(&p, cx))
                         .on_key_down(cx.listener(Self::preview_key))
-                        .child(resize_handle("preview-resize", ResizePreview, true)),
+                        .child(resize_handle("preview-resize", ResizePreview, true, gpui::layout_rtl())),
                 )
             }
         } else {
@@ -13736,11 +13747,14 @@ impl Render for Workspace {
                         let s = cx.global::<crate::settings::Settings>();
                         // (the content card's right margin and border: none in the Explorer look, none at the right when compact)
                         let margin = if s.windows_file_explorer_theme || s.compact_window { 0. } else { 9. };
-                        let w = f32::from(e.bounds.right() - e.event.position.x) - margin;
+                        // (right to left the docked pane stands at the left; the floating one stays at the right, beyond the sidebar)
+                        let (rtl, floating) = (gpui::layout_rtl(), this.floating_preview_row.is_some());
+                        let margin = if rtl && floating { if !this.sidebar_open { 0. } else if this.sidebar_rail { RAIL_W } else { this.sidebar_w } } else { margin };
+                        let w = pane_drag_width(f32::from(e.event.position.x), f32::from(e.bounds.left()), f32::from(e.bounds.right()), !rtl || floating) - margin;
                         this.set_pane_width(false, w, cx);
                     }))
                     .on_drag_move(cx.listener(|this, e: &DragMoveEvent<ResizeSidebar>, _, cx| {
-                        let w = f32::from(e.event.position.x - e.bounds.left());
+                        let w = pane_drag_width(f32::from(e.event.position.x), f32::from(e.bounds.left()), f32::from(e.bounds.right()), gpui::layout_rtl());
                         this.set_pane_width(true, w, cx);
                     }))
                     .children(sidebar.map(|s| {
@@ -13751,7 +13765,7 @@ impl Render for Workspace {
                             .flex_shrink_0()
                             .when(windows_theme && !glass_peek, |d| d.border_r_1().border_color(p.divider))
                             .child(div().h_full().when(glass_peek, |d| d.opacity(0.)).child(s))
-                            .child(resize_handle("sidebar-resize", ResizeSidebar, false))
+                            .child(resize_handle("sidebar-resize", ResizeSidebar, false, gpui::layout_rtl()))
                             // on the rail, a pointer that RESTS opens the full sidebar over the content: a pointer only passing over
                             // the rail (on its way from the window's edge to the list, in an Open/Save dialog that starts with the rail)
                             // opened it and covered the files; the Dock had the same fault and the same cure (5 units, 50 ms)
@@ -13934,7 +13948,7 @@ impl Render for Workspace {
                         // (h_flex centers its children; the column of bars and the file list must take the row's height)
                         .items_stretch()
                         .on_drag_move(cx.listener(|this, e: &DragMoveEvent<ResizeVtabs>, _, cx| {
-                            let w = f32::from(e.event.position.x - e.bounds.left());
+                            let w = pane_drag_width(f32::from(e.event.position.x), f32::from(e.bounds.left()), f32::from(e.bounds.right()), gpui::layout_rtl());
                             this.set_vertical_tabs_width(w, cx);
                         }))
                         .child(rail)
@@ -14608,8 +14622,15 @@ mod pane_tests {
 
 #[cfg(test)]
 mod sidebar_width_tests {
-    use super::{SIDEBAR_MIN, VTAB_COLLAPSED_W, main_sidebar_visible, vertical_tabs_layout, wide_sidebar_fits};
+    use super::{pane_drag_width, SIDEBAR_MIN, VTAB_COLLAPSED_W, main_sidebar_visible, vertical_tabs_layout, wide_sidebar_fits};
     use rf_core::previewpane::LIST_MIN_W;
+
+    #[test]
+    fn a_pane_is_measured_from_the_end_of_the_row_it_stands_at() {
+        // issue 5875: right to left the sidebar stands at the right, and a drag 14 px into it from the window's edge is 14 px
+        assert_eq!(pane_drag_width(220., 0., 1134., false), 220.);
+        assert_eq!(pane_drag_width(914., 0., 1134., true), 220.);
+    }
 
     #[test]
     fn the_rail_is_not_dragged_wide_where_the_wide_sidebar_would_be_hidden() {
