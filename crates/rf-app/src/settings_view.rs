@@ -8457,6 +8457,9 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         ),
         catch_explorer,
     ]);
+    // (Explorer's own icon on the taskbar starts Explorer itself, which the switches above may not catch: issue 4618)
+    #[cfg(windows)]
+    out.push(crate::taskbar_pin::row(p, cx));
     // The one switch for the jobs that need administrator rights (off by default; crate::admin_helper): Windows asks once when it is
     // turned on, and again when it is turned off (the helper and its task are removed then). Shown once a feature uses it
     // (`admin_helper::OFFERED`), or in a debug build, or when it is on already.
