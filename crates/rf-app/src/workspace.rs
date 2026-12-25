@@ -39,6 +39,9 @@ mod address_cmd;
 // the sidebar's folder groups under the pins (setting `sidebar_groups_on`): their headings, rows and New group button
 #[path = "sidebar_groups_view.rs"]
 mod sidebar_groups_view;
+// the projects' heading over the pins (setting `projects_on`)
+#[path = "projects_view.rs"]
+mod projects_view;
 
 // Alt+F1 / Alt+F2: the list of drives for the left or the right pane
 #[path = "drive_picker.rs"]
@@ -940,6 +943,8 @@ pub struct Workspace {
     // Enter targets the arrow-selected result rather than the first result in this filter session.
     filter_arrow_used: bool,
     filter_input: Entity<InputState>,
+    /// The open project's name being typed in the sidebar.
+    project_naming: Option<projects_view::ProjectNaming>,
     parent_backspace: ParentBackspace,
     sidebar_open: bool,
     sidebar_w: f32,
@@ -3058,6 +3063,7 @@ impl Workspace {
             filter_bar: false,
             filter_arrow_used: false,
             filter_input,
+            project_naming: None,
             parent_backspace: ParentBackspace::default(),
             sidebar_open: prefs.sidebar_open,
             compact: None,
@@ -9727,7 +9733,12 @@ impl Workspace {
         // files are dragged. (That row first stood under the pins and pushed everything below it down, issue 301; then the header said
         // it itself.)
         let pins_folded = folded("pinned");
-        let pin_header = self.sidebar_fold(header(t!("Sabitlenenler")), t!("Sabitlenenler"), "pinned", pins_folded, rail, p, cx);
+        let pin_heading = if cx.global::<crate::settings::Settings>().projects_on && !rail {
+            self.project_heading(header(""), p, cx)
+        } else {
+            header(t!("Sabitlenenler"))
+        };
+        let pin_header = self.sidebar_fold(pin_heading, t!("Sabitlenenler"), "pinned", pins_folded, rail, p, cx);
         // (folded, there are no pins on screen: a folder dropped on the heading lights it up and is pinned at the end, as with none
         // pinned, and an open pinned folder is the tree's to show)
         let pinned = if pins_folded { Vec::new() } else { pinned };

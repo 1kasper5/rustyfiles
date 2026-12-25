@@ -3709,6 +3709,11 @@ pub const EN: &[(&str, &str)] = &[
     ("Izgarada küçük resmin köşesinde, dosyayı açan uygulamanın küçük simgesi", "In the grid, the small icon of the app that opens the file, in the corner of its thumbnail"),
     ("Videoların üzerinde kaydırarak gezin", "Slide over videos"),
     ("Izgarada işaretçiyi bir videonun kutucuğu üzerinde kaydırınca videoda ileri geri gidilir.", "In the grid, sliding the pointer over a tile goes through the video."),
+    ("Sabitlenen klasör takımları; her seferinde biri gösterilir. Değiştirmek için sabitlenenlerin başlığına tıklayın.", "Sets of pinned folders, one shown at a time. Click the heading of the pinned folders to change it."),
+    ("Proje kenar çubuğundan kaldırılır. Klasörleri diskte kalır.", "The project leaves the sidebar. Its folders stay on the disk."),
+    ("Projeyi kaldır", "Remove project"),
+    ("Yeni proje", "New project"),
+    ("Projeler", "Projects"),
     ("Yeni sekme  (Ctrl+T) · sağ tık: tüm sekmeler", "New tab  (Ctrl+T) · right-click: all tabs"),
     // Disk usage's Duplicates tab (issue 1378)
     ("Kullanım", "Usage"),

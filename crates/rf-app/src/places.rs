@@ -1252,6 +1252,11 @@ fn path_attrs(_path: &std::path::Path) -> u32 {
 pub fn pins_follow(cx: &mut App, from: &std::path::Path, to: Option<&std::path::Path>) {
     // (the sidebar's folder groups follow it too)
     crate::sidebar_groups::follow(cx, from, to);
+    // (and the folders of the projects that are not open)
+    let mut after = cx.global::<crate::settings::Settings>().clone();
+    if crate::projects::follow(&mut after, from, to) {
+        crate::settings::update(cx, move |s| *s = after);
+    }
     let Some(list) = cx.global::<crate::settings::Settings>().pinned.clone() else { return };
     if let Some(next) = pins_after(&list, from, to) {
         crate::settings::update(cx, move |s| s.pinned = Some(next));
