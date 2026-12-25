@@ -471,38 +471,47 @@ fn list_with_ids(dir: &Path, push: &mut impl FnMut(&[u16], u32, u32, u64)) -> Op
     };
     let w = crate::wide::long_path(dir);
     let h = unsafe { CreateFileW(windows::core::PCWSTR(w.as_ptr()), GENERIC_READ.0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, None, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, None) }.ok()?;
-    // u64 elements: the records hold 8-byte fields
-    let mut buf = vec![0u64; 8 * 1024];
-    let bytes = buf.len() * 8;
-    let mut first = true;
-    let ok;
-    loop {
-        let class = if first { FileIdExtdDirectoryRestartInfo } else { FileIdExtdDirectoryInfo };
-        if unsafe { GetFileInformationByHandleEx(h, class, buf.as_mut_ptr() as *mut _, bytes as u32) }.is_err() {
-            // ERROR_NO_MORE_FILES ends a listing; anything on the first call means "not here"
-            ok = !first;
-            break;
+    // u64 elements: the records hold 8-byte fields. One buffer per worker thread instead of 64 KB
+    // zeroed and freed for every folder of a walk.
+    thread_local! {
+        static LIST_BUF: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    LIST_BUF.with(|cell| {
+        let mut buf = cell.borrow_mut();
+        if buf.len() < 8 * 1024 {
+            buf.resize(8 * 1024, 0);
         }
-        first = false;
-        let base = buf.as_ptr() as *const u8;
-        let mut off = 0usize;
+        let bytes = buf.len() * 8;
+        let mut first = true;
+        let ok;
         loop {
-            let info = unsafe { &*(base.add(off) as *const FILE_ID_EXTD_DIR_INFO) };
-            let name = unsafe { std::slice::from_raw_parts(info.FileName.as_ptr(), info.FileNameLength as usize / 2) };
-            // on NTFS the file id is the file record number in the first 8 bytes, what the
-            // change journal names; the last 8 are the sequence, which the journal leaves out
-            let id = u64::from_le_bytes(info.FileId.Identifier[0..8].try_into().unwrap());
-            push(name, info.FileAttributes, info.ReparsePointTag, id);
-            if info.NextEntryOffset == 0 {
+            let class = if first { FileIdExtdDirectoryRestartInfo } else { FileIdExtdDirectoryInfo };
+            if unsafe { GetFileInformationByHandleEx(h, class, buf.as_mut_ptr() as *mut _, bytes as u32) }.is_err() {
+                // ERROR_NO_MORE_FILES ends a listing; anything on the first call means "not here"
+                ok = !first;
                 break;
             }
-            off += info.NextEntryOffset as usize;
+            first = false;
+            let base = buf.as_ptr() as *const u8;
+            let mut off = 0usize;
+            loop {
+                let info = unsafe { &*(base.add(off) as *const FILE_ID_EXTD_DIR_INFO) };
+                let name = unsafe { std::slice::from_raw_parts(info.FileName.as_ptr(), info.FileNameLength as usize / 2) };
+                // on NTFS the file id is the file record number in the first 8 bytes, what the
+                // change journal names; the last 8 are the sequence, which the journal leaves out
+                let id = u64::from_le_bytes(info.FileId.Identifier[0..8].try_into().unwrap());
+                push(name, info.FileAttributes, info.ReparsePointTag, id);
+                if info.NextEntryOffset == 0 {
+                    break;
+                }
+                off += info.NextEntryOffset as usize;
+            }
         }
-    }
-    unsafe {
-        let _ = CloseHandle(h);
-    }
-    ok.then_some(())
+        unsafe {
+            let _ = CloseHandle(h);
+        }
+        ok.then_some(())
+    })
 }
 
 struct Build<'a> {
