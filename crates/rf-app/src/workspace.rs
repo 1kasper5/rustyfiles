@@ -1037,8 +1037,8 @@ pub struct Workspace {
     /// Folders dragged over a pinned place's top or bottom edge: they are pinned before (`false`) or after (`true`) it, where a
     /// line shows, as in Explorer's Quick access. Over the rest of the row they go into that folder.
     pin_insert: Option<(PathBuf, bool)>,
-    /// Whether the dragged items hold a folder, by the first item's path (asked once a drag, not on every move).
-    pin_drag_dirs: Option<(PathBuf, bool)>,
+    /// Whether the dragged items hold a folder, probed off the UI thread once per drag.
+    pin_drag_dirs: DragDirCache,
     /// Folders dragged over the Pinned heading: they go before the first pin (this one), where the same line shows.
     pin_header_drop: Option<PathBuf>,
     /// The bookmark whose name is being edited on the bookmarks bar, its text field and the field's events.
@@ -3141,7 +3141,7 @@ impl Workspace {
             sidebar_kb_rows: std::cell::RefCell::new(Vec::new()),
             sidebar_kb_ring: None,
             pin_insert: None,
-            pin_drag_dirs: None,
+            pin_drag_dirs: DragDirCache::default(),
             pin_header_drop: None,
             bookmark_rename: None,
             bookmark_drop: None,
@@ -7602,18 +7602,27 @@ impl Workspace {
     /// Folders dropped on the sidebar's pin area get pinned (files are ignored, as in Explorer).
     fn pin_dropped(&mut self, paths: &ExternalPaths, cx: &mut Context<Self>) {
         self.sidebar_ext_drag = false;
-        let dirs: Vec<PathBuf> = paths.paths().iter().filter(|p| p.is_dir()).cloned().collect();
-        if dirs.is_empty() {
+        let raw = paths.paths().to_vec();
+        if raw.is_empty() {
             return;
         }
-        let mut list = self.current_pins(cx);
-        for d in dirs {
-            if !list.contains(&d) {
-                list.push(d);
+        cx.spawn(async move |this, cx| {
+            let dirs = cx.background_spawn(async move { filter_local_dirs(raw) }).await;
+            if dirs.is_empty() {
+                return;
             }
-        }
-        crate::settings::update(cx, |s| s.pinned = Some(list));
-        self.places.update(cx, |p, cx| p.refresh(cx));
+            let _ = this.update(cx, |ws, cx| {
+                let mut list = ws.current_pins(cx);
+                for d in dirs {
+                    if !list.contains(&d) {
+                        list.push(d);
+                    }
+                }
+                crate::settings::update(cx, |s| s.pinned = Some(list));
+                ws.places.update(cx, |p, cx| p.refresh(cx));
+            });
+        })
+        .detach();
     }
 
     /// Files dragged over a pinned place (`row`): at its top or bottom quarter, when they hold a folder, the folders would be pinned
@@ -7622,7 +7631,7 @@ impl Workspace {
     fn pin_insert_over(&mut self, row: &Path, ev: &DragMoveEvent<ExternalPaths>, cx: &mut Context<Self>) {
         let at = ev.event.position;
         let mut want = None;
-        if ev.bounds.contains(&at) && self.drag_has_dir(ev.drag(cx).paths()) {
+        if ev.bounds.contains(&at) && self.drag_has_dir(ev, cx) {
             want = pin_insert_zone(f32::from(ev.bounds.top()), f32::from(ev.bounds.bottom()), f32::from(at.y)).map(|after| (row.to_path_buf(), after));
             if want.is_some() {
                 gpui_platform_windows::dnd_hint::set(gpui_platform_windows::dnd_hint::LINK);
@@ -7636,30 +7645,51 @@ impl Workspace {
         }
     }
 
-    /// Whether the dragged items hold a folder, asked once a drag (a share that has to wake up is not asked on every move).
-    fn drag_has_dir(&mut self, paths: &[PathBuf]) -> bool {
-        let Some(first) = paths.first() else { return false };
-        if let Some((key, has)) = &self.pin_drag_dirs
-            && key == first
-        {
-            return *has;
+    /// Whether the dragged items hold a folder, probed off the UI thread once per drag
+    /// (returns `false` while pending and notifies when ready).
+    fn drag_has_dir(&mut self, ev: &DragMoveEvent<ExternalPaths>, cx: &mut Context<Self>) -> bool {
+        let query = self.pin_drag_dirs.query(ev.drag(cx).paths());
+        match query {
+            DragDirQuery::Known(has) => has,
+            DragDirQuery::Pending => false,
+            DragDirQuery::Start { serial, cancel } => {
+                let list = ev.drag(cx).paths().to_vec();
+                cx.spawn(async move |this, cx| {
+                    let has = cx.background_spawn(async move { has_local_dir(&list, &cancel) }).await;
+                    let _ = this.update(cx, |ws, cx| {
+                        if ws.pin_drag_dirs.finish(serial, has) {
+                            cx.notify();
+                        }
+                    });
+                })
+                .detach();
+                false
+            }
         }
-        let has = paths
-            .iter()
-            .any(|p| !rf_win::ftp::is_remote(p) && crate::is_dir_bounded(p.clone(), std::time::Duration::from_millis(300)).unwrap_or(false));
-        self.pin_drag_dirs = Some((first.clone(), has));
-        has
     }
 
     /// Folders dropped at a pin's edge: pinned before or after it (files are ignored, as on the pin header). A folder that is pinned
     /// already moves there.
     fn pin_dropped_at(&mut self, paths: &ExternalPaths, at: &Path, after: bool, cx: &mut Context<Self>) {
         self.sidebar_ext_drag = false;
-        let dirs: Vec<PathBuf> = paths.paths().iter().filter(|p| p.is_dir()).cloned().collect();
-        let list = self.current_pins(cx);
-        let Some(new) = pins_with_inserted(&list, &dirs, at, after) else { return };
-        crate::settings::update(cx, |s| s.pinned = Some(new));
-        self.places.update(cx, |p, cx| p.refresh(cx));
+        let raw = paths.paths().to_vec();
+        if raw.is_empty() {
+            return;
+        }
+        let at = at.to_path_buf();
+        cx.spawn(async move |this, cx| {
+            let dirs = cx.background_spawn(async move { filter_local_dirs(raw) }).await;
+            if dirs.is_empty() {
+                return;
+            }
+            let _ = this.update(cx, |ws, cx| {
+                let list = ws.current_pins(cx);
+                let Some(new) = pins_with_inserted(&list, &dirs, &at, after) else { return };
+                crate::settings::update(cx, |s| s.pinned = Some(new));
+                ws.places.update(cx, |p, cx| p.refresh(cx));
+            });
+        })
+        .detach();
     }
 
     fn set_pinned(&mut self, path: PathBuf, pin: bool, cx: &mut Context<Self>) {
@@ -9779,7 +9809,7 @@ impl Workspace {
         if !cx.has_active_drag() {
             self.sidebar_ext_drag = false;
             self.pin_insert = None;
-            self.pin_drag_dirs = None;
+            self.pin_drag_dirs.reset();
             self.pin_header_drop = None;
         }
         let ext_drag = self.sidebar_ext_drag;
@@ -9868,7 +9898,7 @@ impl Workspace {
                 // with pins, a line over the first one says where the folders go; with none, the heading itself lights up
                 .drag_over::<ExternalPaths>(move |s, _, _, _| if none_pinned { s.bg(drop_bg) } else { s })
                 .on_drag_move::<ExternalPaths>(cx.listener(move |this, ev: &DragMoveEvent<ExternalPaths>, _, cx| {
-                    let over = ev.bounds.contains(&ev.event.position) && this.drag_has_dir(ev.drag(cx).paths());
+                    let over = ev.bounds.contains(&ev.event.position) && this.drag_has_dir(ev, cx);
                     if over {
                         gpui_platform_windows::dnd_hint::set(gpui_platform_windows::dnd_hint::LINK);
                     }
@@ -10983,11 +11013,113 @@ mod bar_menu_tests {
     }
 }
 
+/// Async probe state for checking whether dragged external paths contain a local directory.
+#[derive(Debug)]
+enum DragDirProbe {
+    Pending { first: PathBuf, last: PathBuf, len: usize, serial: u64, cancel: std::sync::Arc<std::sync::atomic::AtomicBool> },
+    Ready { first: PathBuf, last: PathBuf, len: usize, has: bool },
+}
+
+/// Result of querying [`DragDirCache`] on the UI thread without performing filesystem I/O.
+#[derive(Debug)]
+enum DragDirQuery {
+    Known(bool),
+    Pending,
+    Start { serial: u64, cancel: std::sync::Arc<std::sync::atomic::AtomicBool> },
+}
+
+/// Three-state cache (`None` / `Pending` / `Ready(bool)`) for dragged directory checks so
+/// `on_drag_move` never blocks the UI thread or spawns duplicate probes.
+#[derive(Debug, Default)]
+struct DragDirCache {
+    state: Option<DragDirProbe>,
+    serial: u64,
+}
+
+impl DragDirCache {
+    /// Cancels any in-flight background probe and clears the cached result when a drag ends.
+    fn reset(&mut self) {
+        if let Some(DragDirProbe::Pending { cancel, .. }) = self.state.take() {
+            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+        self.serial = self.serial.wrapping_add(1);
+    }
+
+    /// Queries the cache for `paths` in O(1) without performing filesystem I/O.
+    fn query(&mut self, paths: &[PathBuf]) -> DragDirQuery {
+        let (Some(first), Some(last)) = (paths.first(), paths.last()) else {
+            return DragDirQuery::Known(false);
+        };
+        let len = paths.len();
+        match &self.state {
+            Some(DragDirProbe::Ready { first: f, last: l, len: n, has }) if f == first && l == last && *n == len => {
+                return DragDirQuery::Known(*has);
+            }
+            Some(DragDirProbe::Pending { first: f, last: l, len: n, .. }) if f == first && l == last && *n == len => {
+                return DragDirQuery::Pending;
+            }
+            _ => {}
+        }
+        self.reset();
+        let serial = self.serial;
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.state = Some(DragDirProbe::Pending {
+            first: first.clone(),
+            last: last.clone(),
+            len,
+            serial,
+            cancel: cancel.clone(),
+        });
+        DragDirQuery::Start { serial, cancel }
+    }
+
+    /// Stores a completed background probe result if `serial` still matches the active probe.
+    fn finish(&mut self, serial: u64, has: bool) -> bool {
+        match self.state.take() {
+            Some(DragDirProbe::Pending { first, last, len, serial: s, .. }) if s == serial => {
+                self.state = Some(DragDirProbe::Ready { first, last, len, has });
+                true
+            }
+            other => {
+                self.state = other;
+                false
+            }
+        }
+    }
+}
+
+impl Drop for DragDirCache {
+    fn drop(&mut self) {
+        if let Some(DragDirProbe::Pending { cancel, .. }) = self.state.take() {
+            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+}
+
+/// Returns whether any non-remote path in `paths` is a directory, stopping early if cancelled.
+fn has_local_dir(paths: &[PathBuf], cancel: &std::sync::atomic::AtomicBool) -> bool {
+    for p in paths {
+        if cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            return false;
+        }
+        if !rf_win::ftp::is_remote(p) && p.is_dir() {
+            return true;
+        }
+    }
+    false
+}
+
+/// Filters `paths` down to existing non-remote directories (run on a background executor).
+fn filter_local_dirs(paths: Vec<PathBuf>) -> Vec<PathBuf> {
+    paths.into_iter().filter(|p| !rf_win::ftp::is_remote(p) && p.is_dir()).collect()
+}
+
 #[cfg(test)]
 mod pin_insert_tests {
     // (not `use super::*`: that brings gpui's `test` attribute into scope and #[test] expands into itself)
-    use super::{pin_insert_zone, pins_with_inserted};
+    use super::{DragDirCache, DragDirQuery, filter_local_dirs, has_local_dir, pin_insert_zone, pins_with_inserted};
     use std::path::PathBuf;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     fn p(s: &str) -> PathBuf {
         PathBuf::from(s)
@@ -11025,6 +11157,53 @@ mod pin_insert_tests {
         assert_eq!(pins_with_inserted(&pins, &[p(r"C:\b")], &p(r"C:\b"), true), None, "onto itself");
         assert_eq!(pins_with_inserted(&pins, &[], &p(r"C:\a"), true), None, "no folders");
         assert_eq!(pins_with_inserted(&pins, &[p(r"D:\x")], &p(r"D:\gone"), true), None, "not pinned");
+    }
+
+    #[test]
+    fn drag_dir_cache_deduplicates_probes_and_rejects_stale_results() {
+        let mut cache = DragDirCache::default();
+        assert!(matches!(cache.query(&[]), DragDirQuery::Known(false)));
+
+        let drag_a = [p("a.txt"), p("dir")];
+        let (s1, c1) = match cache.query(&drag_a) {
+            DragDirQuery::Start { serial, cancel } => (serial, cancel),
+            other => panic!("expected Start, got {other:?}"),
+        };
+        assert!(!c1.load(Ordering::Relaxed));
+        // Repeated drag-move events for the same payload stay Pending without spawning another probe.
+        assert!(matches!(cache.query(&drag_a), DragDirQuery::Pending));
+        assert!(cache.finish(s1, true));
+        assert!(matches!(cache.query(&drag_a), DragDirQuery::Known(true)));
+
+        // Starting a different drag cancels any earlier pending probe and ignores stale completions.
+        let drag_b = [p("b.txt")];
+        let (s2, c2) = match cache.query(&drag_b) {
+            DragDirQuery::Start { serial, cancel } => (serial, cancel),
+            other => panic!("expected Start, got {other:?}"),
+        };
+        assert!(!cache.finish(s1, false), "stale serial must be ignored");
+        cache.reset();
+        assert!(c2.load(Ordering::Relaxed), "reset must cancel in-flight probe");
+        assert!(!cache.finish(s2, true), "completion after reset must be ignored");
+    }
+
+    #[test]
+    fn has_local_dir_and_filter_local_dirs_respect_cancel_and_remote_paths() {
+        let dir = std::env::temp_dir().join(format!("rf-drag-dir-test-{}", std::process::id()));
+        let file = dir.join("sample.txt");
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(&file, b"x");
+
+        let cancel = AtomicBool::new(false);
+        assert!(has_local_dir(&[file.clone(), dir.clone()], &cancel));
+        assert!(!has_local_dir(&[file.clone(), p("ftp://host/dir")], &cancel));
+
+        let cancelled = AtomicBool::new(true);
+        assert!(!has_local_dir(&[dir.clone()], &cancelled));
+
+        assert_eq!(filter_local_dirs(vec![file.clone(), dir.clone(), p("ftp://host/dir")]), vec![dir.clone()]);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
