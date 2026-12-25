@@ -469,9 +469,10 @@ impl StartView {
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(pal.text_secondary().hsla())
                             .child(h)
-                            .when(overview, |d| d.rounded(px(6.))
-                                .hover(move |s| s.bg(hover)).cursor_pointer()
-                                .on_click(cx.listener(|this, _, window, cx| this.open_alphabet(window, cx))))
+                            .rounded(px(6.))
+                            .hover(move |s| s.bg(hover))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, window, cx| this.open_alphabet(window, cx)))
                             .into_any_element(),
                         Row::App(ai) => {
                             let Some(app) = this.apps.get(ai).cloned() else { return div().h(px(ROW_H)).into_any_element() };
