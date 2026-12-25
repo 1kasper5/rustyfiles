@@ -1571,7 +1571,7 @@ impl StartView {
             cx.stop_propagation();
             return;
         }
-        if !m.control && !m.alt && !m.platform && key == "f4" && self.query.trim().is_empty() && self.overview && self.apps_ready {
+        if !m.control && !m.alt && !m.platform && key == "f4" && self.query.trim().is_empty() && page::letters_offered(self.page, self.overview) && self.apps_ready {
             self.open_alphabet(window, cx);
             cx.stop_propagation();
             return;
@@ -1711,7 +1711,7 @@ impl StartView {
     }
 
     fn open_alphabet(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.overview || !self.live() || !self.apps_ready {
+        if !page::letters_offered(self.page, self.overview) || !self.live() || !self.apps_ready {
             return;
         }
         let cells = startlist::jump_index(&self.rows, self.turkish);
