@@ -4846,6 +4846,25 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         )),
         (ag(AppearanceGroup::Files), card(
             p,
+            L::HardDrive,
+            t!("Boyut sütununun birimi"),
+            Some(t!("Ayrıntılar görünümünde bütün boyutlar aynı birimle yazılır, böylece kolayca karşılaştırılır. Otomatikte her boyut kendine uygun birimle yazılır.")),
+            dropdown(
+                "size-column-unit",
+                p,
+                s.size_column_unit,
+                vec![
+                    (crate::settings::SizeUnit::Auto, t!("Otomatik").into()),
+                    (crate::settings::SizeUnit::Bytes, t!("Bayt").into()),
+                    (crate::settings::SizeUnit::Kb, "KB".into()),
+                    (crate::settings::SizeUnit::Mb, "MB".into()),
+                    (crate::settings::SizeUnit::Gb, "GB".into()),
+                ],
+                |s, v| s.size_column_unit = v,
+            ),
+        )),
+        (ag(AppearanceGroup::Files), card(
+            p,
             L::Paintbrush,
             t!("Seçili dosyalar"),
             Some(t!("Seçili dosya ve klasörler vurgu rengiyle bu güçte doldurulur; uzun listelerde daha kolay bulunurlar.")),

@@ -1663,17 +1663,22 @@ impl From<rf_win::foldersize::SizeState> for DirSize {
 impl DirSize {
     /// "…" until something is counted, then the running total with "…", then the size.
     pub(crate) fn text(self, on_disk: bool) -> String {
+        self.text_in(on_disk, None)
+    }
+
+    /// [`Self::text`] in the unit `step` (`format::size_in_step`).
+    fn text_in(self, on_disk: bool, step: Option<usize>) -> String {
         match self {
             DirSize::Partial(0) => "…".into(),
-            DirSize::Partial(b) => format!("{}…", format::size(b)),
-            DirSize::Done(s) => format::size(Self::bytes(s, on_disk)),
+            DirSize::Partial(b) => format!("{}…", format::size_in_step(b, step)),
+            DirSize::Done(s) => format::size_in_step(Self::bytes(s, on_disk), step),
             DirSize::Unknown => String::new(),
         }
     }
 
-    /// [`Self::text`] for the Size column, `None` where nothing is known (the column then offers "Calculate size").
-    pub(crate) fn shown(self, on_disk: bool) -> Option<String> {
-        (self != DirSize::Unknown).then(|| self.text(on_disk))
+    /// [`Self::text_in`] for the Size column, `None` where nothing is known (the column then offers "Calculate size").
+    pub(crate) fn shown(self, on_disk: bool, step: Option<usize>) -> Option<String> {
+        (self != DirSize::Unknown).then(|| self.text_in(on_disk, step))
     }
 
     fn measured_text(self, on_disk: bool) -> Option<String> {
@@ -7245,7 +7250,7 @@ impl FolderView {
         .and_then(|path| {
             let calc = self.folder_sizes_here(cx) || cx.global::<crate::settings::Settings>().folder_sizes_everything;
             let on_disk = cx.global::<crate::settings::Settings>().folder_size_on_disk;
-            if calc { self.folder_size(path, cx).shown(on_disk) } else { self.folder_sizes.get(&path).and_then(|z| z.shown(on_disk)) }
+            if calc { self.folder_size(path, cx).shown(on_disk, None) } else { self.folder_sizes.get(&path).and_then(|z| z.shown(on_disk, None)) }
         });
         let e = &self.entries[ei as usize];
         let selected = self.selected.contains(&ei);
@@ -10991,6 +10996,7 @@ impl FolderView {
             self.name_targets.clear();
         }
         let alternating = prefs.alternating_rows;
+        let size_step = prefs.size_column_unit.step();
         let single_click = prefs.single_click;
         // (see render_col_rows)
         let a11y = window.is_a11y_active();
@@ -11075,9 +11081,9 @@ impl FolderView {
             let dir_path = (show_size && measurable && self.entries[ei as usize].is_dir()).then(|| self.path_of(ei)).flatten();
             let dir_size: Option<String> = dir_path.clone().and_then(|p| {
                 if folder_sizes {
-                    self.folder_size(p, cx).shown(on_disk)
+                    self.folder_size(p, cx).shown(on_disk, size_step)
                 } else {
-                    self.folder_sizes.get(&p).and_then(|s| s.shown(on_disk))
+                    self.folder_sizes.get(&p).and_then(|s| s.shown(on_disk, size_step))
                 }
             });
             let calc_link = dir_path.filter(|_| dir_size.is_none());
@@ -11509,7 +11515,7 @@ impl FolderView {
                                 ),
                         ),
                         None => {
-                            let text = if !e.is_dir() { format::size(e.size) } else { dir_size.clone().unwrap_or_default() };
+                            let text = if !e.is_dir() { format::size_in_step(e.size, size_step) } else { dir_size.clone().unwrap_or_default() };
                             cell.text_color(p.text_secondary).text_ellipsis().child(Self::held_text(text, cx))
                         }
                     };

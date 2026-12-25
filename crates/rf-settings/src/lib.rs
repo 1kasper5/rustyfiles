@@ -1679,6 +1679,10 @@ pub struct Settings {
     /// rows next to each other are told apart.
     #[serde(default)]
     pub alternating_rows: bool,
+    /// The unit of the Size column in Details (issue 5810: files side by side in KB, MB and GB are hard to compare). Automatic: each
+    /// size has the unit that suits it, as everywhere else.
+    #[serde(default)]
+    pub size_column_unit: SizeUnit,
     /// "Selected files" (Settings → Files → Display): how strongly a selected file or folder is filled with the accent colour, in
     /// percent; 0 is the quiet grey fill (issue 5235: the selected item was hard to find in a long list). 0 by default.
     #[serde(default)]
@@ -2633,6 +2637,31 @@ pub enum LastTabClose {
     Home,
 }
 
+/// Settings -> Files: the unit of the Size column in Details (issue 5810).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum SizeUnit {
+    #[default]
+    Auto,
+    Bytes,
+    Kb,
+    Mb,
+    Gb,
+}
+
+impl SizeUnit {
+    /// The unit as `rf_core::format::size_in_step` takes it.
+    pub fn step(self) -> Option<usize> {
+        match self {
+            Self::Auto => None,
+            Self::Bytes => Some(0),
+            Self::Kb => Some(1),
+            Self::Mb => Some(2),
+            Self::Gb => Some(3),
+        }
+    }
+}
+
 /// Settings -> General: what a new tab opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -2849,6 +2878,7 @@ impl Default for Settings {
             command_bar_height: 0,
             compact_items: false,
             alternating_rows: false,
+            size_column_unit: SizeUnit::Auto,
             selection_accent: 0,
             scroll_past_end: false,
             heatmap: false,
