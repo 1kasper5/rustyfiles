@@ -163,20 +163,35 @@ pub(crate) fn intro() -> &'static str {
 
 /// Every dock setting that has a control, in the order of the page.
 pub(crate) fn entries() -> Vec<Entry> {
+    let mut all = dock_rows();
+    all.extend(look_rows());
+    all.extend(start_rows());
+    all.extend(apps_rows());
+    all.extend(tray_rows());
+    all.extend(alt_tab_rows());
+    all.extend(glass_rows());
+    all.extend(hypertask_rows());
+    all.extend(keys_rows());
+    all
+}
+
+#[allow(clippy::too_many_arguments)]
+fn e(
+    id: &'static str,
+    field: &'static str,
+    section: Section,
+    needs: Needs,
+    icon: L,
+    title: &'static str,
+    desc: Option<&'static str>,
+    control: Control,
+) -> Entry {
+    Entry { id, field, section, needs, icon, title, desc, control }
+}
+
+/// The rows of the Dock page: turning the Dock on, its size and place, several monitors, hiding, Windows' taskbar.
+fn dock_rows() -> Vec<Entry> {
     use Section::*;
-    #[allow(clippy::too_many_arguments)]
-    fn e(
-        id: &'static str,
-        field: &'static str,
-        section: Section,
-        needs: Needs,
-        icon: L,
-        title: &'static str,
-        desc: Option<&'static str>,
-        control: Control,
-    ) -> Entry {
-        Entry { id, field, section, needs, icon, title, desc, control }
-    }
     let dock = Needs::DockOn;
     vec![
         // ---- DOCK
@@ -404,6 +419,14 @@ pub(crate) fn entries() -> Vec<Entry> {
             Some(t!("Dock'un adaları arasındaki boşluğa ya da Dock ile ekranın kenarı arasındaki ince şeride sağ tıklayınca masaüstünün menüsü yerine Dock'un kendi menüsü açılır. Açıkken buralardaki sol tık ve tekerlek arkadaki pencereye ya da masaüstüne ulaşmaz; sürüklenen dosyalar yine arkadakine bırakılır.")),
             Control::Switch(|s| s.dock_gap_menu, |s, v| s.dock_gap_menu = v),
         ),
+    ]
+}
+
+/// The rows of the Look page: the Dock's style, the icons' size and growth, shape, text and motion.
+fn look_rows() -> Vec<Entry> {
+    use Section::*;
+    let dock = Needs::DockOn;
+    vec![
         // ---- DOCK'UN GÖRÜNÜŞÜ
         // The Dock's style (the owner, 2026-12-12: "always one bar" is a look of its own, not a detail of the backdrop): separate islands, or
         // one bar across the whole edge. The file keeps the value it always had (`dock_backdrop_always`), so nothing is migrated.
@@ -598,6 +621,14 @@ pub(crate) fn entries() -> Vec<Entry> {
             Some(t!("Orta ada her zaman sol ve sağ ada kadar alçak çizilir ve fare üzerine gelince büyümez; Dock'un ayırdığı yer de incelir. Simge büyütme ayarı etkilenmez.")),
             Control::Switch(|s| s.dock_middle_low, |s, v| s.dock_middle_low = v),
         ),
+    ]
+}
+
+/// The rows of the Start and search page: the taskbar layout, Start, the Windows key and the Dock's search.
+fn start_rows() -> Vec<Entry> {
+    use Section::*;
+    let dock = Needs::DockOn;
+    vec![
         // ---- BAŞLAT VE ARAMA
         // (one choice for the two switches that fought, design 4.7, M27: "Apps on the left" won over "Start and search in the middle"
         // and nothing said so, I2004, I2647, D2697, FAQ #11; stored as before, `taskbar_layout_of`)
@@ -745,6 +776,14 @@ pub(crate) fn entries() -> Vec<Entry> {
             Control::Switch(|s| s.dock_search_hypersearch, |s, v| s.dock_search_hypersearch = v),
         ),
         e("dock-city-edit", "dock_weather_city", Start, dock, L::MapPin, t!("Hava durumu şehri"), None, Control::City(|s| s.dock_weather_city.as_str(), |s, v| s.dock_weather_city = v)),
+    ]
+}
+
+/// The rows of the Apps page: running and pinned apps, previews, HyperIsland.
+fn apps_rows() -> Vec<Entry> {
+    use Section::*;
+    let dock = Needs::DockOn;
+    vec![
         // ---- UYGULAMALAR
         e(
             "dock-hyperisland",
@@ -978,6 +1017,14 @@ pub(crate) fn entries() -> Vec<Entry> {
             Some(t!("Ses simgesi ya da bir uygulamanın Dock simgesi üzerinde fare tekerleğinin bir çentiği sesi bu kadar açar ya da kısar. Varsayılan, her birinin kendi adımıdır: sistemin sesi için %2, bir uygulamanınki için %5.")),
             Control::Pick(|s| s.dock_scroll_volume_step, |s, v| s.dock_scroll_volume_step = v, volume_step_choices),
         ),
+    ]
+}
+
+/// The rows of the Tray page: tray icons, clock, calendar, control centre, notifications.
+fn tray_rows() -> Vec<Entry> {
+    use Section::*;
+    let dock = Needs::DockOn;
+    vec![
         // ---- TEPSİ, SAAT VE DENETİM MERKEZİ
         // (a part of the one switch, a switch of its own since M28, design 6.1)
         e(
@@ -1192,6 +1239,14 @@ pub(crate) fn entries() -> Vec<Entry> {
             Some(t!("Klavye dili değişince (Win+Boşluk, Alt+Shift ya da başka bir yolla) yeni dilin kısa adı bir anlığına yazı imlecinin yanında, imleç bulunamazsa fare işaretçisinin yanında görünür.")),
             Control::Switch(|s| s.dock_language_hint, |s, v| s.dock_language_hint = v),
         ),
+    ]
+}
+
+/// The rows of the Alt+Tab page: rustyfiles' own window switcher.
+fn alt_tab_rows() -> Vec<Entry> {
+    use Section::*;
+    let dock = Needs::DockOn;
+    vec![
         // ---- ALT+TAB
         // (the page's hero, a part of the one switch with a switch of its own since M28: about twenty people looked for a way to keep
         // the Dock and have Windows' own Alt+Tab, design 6.1, FAQ #7, D4131)
@@ -1236,6 +1291,14 @@ pub(crate) fn entries() -> Vec<Entry> {
             Some(t!("Açıkken Alt+` (Tab'ın üstündeki tuş) yalnızca öndeki uygulamanın pencerelerini gösteren değiştiriciyi açmaz: tuş öndeki programa ve diğer kısayollara gider. Alt+Tab değişmez.")),
             Control::Switch(|s| s.dock_switcher_leave_grave, |s, v| s.dock_switcher_leave_grave = v),
         ),
+    ]
+}
+
+/// The rows of the Glass page: the Dock's glass and transparency settings.
+fn glass_rows() -> Vec<Entry> {
+    use Section::*;
+    let dock = Needs::DockOn;
+    vec![
         // ---- CAM (Görünüm › Cam ve saydamlık)
         e(
             "dock-opaque",
@@ -1287,6 +1350,14 @@ pub(crate) fn entries() -> Vec<Entry> {
             Some(t!("Dock hareket etmez ve cam yerine düz zeminle çizilir: bir oyun ekran kartını meşgul ederken daha az iş yapar.")),
             Control::Switch(|s| s.dock_performance, |s, v| s.dock_performance = v),
         ),
+    ]
+}
+
+/// The row of the HyperTask add-on page.
+fn hypertask_rows() -> Vec<Entry> {
+    use Section::*;
+    let dock = Needs::DockOn;
+    vec![
         // ---- HYPERTASK (Eklentiler › HyperTask)
         e(
             "dock-hypertask",
@@ -1298,6 +1369,13 @@ pub(crate) fn entries() -> Vec<Entry> {
             Some(t!("Dock'un sağ tık menüsündeki ve Başlat'taki Görev Yöneticisi, HyperTask kuruluysa onu açar (Ayarlar › Eklentiler). Kurulu değilse Windows'un Görev Yöneticisi eskisi gibi açılır.")),
             Control::Switch(|s| s.dock_hypertask, |s, v| s.dock_hypertask = v),
         ),
+    ]
+}
+
+/// The two shell keys on the Shortcuts everywhere page.
+fn keys_rows() -> Vec<Entry> {
+    use Section::*;
+    vec![
         // (issue 4296: the two chords went with the one switch of the Windows key, and other tools of the kind could not have them)
         e(
             "dock-leave-win-shift-s",
