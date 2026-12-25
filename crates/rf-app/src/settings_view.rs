@@ -7147,7 +7147,7 @@ fn shortcut_group(action: &str) -> Option<usize> {
         | "ToggleAllGroups" | "ToggleSingleClick" => 2,
         a if a.starts_with("Sort") => 3,
         "ToggleDualPane" | "SwitchPane" | "ComparePanes" | "CompareContents" | "CompareSubfolders" | "SelectCompareDifferences"
-        | "SplitPaneSideBySide" | "SplitPaneStacked" | "CloseActivePane" | "CopyToOtherPane" | "MoveToOtherPane" => 4,
+        | "SplitPaneSideBySide" | "SplitPaneStacked" | "CloseActivePane" | "ShowInOtherPane" | "CopyToOtherPane" | "MoveToOtherPane" => 4,
         "SelectAll" | "InvertSelection" | "ToggleSelection" => 5,
         "NewFolder" | "NewTextFile" | "DownloadFromLink" | "CopyItems" | "CutItems" | "PasteItems" | "PasteIntoSelected" | "PasteShortcut"
         | "DeleteItems" | "DeletePermanently" | "RenameItem" | "DuplicateItems" | "Undo" | "CopyPath" | "CopyName" | "CopyNameWithoutExtension"

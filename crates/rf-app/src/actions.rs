@@ -137,6 +137,8 @@ gpui::actions!(
         SplitPaneSideBySide,
         SplitPaneStacked,
         CloseActivePane,
+        /// The folder of the pane in use in the other pane too (issue 2881).
+        ShowInOtherPane,
         OpenInNewWindow,
         /// The selected folder (or browsable archive) in a new tab, as the context menu's row does (issue 5113).
         OpenSelectedInNewTab,
