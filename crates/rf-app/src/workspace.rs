@@ -9305,6 +9305,10 @@ impl Workspace {
     /// The picture a tab shows for its folder: the icon pack's, Windows' own when the tabs show those (`windows_icons`), or else the
     /// icon the folder was given under Properties > Customize, as its row in the sidebar has it (issue 5484). `None`: our own icon.
     fn tab_folder_icon(&self, location: &Location, windows_icons: bool, cx: &mut Context<Self>) -> Option<std::sync::Arc<gpui::RenderImage>> {
+        if windows_icons && matches!(location, Location::Home) {
+            // Home's own picture, as its row in the sidebar has it (issue 2367)
+            return self.images.update(cx, |images, cx| images.shell_icon_ui(rf_core::history::HOME_SHELL_PARSING, 16, cx));
+        }
         let pack = self.tab_pack_icon(location.path(), cx);
         let Location::Path(path) = location else { return pack };
         pack.or_else(|| {
@@ -9462,7 +9466,8 @@ impl Workspace {
         let shell_icon = if windows_icons {
             let icon_px = icon_px as u32;
             match &target {
-                Location::Home => None,
+                // (the coloured house of Explorer's navigation pane, issue 2367; a Windows without that folder keeps `windows_home`'s glyph)
+                Location::Home => self.images.update(cx, |images, cx| images.shell_icon_ui(rf_core::history::HOME_SHELL_PARSING, icon_px, cx)),
                 Location::RecycleBin => {
                     let state = crate::places::recycle_icon_state(self.places.read(cx).recycle_full);
                     self.images.update(cx, |images, cx| {
