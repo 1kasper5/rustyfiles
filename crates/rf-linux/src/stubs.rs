@@ -428,10 +428,13 @@ pub mod dnd {
     pub fn our_drag_running() -> bool { false }
     pub fn drag_out(_owner: isize, _ui_thread: u32, _paths: &[PathBuf]) -> anyhow::Result<DropEffect> { Ok(DropEffect(0)) }
     pub fn drag_out_copy_only(_owner: isize, _ui_thread: u32, _paths: &[PathBuf]) -> anyhow::Result<DropEffect> { Ok(DropEffect(0)) }
+    pub fn mark_copy_only(_items: &[PathBuf], _for_how_long: std::time::Duration) {}
     pub fn drag_out_deferred(
         _owner: isize,
         _ui_thread: u32,
+        _members: Vec<PathBuf>,
         _ready: std::thread::JoinHandle<anyhow::Result<Vec<PathBuf>>>,
+        _cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     ) -> anyhow::Result<DropEffect> {
         Ok(DropEffect(0))
     }
