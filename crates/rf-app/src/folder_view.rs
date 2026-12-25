@@ -1972,7 +1972,9 @@ pub struct FolderView {
     viewport: Size<Pixels>,
     /// Where the item area starts on screen (the probe's corner): the Column view's band is drawn from there (issue 263).
     content_origin: Point<Pixels>,
-    pub(crate) entries: Vec<Entry>,
+    /// The entries behind one `Arc`: a sort or rank job made on another thread holds the
+    /// listing without copying it, and a change copies only when a job still reads the old one.
+    pub(crate) entries: Arc<Vec<Entry>>,
     /// Search mode only: parent folder of each entry (aligned with `entries`).
     parents: Vec<Arc<std::path::Path>>,
     /// Tag view only: the paths the open tag listing was made from, so a tag change elsewhere reloads it (tail of PR #470).
@@ -2603,7 +2605,7 @@ impl FolderView {
             content_height: px(0.),
             viewport: Size::default(),
             content_origin: Point::default(),
-            entries: Vec::new(),
+            entries: Arc::new(Vec::new()),
             sorted_cache: None,
             entries_gen: 0,
             view_task: None,
@@ -4323,7 +4325,7 @@ impl FolderView {
         } else {
             self.nav_anim = None;
             self.soft_pending = None;
-            self.entries.clear();
+            Arc::make_mut(&mut self.entries).clear();
             self.entries_gen += 1;
             self.grouped_at = 0;
             self.photo_aspects.clear();
@@ -4997,29 +4999,30 @@ impl FolderView {
             match m {
                 Msg::View(v) => view = Some(v),
                 Msg::Batch(b) => {
-                    self.entries.extend(b);
+                    Arc::make_mut(&mut self.entries).extend(b);
                     self.entries_gen += 1;
                 }
                 Msg::Hits(es, ps) => {
-                    self.entries.extend(es);
+                    Arc::make_mut(&mut self.entries).extend(es);
                     self.entries_gen += 1;
                     self.parents.extend(ps);
                 }
                 Msg::Shell(es, items) => {
+                    let entries = Arc::make_mut(&mut self.entries);
                     for (e, item) in es.into_iter().zip(items) {
                         // (already shown from the kept list: now it is found again, and the fresher reading takes its place when
                         // the item changed meanwhile)
                         if self.shell_kept.remove(&item.parsing) {
                             if let Some(&i) = self.shell_kept_ix.get(&item.parsing)
                                 && self.shell_items.get(i).is_some_and(|old| *old != item)
-                                && i < self.entries.len()
+                                && i < entries.len()
                             {
-                                self.entries[i] = e;
+                                entries[i] = e;
                                 self.shell_items[i] = item;
                             }
                             continue;
                         }
-                        self.entries.push(e);
+                        entries.push(e);
                         self.shell_items.push(item);
                     }
                     self.entries_gen += 1;
@@ -5028,7 +5031,7 @@ impl FolderView {
                     self.shell_kept.extend(items.iter().map(|c| c.parsing.clone()));
                     let at = self.shell_items.len();
                     self.shell_kept_ix.extend(items.iter().enumerate().map(|(i, c)| (c.parsing.clone(), at + i)));
-                    self.entries.extend(es);
+                    Arc::make_mut(&mut self.entries).extend(es);
                     self.entries_gen += 1;
                     self.shell_items.extend(items);
                 }
@@ -5049,7 +5052,7 @@ impl FolderView {
                         let mut k = keep.iter();
                         self.shell_items.retain(|_| *k.next().unwrap_or(&true));
                         let mut k = keep.iter();
-                        self.entries.retain(|_| *k.next().unwrap_or(&true));
+                        Arc::make_mut(&mut self.entries).retain(|_| *k.next().unwrap_or(&true));
                         self.entries_gen += 1;
                     }
                     self.shell_kept_ix.clear();
@@ -5371,7 +5374,7 @@ impl FolderView {
         if sorted.is_none() {
             self.sortx_before_swap();
         }
-        self.entries = new_entries;
+        self.entries = Arc::new(new_entries);
         self.entries_gen += 1;
         // A watcher patch or reload updated this folder; drop any cached side-column copy so going back to its parent shows the new list (issue 3818).
         if let Some(dir) = self.location().path().map(Path::to_path_buf) {
@@ -9094,7 +9097,7 @@ impl FolderView {
             if let Some(DirSize::Done(s)) = self.folder_sizes.get(&p) {
                 let b = DirSize::bytes(*s, on_disk);
                 if self.entries[i].size != b {
-                    self.entries[i].size = b;
+                    Arc::make_mut(&mut self.entries)[i].size = b;
                     self.entries_gen += 1;
                     changed = true;
                 }
