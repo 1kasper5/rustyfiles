@@ -103,7 +103,8 @@ struct Ui {
     opened_by_switch: HashSet<&'static str>,
     /// The search box above the pages (made at the first draw: it needs a window).
     search: Option<Entity<rf_ui::input::InputState>>,
-    /// The filter box over the shortcut list (issue 5004): made when the page is drawn, and gone when a place of Settings is opened.
+    /// The filter box over the shortcut list (issue 5004): made when the page is drawn, and gone when Settings or a place
+    /// of it is opened.
     shortcut_box: Option<Entity<rf_ui::input::InputState>>,
     shortcut_filter: ShortcutFilter,
     /// One focus handle per HyperGlass slider (made at the first draw, kept so the arrow keys have something to be focused on).
@@ -931,8 +932,14 @@ pub fn open_place(place: Place, cx: &mut App) {
         }
     }
     ui(cx).at = place;
-    // The shortcut list is whole again whenever it is opened: a command picked from the search has its row there, whatever its
+    // The shortcut list is whole again whenever a page is opened: a command picked from the search has its row there, whatever its
     // filter box held (issue 5004).
+    ui(cx).shortcut_box = None;
+}
+
+/// A tab goes to Settings (not one that shows it already and comes to the front): the shortcut list is whole again. The box is
+/// also made anew for this window: the one it was made in may be closed.
+pub(crate) fn entered(cx: &mut App) {
     ui(cx).shortcut_box = None;
 }
 
@@ -6755,11 +6762,10 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     v
 }
 
-/// Whether a command of the shortcut list has every word of `query` in its name, as shown or in English, or in its keys as shown.
-fn shortcut_matches(query: &str, name: &str, keys: &str) -> bool {
-    let english = crate::i18n::english_of(name).unwrap_or("");
-    // (the list shows "Alt+←" and "Del"; `canon` has them the way they can be typed: "alt+left", "delete")
-    let text = rf_core::entry::fold_case(&format!("{name} {english} {keys} {}", crate::keymap_editor::canon(keys)));
+/// Whether a command of the shortcut list has every word of `query` in its name, as shown or in English, or in its keys.
+fn shortcut_matches(query: &str, name: &str, english: &str, keys: &str) -> bool {
+    // (the list shows "Alt+←" and "Del"; `typed_names` has them the way they can be typed: "alt+left", "delete")
+    let text = rf_core::entry::fold_case(&format!("{name} {english} {keys} {}", crate::keymap_editor::typed_names(keys)));
     query.split_whitespace().all(|w| text.contains(&rf_core::entry::fold_case(w)))
 }
 
@@ -6783,7 +6789,7 @@ impl ShortcutFilter {
         if self.shown.contains(action) {
             return true;
         }
-        let shows = shortcut_matches(&self.query, name, keys);
+        let shows = shortcut_matches(&self.query, name, crate::command_palette::english_name(action), keys);
         if shows {
             self.shown.insert(action.to_string());
         }
@@ -9877,7 +9883,7 @@ mod search_tests {
     /// the keys it has now.
     #[test]
     fn the_shortcut_filter_finds_a_command_by_its_name_and_its_keys() {
-        use super::shortcut_matches as m;
+        let m = |query: &str, name: &str, keys: &str| super::shortcut_matches(query, name, crate::i18n::english_of(name).unwrap_or(""), keys);
         crate::dock_page::while_turkish(|| {
             assert!(m("", "Yapıştır", "Ctrl+V"), "an empty box shows everything");
             assert!(m("yapış", "Yapıştır", "Ctrl+V"));
@@ -9907,6 +9913,21 @@ mod search_tests {
             })
             .map(|(_, _, action)| action)
             .collect()
+    }
+
+    /// In German "Aktualisieren" is Refresh and Update, "Zurück" is Back and Previous: the command is found by its own English name.
+    #[test]
+    fn the_shortcut_filter_knows_the_english_name_of_a_text_two_share() {
+        crate::i18n::set(crate::i18n::Lang::from_code("de-DE"));
+        let shown = |q: &str| filtered(&mut super::ShortcutFilter::default(), q, &|_: &str| None);
+        let (refresh, back, german) = (shown("refresh"), shown("back"), shown("aktualisieren"));
+        crate::i18n::set(crate::i18n::Lang::Tr);
+        assert!(refresh.contains(&"Refresh".to_string()), "{refresh:?}");
+        assert!(back.contains(&"GoBack".to_string()), "{back:?}");
+        assert!(german.contains(&"Refresh".to_string()), "{german:?}");
+        for (_, _, action) in crate::command_palette::shortcut_entries() {
+            assert!(!crate::command_palette::english_name(&action).is_empty(), "{action} has no English name");
+        }
     }
 
     #[test]

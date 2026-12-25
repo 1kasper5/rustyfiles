@@ -311,6 +311,26 @@ fn typed_form(canon: &str, shifted: &dyn Fn(u8) -> Option<String>) -> String {
     }
 }
 
+/// The keys of a command as people may type them to find it, beside the way the list shows them: [`canon`], and for a recorded
+/// "Ctrl+@" the "ctrl+shift+2" that was pressed (see [`typed_form`]).
+pub fn typed_names(shown: &str) -> String {
+    typed_names_on(shown, &|digit| rf_win::keys::shifted_char(0x30 + digit as u16))
+}
+
+fn typed_names_on(shown: &str, shifted: &dyn Fn(u8) -> Option<String>) -> String {
+    let keys = canon(shown);
+    let (mods, last) = keys.rsplit_once('+').map_or(("", keys.as_str()), |(mods, last)| (mods, last));
+    // (only a sign can come from a digit; the layout is not asked about the other keys)
+    if last.chars().count() != 1 || last.chars().any(char::is_alphanumeric) {
+        return keys;
+    }
+    let mods = if mods.is_empty() { String::new() } else { format!("{mods}+") };
+    match (0..=9).map(|d| format!("{mods}shift+{d}")).find(|pressed| typed_form(pressed, shifted) == keys) {
+        Some(pressed) => format!("{keys} {pressed}"),
+        None => keys,
+    }
+}
+
 fn conflicts_on(entries: &[(&'static str, &'static str, String)], custom: &dyn Fn(&str) -> Option<String>, shifted: &dyn Fn(u8) -> Option<String>) -> std::collections::HashMap<String, &'static str> {
     let keys: Vec<Option<String>> = entries
         .iter()
@@ -412,6 +432,17 @@ mod tests {
         let custom = |a: &str| bindings.keys_of(a).map(str::to_string);
         let c = super::conflicts(&entries, &custom);
         assert!(c.contains_key("CloseOtherTabs") && c.contains_key("CloseAllTabs"), "{c:?}");
+    }
+
+    /// Issue 5004: the filter over the shortcut list finds a recorded Ctrl+Shift+2 by those keys too, not only by the "Ctrl+@" shown.
+    #[test]
+    fn a_recorded_shift_digit_is_found_by_the_keys_pressed() {
+        let us = |d: u8| [")", "!", "@", "#", "$", "%", "^", "&", "*", "("].get(d as usize).map(|s| s.to_string());
+        assert_eq!(super::typed_names_on("Ctrl+@", &us), "ctrl+@ ctrl+shift+2");
+        assert_eq!(super::typed_names_on("Ctrl+Alt+@", &us), "ctrl+alt+@ ctrl+alt+shift+2");
+        for keys in ["Ctrl+2", "Ctrl+Shift+K", "Ctrl+,", "Ctrl+-", "Alt+←", "—", ""] {
+            assert_eq!(super::typed_names_on(keys, &us), super::canon(keys));
+        }
     }
 
     /// Issue 5006: F1 recorded for New tab takes it from the command palette, which Settings' list does not have.
