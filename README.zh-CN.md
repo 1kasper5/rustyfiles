@@ -421,7 +421,7 @@ scoop install rustyfiles/rustyfiles
 Remove-Item -Recurse "HKCU:\Software\Classes\CLSID\{DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7}", "HKCU:\Software\Classes\CLSID\{C0B4E2F3-BA21-4773-8DBA-335EC946EB8B}"
 ```
 
-**文件夹再也打不开**（提示“Windows 无法访问指定设备、路径或文件”）？如果病毒扫描程序删除了 rustyfiles 的文件，把文件夹交给 rustyfiles 打开的注册表项仍然存在，指向的程序却已不在。打开 PowerShell（Win+R，输入 `powershell`），把文件夹交还给文件资源管理器：
+**文件夹无法打开**（提示“Windows 无法访问指定设备、路径或文件”）？如果反病毒软件删除了 rustyfiles 的文件，把文件夹交给 rustyfiles 打开的注册表项仍然存在，指向的程序却已不在。打开 PowerShell（Win+R，输入 `powershell`），把文件夹交还给文件资源管理器打开：
 
 ```powershell
 Remove-Item -Recurse "HKCU:\Software\Classes\Folder\shell\open", "HKCU:\Software\Classes\Folder\shell\explore", "HKCU:\Software\Classes\rustyfiles.Archive" -ErrorAction SilentlyContinue
