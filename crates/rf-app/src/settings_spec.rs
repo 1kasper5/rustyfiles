@@ -341,6 +341,7 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("sidebar_width", Some(AppearanceSidebar), State),
     p("explorer_sidebar_width", Some(AppearanceSidebar), State),
     p("pinned", Some(AppearanceSidebar), State),
+    p("pinned_names", Some(AppearanceSidebar), State),
     p("recycle_pin_position", Some(AppearanceSidebar), State),
     p("sidebar_folded", Some(AppearanceSidebar), State),
     // 1.2 appearance/home

@@ -1403,6 +1403,10 @@ pub struct Settings {
     pub saved_sessions: Vec<NamedSession>,
     /// User pins. `None` = the default known folders.
     pub pinned: Option<Vec<PathBuf>>,
+    /// The names the user gave to pinned folders (issue 3382): shown instead of the folder's own, which stays as it is on the disk. A
+    /// pin that is not here shows its folder's name.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pinned_names: Vec<(PathBuf, String)>,
     /// Folder aliases: `@name` in the address box (Files' folder aliases).
     pub folder_aliases: std::collections::BTreeMap<String, PathBuf>,
     /// The drives that are not listed (the sidebar, the Home page, the address bar's list of drives), as letters ("V"). A drive
@@ -2820,6 +2824,7 @@ impl Default for Settings {
             session_active: 0,
             saved_sessions: Vec::new(),
             pinned: None,
+            pinned_names: Vec::new(),
             folder_aliases: Default::default(),
             hidden_drives: Vec::new(),
             hidden_places: Vec::new(),
