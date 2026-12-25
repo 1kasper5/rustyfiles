@@ -2498,6 +2498,7 @@ impl FolderView {
             let s = cx.global::<crate::settings::Settings>();
             (folder_order(s, false), s.folders_follow_sort)
         };
+        let mut mixed_seen = cx.global::<crate::settings::Settings>().folders_first_by_name_only;
         #[cfg(windows)]
         let mut cloud_enabled = cx.global::<crate::settings::Settings>().hyperdrive_enabled;
         cx.observe_global::<crate::settings::Settings>(move |this, cx| {
@@ -2519,6 +2520,10 @@ impl FolderView {
             let order = (folder_order(s, false), s.folders_follow_sort);
             if std::mem::replace(&mut order_seen, order) != order {
                 this.folder_order_changed(cx);
+            }
+            let mixed = cx.global::<crate::settings::Settings>().folders_first_by_name_only;
+            if std::mem::replace(&mut mixed_seen, mixed) != mixed {
+                this.folder_mixing_changed(cx);
             }
             this.follow_settings_columns(cx);
             let s = cx.global::<crate::settings::Settings>();
@@ -5835,6 +5840,17 @@ impl FolderView {
         if !self.sortx_must_wait() {
             self.rebuild_after_sort(cx);
         }
+    }
+
+    /// Settings › "Folders first only when sorting by name" was flipped: this list is sorted again. No layout changes, the switch
+    /// is looked at while sorting (issue 5641).
+    fn folder_mixing_changed(&mut self, cx: &mut Context<Self>) {
+        self.sorted_cache = None;
+        self.invalidate_columns();
+        if !self.props_sort_again(cx) {
+            self.rebuild_after_sort(cx);
+        }
+        cx.notify();
     }
 
     /// Per-folder memory: the user changed the view, sort or grouping of this folder.
