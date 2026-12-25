@@ -2,9 +2,10 @@
 
 use std::path::{Path, PathBuf};
 
-use windows::Win32::Foundation::{E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_POINTER, HWND, LPARAM, LRESULT, POINT, PROPERTYKEY, WPARAM};
+use windows::Win32::Foundation::{E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_POINTER, HWND, LPARAM, LRESULT, POINT, PROPERTYKEY, ERROR_NOT_FOUND, WPARAM};
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
-use windows::Win32::System::Com::{IDataObject, CoTaskMemFree, IServiceProvider, IServiceProvider_Impl};
+use windows::Win32::System::Com::{IDataObject, CoTaskMemFree, IPersist, IPersist_Impl, IServiceProvider, IServiceProvider_Impl};
+use windows::Win32::UI::Shell::{CM_COLUMNINFO, CM_ENUM_FLAGS, FVM_DETAILS, IColumnManager, IColumnManager_Impl, IPersistIDList, IPersistIDList_Impl, SHGetIDListFromObject};
 use windows::Win32::System::Ole::IObjectWithSite;
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows::Win32::UI::Shell::{
@@ -190,7 +191,10 @@ fn menu_for_one(owner: HWND, item: &Path) -> anyhow::Result<IContextMenu> {
 /// IID_IShellItemArray)` to get the folder the command applies to. Without a site, `WM_INITMENUPOPUP`
 /// leaves the submenu empty — the Fluent menu drops the parent entry and Shift+right-click cannot
 /// expand it.
-#[implement(IServiceProvider, IFolderView, IFolderView2, Agile = false)]
+///
+/// Issue 2098: the Photos verb also reads the folder from the view (`IPersistIDList`) and its columns (`IColumnManager`) to build
+/// the view items folder Photos walks. A view that lacks either gets no such folder and Photos lists the files in its own order.
+#[implement(IServiceProvider, IFolderView, IFolderView2, IPersistIDList, IColumnManager, Agile = false)]
 struct BackgroundSite {
     folder: IShellFolder,
     folder_item: IShellItem,
@@ -220,7 +224,7 @@ impl IServiceProvider_Impl for BackgroundSite_Impl {
 }
 
 impl IFolderView_Impl for BackgroundSite_Impl {
-    fn GetCurrentViewMode(&self) -> windows::core::Result<u32> { Err(E_NOTIMPL.into()) }
+    fn GetCurrentViewMode(&self) -> windows::core::Result<u32> { Ok(FVM_DETAILS.0 as u32) }
     fn SetCurrentViewMode(&self, _: u32) -> windows::core::Result<()> { Err(E_NOTIMPL.into()) }
     fn GetFolder(&self, riid: *const GUID, ppv: *mut *mut core::ffi::c_void) -> windows::core::Result<()> {
         if riid.is_null() || ppv.is_null() {
@@ -262,13 +266,16 @@ impl IFolderView_Impl for BackgroundSite_Impl {
 /// The sort half of the site. Issue 2098: a packaged app opened through the shell verb asks the site for the folder view and builds its neighbouring files query from the sort columns. Without this answer Photos lists the folder in its own order and a descending list walks backwards.
 impl IFolderView2_Impl for BackgroundSite_Impl {
     fn SetGroupBy(&self, _: *const PROPERTYKEY, _: BOOL) -> windows::core::Result<()> { Err(E_NOTIMPL.into()) }
+    /// Issue 2098: `pfAscending` is optional, and the Photos verb passes null for it while it builds the view items folder.
     fn GetGroupBy(&self, pkey: *mut PROPERTYKEY, pfascending: *mut BOOL) -> windows::core::Result<()> {
-        if pkey.is_null() || pfascending.is_null() {
+        if pkey.is_null() {
             return Err(E_POINTER.into());
         }
         unsafe {
             *pkey = PROPERTYKEY::default();
-            *pfascending = BOOL(1);
+            if !pfascending.is_null() {
+                *pfascending = BOOL(1);
+            }
         }
         Ok(())
     }
@@ -296,19 +303,88 @@ impl IFolderView2_Impl for BackgroundSite_Impl {
     }
     fn GetItem(&self, _: i32, _: *const GUID, _: *mut *mut core::ffi::c_void) -> windows::core::Result<()> { Err(E_NOTIMPL.into()) }
     fn GetVisibleItem(&self, _: i32, _: BOOL) -> windows::core::Result<i32> { Err(E_NOTIMPL.into()) }
-    fn GetSelectedItem(&self, _: i32) -> windows::core::Result<i32> { Err(E_NOTIMPL.into()) }
+    /// The one selected item is index 0. Issue 2098: the Photos verb asks for it before it reads the folder and its order.
+    fn GetSelectedItem(&self, istart: i32) -> windows::core::Result<i32> {
+        selected_from(istart).map_err(windows::core::Error::from)
+    }
     fn GetSelection(&self, _: BOOL) -> windows::core::Result<IShellItemArray> {
         unsafe { SHCreateShellItemArrayFromShellItem(&self.selection_item) }
     }
     fn GetSelectionState(&self, _: *const ITEMIDLIST) -> windows::core::Result<u32> { Err(E_NOTIMPL.into()) }
     fn InvokeVerbOnSelection(&self, _: &PCSTR) -> windows::core::Result<()> { Err(E_NOTIMPL.into()) }
     fn SetViewModeAndIconSize(&self, _: FOLDERVIEWMODE, _: i32) -> windows::core::Result<()> { Err(E_NOTIMPL.into()) }
-    fn GetViewModeAndIconSize(&self, _: *mut FOLDERVIEWMODE, _: *mut i32) -> windows::core::Result<()> { Err(E_NOTIMPL.into()) }
+    fn GetViewModeAndIconSize(&self, pviewmode: *mut FOLDERVIEWMODE, piimagesize: *mut i32) -> windows::core::Result<()> {
+        if pviewmode.is_null() || piimagesize.is_null() {
+            return Err(E_POINTER.into());
+        }
+        unsafe {
+            *pviewmode = FVM_DETAILS;
+            *piimagesize = 16;
+        }
+        Ok(())
+    }
     fn SetGroupSubsetCount(&self, _: u32) -> windows::core::Result<()> { Err(E_NOTIMPL.into()) }
     fn GetGroupSubsetCount(&self) -> windows::core::Result<u32> { Ok(0) }
     fn SetRedraw(&self, _: BOOL) -> windows::core::Result<()> { Err(E_NOTIMPL.into()) }
     fn IsMoveInSameFolder(&self) -> windows::core::Result<()> { Err(E_NOTIMPL.into()) }
     fn DoRename(&self) -> windows::core::Result<()> { Err(E_NOTIMPL.into()) }
+}
+
+impl IPersist_Impl for BackgroundSite_Impl {
+    fn GetClassID(&self) -> windows::core::Result<GUID> {
+        unsafe { self.folder.cast::<IPersist>()?.GetClassID() }
+    }
+}
+
+/// The folder the view shows. Issue 2098: the Photos verb builds the view items folder from this ID list.
+impl IPersistIDList_Impl for BackgroundSite_Impl {
+    fn SetIDList(&self, _: *const ITEMIDLIST) -> windows::core::Result<()> { Err(E_NOTIMPL.into()) }
+    fn GetIDList(&self) -> windows::core::Result<*mut ITEMIDLIST> {
+        unsafe { SHGetIDListFromObject(&self.folder_item) }
+    }
+}
+
+/// The selected index at or after `istart` in a view whose only selected item is index 0: none past it (not found), and a negative
+/// start is a wrong argument. Pure.
+fn selected_from(istart: i32) -> Result<i32, windows::core::HRESULT> {
+    match istart {
+        0 => Ok(0),
+        i if i < 0 => Err(E_INVALIDARG),
+        _ => Err(ERROR_NOT_FOUND.to_hresult()),
+    }
+}
+
+/// System.ItemNameDisplay, the Name column.
+const NAME_COLUMN: PROPERTYKEY = PROPERTYKEY { fmtid: GUID::from_u128(0xb725f130_47ef_101a_a5f1_02608c9eebac), pid: 10 };
+
+/// The columns of the view: the sort column first, then Name. Pure.
+fn site_columns(sort: Option<(PROPERTYKEY, bool)>) -> Vec<PROPERTYKEY> {
+    let mut columns = Vec::new();
+    if let Some((key, _)) = sort {
+        columns.push(key);
+    }
+    if !columns.contains(&NAME_COLUMN) {
+        columns.push(NAME_COLUMN);
+    }
+    columns
+}
+
+/// Issue 2098: the Photos verb reads the view's columns while it builds the view items folder, and gives up on the folder (the open fails
+/// with E_NOINTERFACE) when the view has no column manager.
+impl IColumnManager_Impl for BackgroundSite_Impl {
+    fn SetColumnInfo(&self, _: *const PROPERTYKEY, _: *const CM_COLUMNINFO) -> windows::core::Result<()> { Err(E_NOTIMPL.into()) }
+    fn GetColumnInfo(&self, _: *const PROPERTYKEY, _: *mut CM_COLUMNINFO) -> windows::core::Result<()> { Err(E_NOTIMPL.into()) }
+    fn GetColumnCount(&self, _: CM_ENUM_FLAGS) -> windows::core::Result<u32> { Ok(site_columns(self.sort).len() as u32) }
+    fn GetColumns(&self, _: CM_ENUM_FLAGS, rgkeyorder: *mut PROPERTYKEY, ccolumns: u32) -> windows::core::Result<()> {
+        if rgkeyorder.is_null() {
+            return Err(E_POINTER.into());
+        }
+        for (i, key) in site_columns(self.sort).into_iter().take(ccolumns as usize).enumerate() {
+            unsafe { *rgkeyorder.add(i) = key };
+        }
+        Ok(())
+    }
+    fn SetColumns(&self, _: *const PROPERTYKEY, _: u32) -> windows::core::Result<()> { Err(E_NOTIMPL.into()) }
 }
 
 /// Clears a [`BackgroundSite`] we successfully attached via `SetSite` when the menu finishes.
@@ -1799,6 +1875,25 @@ mod tests {
     }
 
     #[test]
+    fn the_view_lists_the_sort_column_first_and_name_once() {
+        use super::{NAME_COLUMN, site_columns};
+        use windows::Win32::Foundation::PROPERTYKEY;
+        let date = PROPERTYKEY { fmtid: windows::core::GUID::from_u128(0xb725f130_47ef_101a_a5f1_02608c9eebac), pid: 14 };
+        assert_eq!(site_columns(Some((date, false))), vec![date, NAME_COLUMN]);
+        assert_eq!(site_columns(Some((NAME_COLUMN, false))), vec![NAME_COLUMN]);
+        assert_eq!(site_columns(None), vec![NAME_COLUMN]);
+    }
+
+    #[test]
+    fn the_only_selected_item_is_found_from_zero_and_none_past_it() {
+        use super::selected_from;
+        use windows::Win32::Foundation::{E_INVALIDARG, ERROR_NOT_FOUND};
+        assert_eq!(selected_from(0), Ok(0));
+        assert_eq!(selected_from(1), Err(ERROR_NOT_FOUND.to_hresult()));
+        assert_eq!(selected_from(-1), Err(E_INVALIDARG));
+    }
+
+    #[test]
     fn open_with_is_for_the_items_one_extension() {
         use super::{ShellTarget, open_with_ext};
         use std::path::PathBuf;
@@ -1964,7 +2059,8 @@ mod background_cascading_menus {
         use windows::Win32::System::Com::IServiceProvider;
         use windows::Win32::UI::Shell::PropertiesSystem::PSGetPropertyKeyFromName;
         use windows::Win32::UI::Shell::{
-            IFolderView, IFolderView2, IShellFolder, IShellItem, IShellItemArray, SHBindToObject, SHCreateItemFromIDList, SORTCOLUMN, SORT_DESCENDING,
+            CM_ENUM_VISIBLE, IColumnManager, IFolderView, IFolderView2, IPersistIDList, IShellFolder, IShellItem, IShellItemArray, SHBindToObject,
+            SHCreateItemFromIDList, SORTCOLUMN, SORT_DESCENDING,
             SVGIO_ALLVIEW, SVGIO_FLAG_VIEWORDER, SVGIO_SELECTION, _SVGIO,
         };
         use windows::core::PCWSTR;
@@ -1990,6 +2086,22 @@ mod background_cascading_menus {
                 anyhow::ensure!(unsafe { (Interface::vtable(&fv2).GetSortColumns)(fv2.as_raw(), &mut column, 1) } == S_OK);
                 anyhow::ensure!(column.propkey == propkey);
                 anyhow::ensure!(column.direction == SORT_DESCENDING);
+
+                // Issue 2098: what the Photos verb asks for beside the order. It passes null for the optional `pfAscending`, and gives
+                // the folder up when the view has no ID list or no columns.
+                let mut group = PROPERTYKEY::default();
+                unsafe { fv2.GetGroupBy(&mut group, None)? };
+                anyhow::ensure!(group == PROPERTYKEY::default());
+                let list: IPersistIDList = fv.cast()?;
+                let shown = super::Pidl(unsafe { list.GetIDList()? });
+                let shown: IShellItem = unsafe { SHCreateItemFromIDList(shown.0)? };
+                anyhow::ensure!(canon(&item_path(&shown)?)? == canon(&dir)?);
+                let columns: IColumnManager = fv.cast()?;
+                anyhow::ensure!(unsafe { columns.GetColumnCount(CM_ENUM_VISIBLE)? } == 1);
+                let mut keys = [PROPERTYKEY::default(); 1];
+                unsafe { columns.GetColumns(CM_ENUM_VISIBLE, &mut keys)? };
+                anyhow::ensure!(keys[0] == propkey);
+
                 let unk: IUnknown = unsafe { sp.QueryService(&IFolderView::IID)? };
                 anyhow::ensure!(unk.cast::<IFolderView>().is_ok());
 
