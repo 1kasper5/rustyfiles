@@ -11390,8 +11390,11 @@ fn sidebar_bin_layout(
 }
 
 /// What a drop on the sidebar's Recycle Bin sends into it (issue 1936): local items only. A remote item has no bin here
-/// and an item already in the bin stays where it is.
+/// and an item already in the bin stays where it is. Nor does an item still inside its archive go: the archive is not changed.
 fn recycle_drop_items(paths: &[PathBuf]) -> Vec<PathBuf> {
+    if crate::archive_view::dropped_from_inside(paths) {
+        return Vec::new();
+    }
     paths.iter().filter(|p| !rf_win::ftp::is_remote(p) && !rf_win::recycle::in_bin(p)).cloned().collect()
 }
 
@@ -12000,7 +12003,8 @@ pub(crate) fn drop_files_then(paths: &ExternalPaths, dest: PathBuf, cx: &mut App
     // Members dragged out of an archive arrive as the copies they were extracted to in TEMP, so the check for a drop into the items'
     // own folder (`drop_with_keys`) did not know them: let go in the archive folder they came from, they were added to it a second
     // time as "x (2)". Told by the members themselves, such a drop does nothing, as it does for files in a plain folder.
-    if crate::archive_view::dragged_members(&sources).is_some_and(|m| rf_win::dnd::is_invalid_drop(&m, &dest)) {
+    let inside = crate::archive_view::dropped_from_inside(&sources).then(|| sources.clone());
+    if inside.or_else(|| crate::archive_view::dragged_members(&sources)).is_some_and(|m| rf_win::dnd::is_invalid_drop(&m, &dest)) {
         return;
     }
     // items of the Recycle Bin, dragged from our bin page or from File Explorer's (issue 1817): the drop names their `$R` entries, so
@@ -12152,6 +12156,13 @@ fn window_under_cursor(cx: &mut App) -> Option<(AnyWindowHandle, Point<Pixels>)>
 
 /// [`drop_files_then`] with the keys decided: Ctrl copies, Shift moves, Alt (or Ctrl+Shift) makes shortcuts, none: the usual rule.
 fn drop_with_keys(sources: Vec<PathBuf>, dest: PathBuf, ctrl: bool, shift: bool, alt: bool, after: impl FnOnce(&mut App) + 'static, cx: &mut App) {
+    // (let go before the drag's copies were extracted: extracted now, then the drop goes on with them)
+    if crate::archive_view::dropped_from_inside(&sources) {
+        // (boxed: the call below would make a new closure type of itself without end)
+        let after: Box<dyn FnOnce(&mut App)> = Box::new(after);
+        crate::archive_view::extract_dropped(cx, sources, move |real, cx| drop_with_keys(real, dest, ctrl, shift, alt, after, cx));
+        return;
+    }
     // Alt or Ctrl+Shift: shortcuts to the items, made in the folder (a phone's or an FTP folder takes no shortcut: the items go as usual)
     if crate::ops::drop_makes_links(ctrl, shift, alt, gpui_platform_windows::dnd_hint::allowed()) && !rf_win::ftp::is_remote(&dest) && dest.is_dir() {
         cx.spawn(async move |cx| {

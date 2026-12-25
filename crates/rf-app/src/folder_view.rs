@@ -9869,7 +9869,9 @@ impl FolderView {
         // the files, and whether they all come from here, once per drag (a drag may hold thousands of paths)
         let same = r.paths.as_ref().is_some_and(|(p, _)| p.len() == paths.len() && p.first() == paths.first());
         if !same {
-            let here = dir.as_deref().is_some_and(|d| !paths.is_empty() && paths.iter().all(|p| p.parent() == Some(d)));
+            // (not for items still inside an archive, issue 5819: there is no file to convert yet)
+            let here = dir.as_deref().is_some_and(|d| !paths.is_empty() && paths.iter().all(|p| p.parent() == Some(d)))
+                && !crate::archive_view::dropped_from_inside(paths);
             r.paths = Some((std::rc::Rc::new(paths.to_vec()), here));
             r.rest = None;
         }
@@ -17141,6 +17143,14 @@ fn file_drop_target(row: Stateful<Div>, target: PathBuf, is_dir: bool, p: &Palet
         }
         if is_dir {
             crate::workspace::drop_files(paths, target.clone(), cx);
+        } else if crate::archive_view::dropped_from_inside(paths.paths()) {
+            // (a program is given files it can open, not paths inside an archive)
+            let (target, window) = (target.clone(), window.window_handle());
+            crate::archive_view::extract_dropped(cx, paths.paths().to_vec(), move |real, cx| {
+                let _ = window.update(cx, |_, window, cx| {
+                    if program { crate::ops::drop_on_program(target, real, window, cx) } else { crate::ops::drop_on_handler(target, real, window, cx) }
+                });
+            });
         } else if program {
             crate::ops::drop_on_program(target.clone(), paths.paths().to_vec(), window, cx);
         } else {
