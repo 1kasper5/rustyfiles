@@ -8762,7 +8762,12 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 Kid::of(sub(
                     &pp,
                     t!("Aç / Kaydet penceresi nerede açılsın"),
-                    Some(t!("Diğer programların Aç / Kaydet penceresi programın olduğu ekranda açılır; konumu buradan seçilir.")),
+                    // (issue 5924: left where it was, it can be on another monitor than the program)
+                    Some(if placement == DialogPlacement::Last {
+                        t!("Pencere en son bırakıldığı ekranda ve yerde açılır; o ekran yoksa programın olduğu ekranın ortasında.")
+                    } else {
+                        t!("Diğer programların Aç / Kaydet penceresi programın olduğu ekranda açılır; konumu buradan seçilir.")
+                    }),
                     dropdown(
                         "dialog-placement",
                         &pp,
@@ -8770,6 +8775,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                         vec![
                             (DialogPlacement::Center, t!("Ekranın ortası").into()),
                             (DialogPlacement::TopLeft, t!("Sol üst köşe").into()),
+                            (DialogPlacement::Last, t!("En son bırakıldığı yer").into()),
                         ],
                         |s, v| s.dialog_placement = v,
                     ),

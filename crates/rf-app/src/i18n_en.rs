@@ -2952,6 +2952,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Diğer programların Aç / Kaydet penceresi programın olduğu ekranda açılır; konumu buradan seçilir.", "Other programs' Open / Save window opens on the monitor the program is on; where on it is chosen here."),
     ("Ekranın ortası", "Center of the screen"),
     ("Sol üst köşe", "Top-left corner"),
+    ("En son bırakıldığı yer", "Where it was left"),
+    ("Pencere en son bırakıldığı ekranda ve yerde açılır; o ekran yoksa programın olduğu ekranın ortasında.", "The window opens on the monitor and at the place it was last left; without that monitor, in the center of the program's."),
     ("Yeniden denetle", "Check again"),
     ("Evet, aç", "Yes, turn it on"),
     ("Windows kabuğu olarak rustyfiles (deneysel)", "rustyfiles as the Windows shell (experimental)"),

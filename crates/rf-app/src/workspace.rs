@@ -3323,17 +3323,30 @@ impl Workspace {
         self.picker = Some(session);
         cx.default_global::<PickerWindows>().0.insert(window.window_handle().window_id());
         cx.default_global::<MainPlacements>().0.remove(&window.window_handle().window_id());
-        // the dialog's size is kept once the user resized it, a moment after the last change (issue 89)
+        // the dialog's size is kept once the user resized it, a moment after the last change (issue 89), and so is its place when it
+        // is to open where it was left (issue 5924)
         cx.observe_window_bounds(window, |this: &mut Self, window, cx| {
             let s = window.bounds().size;
             let want = [f32::from(s.width).round() as u16, f32::from(s.height).round() as u16];
+            let keep_place = cx.global::<crate::settings::Settings>().dialog_placement == crate::settings::DialogPlacement::Last;
+            let place = if keep_place { MainPlacement::capture(window, cx).and_then(|p| p.display) } else { None };
             this.picker_size_gen += 1;
             let generation = this.picker_size_gen;
             cx.spawn(async move |this, cx| {
                 cx.background_executor().timer(std::time::Duration::from_millis(600)).await;
                 let _ = this.update(cx, |this, cx| {
-                    if this.picker_size_gen == generation && cx.global::<crate::settings::Settings>().picker_size != Some(want) {
-                        crate::settings::update(cx, |s| s.picker_size = Some(want));
+                    if this.picker_size_gen != generation {
+                        return;
+                    }
+                    let kept = cx.global::<crate::settings::Settings>();
+                    let moved = place.is_some() && kept.picker_place != place;
+                    if moved || kept.picker_size != Some(want) {
+                        crate::settings::update(cx, |s| {
+                            s.picker_size = Some(want);
+                            if moved {
+                                s.picker_place = place;
+                            }
+                        });
                     }
                 });
             })
