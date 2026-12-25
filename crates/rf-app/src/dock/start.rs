@@ -496,7 +496,7 @@ impl StartView {
             app_hi: 0,
             power: PowerMenu::Closed,
             power_hi: 0,
-            power_items: power::items(false),
+            power_items: power::items(false, false),
             power_since: None,
             confirm_yes: false,
             _grace: None,
@@ -1390,7 +1390,7 @@ impl StartView {
         let before = self.power;
         self.power = menu;
         if menu == PowerMenu::Open && before == PowerMenu::Closed {
-            self.power_items = power::items(power::hibernate_offered());
+            self.power_items = power::items(power::hibernate_offered(), power::switch_user_offered());
         }
         if matches!(menu, PowerMenu::Confirming(_)) {
             if before != menu {
@@ -2310,6 +2310,7 @@ pub(super) fn power_label(a: PowerAction) -> &'static str {
         PowerAction::Lock => t!("Kilitle"),
         PowerAction::Sleep => t!("Uyku"),
         PowerAction::Hibernate => t!("Hazırda beklet"),
+        PowerAction::SwitchUser => t!("Kullanıcı değiştir"),
         PowerAction::SignOut => t!("Oturumu kapat"),
         PowerAction::Restart => t!("Yeniden başlat"),
         PowerAction::Shutdown => t!("Bilgisayarı kapat"),
@@ -2321,6 +2322,7 @@ pub(super) fn power_icon(a: PowerAction) -> L {
         PowerAction::Lock => L::Lock,
         PowerAction::Sleep => L::Moon,
         PowerAction::Hibernate => L::Snowflake,
+        PowerAction::SwitchUser => L::Users,
         PowerAction::SignOut => L::LogOut,
         PowerAction::Restart => L::RotateCw,
         PowerAction::Shutdown => L::Power,
