@@ -237,6 +237,7 @@ pub(crate) const PLACEMENT: &[Place] = {
     p("dialog_last_folders", Some(WindowsDialogs), State),
     p("picker_preview_open", Some(WindowsDialogs), State),
     p("picker_size", Some(WindowsDialogs), State),
+    p("picker_place", Some(WindowsDialogs), State),
     p("picker_search_everywhere", Some(WindowsDialogs), State),
     // 1.2 appearance/theme
     p("theme", Some(AppearanceTheme), Top),
