@@ -6736,6 +6736,13 @@ impl FolderView {
             GridStyle::Photos => px(photos::OTHER_W),
         }
     }
+    /// The width a tile of the Grid or the Cards is drawn with: the chosen size's, or with Settings › "Tiles fill the row" an equal
+    /// share of the row, so that no empty strip is left at the right until one more tile fits (issue 3845).
+    fn grid_cell_w(&self, cx: &App) -> Pixels {
+        let w = self.grid_tile_w();
+        let fill = matches!(self.grid_style, GridStyle::Tiles | GridStyle::Cards) && cx.global::<crate::settings::Settings>().grid_fill_width;
+        if fill { px(filled_tile_w(f32::from(w), f32::from(self.content_width) - 12., self.grid_cols.max(1), f32::from(GRID_GAP))) } else { w }
+    }
     /// How many tiles the Grid puts in a row at the width the list has now.
     fn grid_cols_now(&self) -> usize {
         (((self.content_width - px(12.)) / (self.grid_tile_w() + GRID_GAP)).floor() as usize).max(1)
@@ -7300,7 +7307,7 @@ impl FolderView {
         let alternating = cx.global::<crate::settings::Settings>().alternating_rows;
         let p = Palette::for_window(window);
         let cols = self.grid_cols.max(1);
-        let (tile_w, row_h, thumb_px) = (self.grid_tile_w(), self.grid_row_h(), self.grid_thumb_px());
+        let (tile_w, row_h, thumb_px) = (self.grid_cell_w(cx), self.grid_row_h(), self.grid_thumb_px());
         let style = self.grid_style;
         let visual_px = match style {
             GridStyle::Tiles | GridStyle::Photos => px(thumb_px as f32 * TILE_VISUAL),
@@ -8720,7 +8727,7 @@ impl FolderView {
                 }
                 ViewMode::Grid => {
                     let (pt, pl) = (8.0, 6.0);
-                    let cw = f32::from(self.grid_tile_w() + GRID_GAP);
+                    let cw = f32::from(self.grid_cell_w(cx) + GRID_GAP);
                     let rh = f32::from(self.grid_row_h());
                     let cols = self.grid_cols.max(1);
                     // the list's own pitch for its lines, as Details takes it (issue 5105)
@@ -13486,6 +13493,12 @@ fn tile_cols(avail: f32, min: f32, max: f32, gap: f32) -> u16 {
     need.min(fit) as u16
 }
 
+/// The width of each of `cols` tiles that share a row of `avail` px, `gap` apart: whole pixels, so that they are all alike, and
+/// never less than `w`, the width of the chosen size (issue 3845).
+fn filled_tile_w(w: f32, avail: f32, cols: usize, gap: f32) -> f32 {
+    ((avail - gap * (cols as f32 - 1.)) / cols as f32).floor().max(w)
+}
+
 /// A group of tiles on Home as the arrow keys see it (issue 2072): its grid's columns (1 for the recent list) and, for each tile,
 /// what it opens and whether that is a folder.
 struct HomeGroup {
@@ -13871,6 +13884,20 @@ mod tile_tests {
         assert!(margin >= 4., "{margin} px above and below a card's text");
         let between_cards = 2. * margin + f32::from(GRID_GAP);
         assert!(between_cards >= 4. * CARD_LINE_GAP, "{between_cards} px between two cards' texts, {CARD_LINE_GAP} between two lines");
+    }
+
+    /// Issue 3845: three cards in a window that has no room for a fourth take a third of the row each.
+    #[test]
+    fn tiles_that_fill_the_row_share_it_and_never_get_smaller() {
+        use super::filled_tile_w;
+        assert_eq!(filled_tile_w(300., 1208., 3, 4.), 400.);
+        assert_eq!(filled_tile_w(300., 912., 3, 4.), 301., "three just fit: nearly the size chosen");
+        assert_eq!(filled_tile_w(300., 200., 1, 4.), 300., "a list narrower than one tile: as before");
+        for cols in 1..20usize {
+            let avail = 104. * cols as f32 + 77.;
+            let row = (filled_tile_w(100., avail, cols, 4.) + 4.) * cols as f32 - 4.;
+            assert!(row <= avail && avail - row < cols as f32, "{cols} tiles: {row} of {avail} px");
+        }
     }
 
     #[test]

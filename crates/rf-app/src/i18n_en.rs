@@ -3028,6 +3028,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Geri Dönüşüm Kutusunu boşalt", "Empty the Recycle Bin"),
     ("Izgarada adın altında boyut", "Size under the name in the grid"),
     ("Her öğenin altında boyutu yazar; klasörlerinki, boyutu biliniyorsa", "Each item's size under it; a folder's when its size is known"),
+    ("Döşemeler satırı doldurur", "Tiles fill the row"),
+    ("Izgara ve Kartlar'da döşemeler pencereyle genişler; sağda boş yer kalmaz", "In the Grid and the Cards, tiles widen with the window and leave no empty space at the right"),
     ("Çift bölme kapanınca kapanan bölme", "Pane that closes when dual pane is switched off"),
     ("Sağdaki", "The right one"),
     ("Soldaki", "The left one"),
