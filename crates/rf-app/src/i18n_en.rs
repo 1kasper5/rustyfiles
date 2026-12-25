@@ -1589,6 +1589,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Listenin başında üst klasör (..) satırı", "Parent folder (..) row at the top of the list"),
     ("Ayrıntılar ve Izgara görünümünde. Çift tıklamak ya da üzerindeyken Enter üst klasöre çıkar; seçilmez, sayılmaz, sürüklenmez.", "In the Details and Grid views. A double-click, or Enter while it has the keyboard, goes up a folder; it is never selected, counted or dragged."),
     ("Satırın boş yerinden sürükleyince seçim kutusu çizilsin", "A drag from a row's empty part draws a selection box"),
+    ("Ayrıntılar'da seçim kutusu yalnızca sütunların içinden başlasın", "In Details, a selection box starts only inside the columns"),
+    ("Son sütunun sağındaki ve son satırın altındaki boş yerden sürüklemek seçim kutusu çizmez.", "A drag from the empty space right of the last column or below the last row draws no selection box."),
     ("Ayrıntılar'da yalnızca ad ve simge seçsin", "In Details, only the name and icon select"),
     ("Satırın geri kalanı boş alan gibi davranır. Seçim kutusu yalnızca ada veya simgeye değdiğinde öğeyi seçer.", "The rest of the row acts as empty space. A selection box must touch the name or icon to select the item."),
     ("Ayrıntılar ve Sütunlar görünümünde. Kapalıyken öğe, satırının neresinden tutulursa tutulsun sürüklenir.", "In the Details and Columns views. Off: an item is dragged from anywhere on its row."),
