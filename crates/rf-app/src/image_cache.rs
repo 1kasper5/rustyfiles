@@ -45,13 +45,11 @@ pub enum PackPicture {
     Native,
 }
 
-/// Pack and appearance changes invalidate every pending/ready pack slot. Reuse the existing "clear cache"
-/// path: rare, and it also drops shell pictures that may have been drawn with the old icon theme.
+/// Pack and appearance changes invalidate every pending/ready pack slot in already-live caches.
+/// Avoids creating an unused DirectLook cache (and its worker threads) on startup appearance sync.
 pub fn clear_for_pack_change(cx: &mut App) {
-    let images = crate::look::LookManager::images(cx);
-    let _ = images.update(cx, |c, cx| {
-        c.clear_all(cx);
-    });
+    forget_shared_icons();
+    crate::thumb_cache::clear_memory(cx);
 }
 
 pub struct ImageCache {
