@@ -7203,12 +7203,25 @@ fn actions(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         sw("clipboard-history", p, s.shell_clip_panel, |s, v| s.shell_clip_panel = v),
     );
     v.push(while_running(p, "clipboard-history-background", s, clip));
-    let emoji = card(
+    let emoji = toggle_expander(
+        "emoji-panel",
         p,
         L::Keyboard,
         t!("Win+. ile rustyfiles emoji panelini aç"),
         Some(t!("rustyfiles çalışırken Dosya Gezgini ile birlikte de kullanabilirsiniz. Pano geçmişini açmaz.")),
-        sw("emoji-panel", p, s.emoji_panel, |s, v| s.emoji_panel = v),
+        s.emoji_panel,
+        |s, v| s.emoji_panel = v,
+        || {
+            // Win+V also opens the shared panel with the Emoji, Kaomoji and Symbols tabs (issue 5761).
+            let row = sub(
+                p,
+                t!("Emoji ekledikten sonra paneli açık tut"),
+                Some(t!("Enter veya tıklama ile emoji, kaomoji ya da sembol ekledikten sonra panel açık kalır; kapatmak için Esc’ye basın veya dışına tıklayın. Pano geçmişi öğeleri her zaman kapatır.")),
+                sw("emoji-panel-stay-open", p, s.emoji_panel_stay_open, |s, v| s.emoji_panel_stay_open = v),
+            );
+            vec![if s.shell_clip_panel { Kid::free(row) } else { Kid::of(row) }]
+        },
+        cx,
     );
     v.push(while_running(p, "emoji-panel-background", s, emoji));
     v.push(usb_hotkey_card(p, s, cx));
