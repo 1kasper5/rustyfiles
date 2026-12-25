@@ -142,6 +142,12 @@ impl SortSpec {
     /// key cannot tell apart compare equal, so a second sort can order them (the items inside
     /// one group of a grouped list, sorted by the column the user picked).
     pub fn compare_key(&self, a: &Entry, b: &Entry) -> Ordering {
+        self.compare_key_with(a, b, || natural_cmp(a.shown(), b.shown()))
+    }
+
+    /// [`compare_key`](Self::compare_key) with the order of the two names handed in, for a
+    /// caller that made it once (see [`NameKeys`]).
+    fn compare_key_with(&self, a: &Entry, b: &Entry, names: impl FnOnce() -> Ordering) -> Ordering {
         if let Some(o) = self.folder_order(a, b) {
             return o;
         }
@@ -149,7 +155,7 @@ impl SortSpec {
             return o;
         }
         let primary = match self.key {
-            SortKey::Name | SortKey::Tag | SortKey::Path => natural_cmp(a.shown(), b.shown()),
+            SortKey::Name | SortKey::Tag | SortKey::Path => names(),
             SortKey::Modified => a.modified_ms.cmp(&b.modified_ms),
             SortKey::Created => a.created_ms.cmp(&b.created_ms),
             SortKey::Size => a.size.cmp(&b.size),
@@ -490,19 +496,25 @@ impl SortSpec {
     /// ordered by name, ascending, so the order is the same on every sort. With `then` empty this
     /// is `compare`.
     pub fn compare_then(&self, then: &SortThen, a: &Entry, b: &Entry) -> Ordering {
+        self.compare_then_with(then, a, b, || natural_cmp(a.shown(), b.shown()))
+    }
+
+    /// [`compare_then`](Self::compare_then) with the order of the two names handed in, so a
+    /// sort of several keys makes each name's key once too (see [`NameKeys`]).
+    fn compare_then_with(&self, then: &SortThen, a: &Entry, b: &Entry, names: impl Fn() -> Ordering) -> Ordering {
         if then.is_empty() {
-            return self.compare(a, b);
+            return self.compare_with(a, b, &names);
         }
-        let mut o = self.compare_key(a, b);
+        let mut o = self.compare_key_with(a, b, &names);
         for (key, dir) in then.keys.iter().flatten() {
             if o != Ordering::Equal {
                 return o;
             }
             // (no folder preference here: it was applied by the first comparison)
             let next = SortSpec { key: *key, dir: *dir, dirs_first: false, files_first: false };
-            o = next.compare_key(a, b);
+            o = next.compare_key_with(a, b, &names);
         }
-        o.then_with(|| natural_cmp(a.shown(), b.shown()))
+        o.then_with(|| names())
     }
 
     /// [`sort_indices`](Self::sort_indices) with `then`. For a key that needs ranks the chain is
@@ -511,7 +523,18 @@ impl SortSpec {
         if then.is_empty() || self.key.needs_ranks() {
             return self.sort_indices(entries, idx);
         }
-        idx.sort_unstable_by(|&x, &y| self.compare_then(then, &entries[x as usize], &entries[y as usize]));
+        // Names decide ties as often as the single-key path (`names_decide`), and are asked
+        // directly when they stand in the chain or only at the end of it.
+        let by_name = self.names_decide() || then.position(SortKey::Name).is_some();
+        if !by_name {
+            sort_big(idx, |&x, &y| self.compare_then(then, &entries[x as usize], &entries[y as usize]));
+            return;
+        }
+        let keys = NameKeys::new(entries, idx, COLLATOR.get().copied());
+        sort_big(idx, |&x, &y| {
+            let (a, b) = (&entries[x as usize], &entries[y as usize]);
+            self.compare_then_with(then, a, b, || keys.compare(x, y, a, b))
+        });
     }
 }
 
@@ -1275,6 +1298,81 @@ mod tests {
         let mut chain: Vec<u32> = (0..3).collect();
         spec.sort_indices_then(&SortThen::NONE, &es, &mut chain);
         assert_eq!(one, chain);
+    }
+
+    /// A big folder sorted by several keys (where the keyed and spread-over-cores path is used)
+    /// keeps exactly `compare_then`'s order: with Name first, in the middle and only as the last
+    /// tie-break, folders first, localized names and entries alike in every key.
+    #[test]
+    fn a_big_folder_sorts_by_several_keys_in_the_same_order() {
+        let names = mixed_names(PARALLEL_FROM + KEY_PIECE + 17, 0xc0ffee);
+        let mut entries: Vec<Entry> = names
+            .iter()
+            .enumerate()
+            .map(|(i, n)| {
+                let kind = if i % 11 == 0 { EntryKind::Dir } else { EntryKind::File };
+                e(n, kind, (i % 7) as u64, (i % 13) as i64)
+            })
+            .collect();
+        entries[4].label = Some("İndirilenler".into());
+        let all: Vec<u32> = (0..entries.len() as u32).collect();
+        for (key, dir, list) in [
+            (SortKey::Size, SortDir::Desc, &[(SortKey::Name, SortDir::Asc)][..]),
+            (SortKey::Size, SortDir::Desc, &[(SortKey::Name, SortDir::Desc)][..]),
+            (SortKey::Type, SortDir::Asc, &[(SortKey::Modified, SortDir::Desc), (SortKey::Name, SortDir::Desc)][..]),
+            (SortKey::Modified, SortDir::Desc, &[(SortKey::Name, SortDir::Asc), (SortKey::Size, SortDir::Desc)][..]),
+            (SortKey::Name, SortDir::Asc, &[(SortKey::Type, SortDir::Asc), (SortKey::Size, SortDir::Desc)][..]),
+            (SortKey::Created, SortDir::Asc, &[(SortKey::Size, SortDir::Desc), (SortKey::Modified, SortDir::Desc)][..]),
+            (SortKey::Sync, SortDir::Asc, &[(SortKey::Name, SortDir::Desc)][..]),
+        ] {
+            let spec = SortSpec { key, dir, ..SortSpec::default() };
+            let then = SortThen::from_list(key, list);
+            assert_eq!(then.len(), list.len(), "{key:?} {list:?}");
+            let mut fast = all.clone();
+            spec.sort_indices_then(&then, &entries, &mut fast);
+            let mut expected = all.clone();
+            expected.sort_by(|&x, &y| {
+                spec.compare_then(&then, &entries[x as usize], &entries[y as usize])
+                    .then_with(|| x.cmp(&y))
+            });
+            assert_eq!(fast, expected, "{key:?} {dir:?} {list:?}");
+            assert!(
+                fast.windows(2).all(|w| spec.compare_then(
+                    &then,
+                    &entries[w[0] as usize],
+                    &entries[w[1] as usize]
+                ) != Ordering::Greater),
+                "{key:?} {dir:?} {list:?}"
+            );
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn view_cost_multi_column_sort_of_100000_entries() {
+        let names = mixed_names(100_000, 0x5eed);
+        let entries: Vec<Entry> = names
+            .iter()
+            .enumerate()
+            .map(|(i, n)| {
+                let kind = if i % 19 == 0 { EntryKind::Dir } else { EntryKind::File };
+                e(n, kind, (i % 997) as u64, (i % 90_000) as i64)
+            })
+            .collect();
+        let all: Vec<u32> = (0..entries.len() as u32).collect();
+        for (label, key, dir, list) in [
+            ("size then name asc", SortKey::Size, SortDir::Desc, &[(SortKey::Name, SortDir::Asc)][..]),
+            ("size then name desc", SortKey::Size, SortDir::Desc, &[(SortKey::Name, SortDir::Desc)][..]),
+            ("type then modified then name", SortKey::Type, SortDir::Asc, &[(SortKey::Modified, SortDir::Desc), (SortKey::Name, SortDir::Desc)][..]),
+            ("modified then name then size", SortKey::Modified, SortDir::Desc, &[(SortKey::Name, SortDir::Asc), (SortKey::Size, SortDir::Desc)][..]),
+        ] {
+            let spec = SortSpec { key, dir, ..SortSpec::default() };
+            let then = SortThen::from_list(key, list);
+            let mut idx = all.clone();
+            let t = std::time::Instant::now();
+            spec.sort_indices_then(&then, &entries, &mut idx);
+            println!("{label}: {:?}", t.elapsed());
+        }
     }
 
     #[test]
