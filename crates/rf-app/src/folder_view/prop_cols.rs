@@ -1102,7 +1102,7 @@ struct JobInput {
     id: u64,
     purpose: Purpose,
     base: PathBuf,
-    entries: Vec<Entry>,
+    entries: Arc<Vec<Entry>>,
     name: Arc<str>,
     kind: PropKind,
     spec: SortSpec,
