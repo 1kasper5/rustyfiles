@@ -95,6 +95,7 @@ pub mod ownfolder;
 pub mod picker_uia;
 pub mod taskbar_autohide;
 pub mod taskbar_hide;
+pub mod taskbar_pin;
 pub mod taskbar_progress;
 pub mod usn;
 pub mod ethernet;
