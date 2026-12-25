@@ -1955,6 +1955,7 @@ pub struct Settings {
     pub preview_compare: bool,
     /// The preview pane draws PDF files itself, with the pages of DirectLook, instead of through the preview handler of the installed
     /// PDF program (issue 5047: Adobe's takes a while for every file). Off: that handler may have a search and a toolbar of its own.
+    /// On by default on Linux, which has no such handler: a PDF would never be shown there otherwise.
     pub preview_pdf_own: bool,
     /// Folder sizes also on network drives and shares (a discussion of 2026-11-30: off keeps the network quiet while local folders
     /// are measured). Only counts while `calculate_folder_sizes` is on.
@@ -2969,7 +2970,7 @@ impl Default for Settings {
             folder_sizes_button: false,
             preview_folder_size_on_request: false,
             preview_compare: false,
-            preview_pdf_own: false,
+            preview_pdf_own: cfg!(target_os = "linux"),
             folder_sizes_on_network: true,
             folder_sizes_everything: false,
             duplicates_min_mb: 1,
@@ -4017,5 +4018,21 @@ mod inactive_tab_style_tests {
             InactiveTabStyle::Off,
             "an unknown value falls back to off"
         );
+    }
+}
+
+#[cfg(test)]
+mod preview_pdf_tests {
+    use super::Settings;
+
+    #[test]
+    fn the_preview_pane_draws_pdf_files_itself_where_there_is_no_preview_handler() {
+        // Linux has no preview handler of an installed PDF program to hand the file to: without this a PDF would never be shown there
+        assert_eq!(Settings::default().preview_pdf_own, cfg!(target_os = "linux"));
+        // a settings file with no word of it (every file written before the setting) gets that default, and one that says off stays off
+        let unsaid: Settings = toml::from_str("").unwrap();
+        assert_eq!(unsaid.preview_pdf_own, cfg!(target_os = "linux"));
+        let off: Settings = toml::from_str("preview_pdf_own = false").unwrap();
+        assert!(!off.preview_pdf_own);
     }
 }
