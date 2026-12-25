@@ -1150,6 +1150,52 @@ mod tests {
         }
     }
 
+    /// (issue 5201) A Chinese zip on a PC of another region: listed, extracted and edited under its real names.
+    #[test]
+    fn a_chinese_zip_shows_its_names_in_any_region() {
+        use std::io::Write as _;
+        crate::i18n::set(crate::i18n::Lang::En);
+        let dir = std::env::temp_dir().join(format!("rf-gbk-zip-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let zip = dir.join("old.zip");
+        // the names are written as letters of the same length, then changed to GBK in the file: 迁移/, 迁移/会议记录.txt, 照片.txt
+        let gbk: [(&str, &[u8]); 3] = [
+            ("aaaa/", b"\xC7\xA8\xD2\xC6/"),
+            ("aaaa/bbbbbbbb.txt", b"\xC7\xA8\xD2\xC6/\xBB\xE1\xD2\xE9\xBC\xC7\xC2\xBC.txt"),
+            ("cccc.txt", b"\xD5\xD5\xC6\xAC.txt"),
+        ];
+        let mut w = rf_archive::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        w.add_directory(gbk[0].0, rf_archive::SimpleFileOptions::default()).unwrap();
+        for (name, _) in &gbk[1..] {
+            w.start_file(*name, rf_archive::SimpleFileOptions::default()).unwrap();
+            w.write_all(b"1").unwrap();
+        }
+        let mut bytes = w.finish().unwrap().into_inner();
+        for (from, to) in gbk.iter().rev() {
+            for at in 0..bytes.len() - from.len() {
+                if bytes[at..].starts_with(from.as_bytes()) {
+                    bytes[at..at + to.len()].copy_from_slice(to);
+                }
+            }
+        }
+        std::fs::write(&zip, bytes).unwrap();
+        let listed = || {
+            let mut v: Vec<String> = rf_archive::list(&zip).unwrap().into_iter().map(|e| e.path.trim_end_matches('/').to_string()).collect();
+            v.sort();
+            v
+        };
+        assert_eq!(listed(), ["照片.txt", "迁移", "迁移/会议记录.txt"]);
+
+        let out = dir.join("out");
+        rf_archive::extract(&zip, &out, &mut |_| {}, &|| false).unwrap();
+        assert!(out.join("迁移").join("会议记录.txt").is_file() && out.join("照片.txt").is_file());
+
+        // one short name is left, too little to guess from: the edit has stored it as it was read
+        rf_archive::delete(&zip, &["迁移".to_string()], &Default::default(), &mut |_| {}, &|| false).unwrap();
+        assert_eq!(listed(), ["照片.txt"]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn a_split_archives_parts_are_known_by_name() {
         assert_eq!(split_part("AmazingGame.zip.004"), Some(("zip", 4)));
