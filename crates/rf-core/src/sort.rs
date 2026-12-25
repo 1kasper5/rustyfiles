@@ -824,38 +824,36 @@ fn rank(c: char) -> u32 {
 /// Discord, 2026-12-20; French and German names the same). The Turkish letters keep their own places above. `None` for anything
 /// else, which the collation orders.
 fn latin_base(l: char) -> Option<char> {
-    const GROUPS: [(&str, char); 19] = [
-        ("àáâãäåāăą", 'a'),
-        ("ćĉċč", 'c'),
-        ("ðďđ", 'd'),
-        ("èéêëēĕėęě", 'e'),
-        ("ĝġģ", 'g'),
-        ("ĥħ", 'h'),
-        ("ìíîïĩīĭį", 'i'),
-        ("ĵ", 'j'),
-        ("ķ", 'k'),
-        ("ĺļľŀł", 'l'),
-        ("ñńņňŉ", 'n'),
-        ("òóôõøōŏőơ", 'o'),
-        ("ŕŗř", 'r'),
-        ("śŝš", 's'),
-        ("ţťŧ", 't'),
-        ("ùúûũūŭůűųư", 'u'),
-        ("ŵ", 'w'),
-        ("ýÿŷ", 'y'),
-        ("źżž", 'z'),
-    ];
-    // Vietnamese: the block of letters with a tone mark (Ạ U+1EA0 to ỹ U+1EF9) runs a, e, i, o, u, y in order
     match l as u32 {
-        0x1EA0..=0x1EB7 => return Some('a'),
-        0x1EB8..=0x1EC7 => return Some('e'),
-        0x1EC8..=0x1ECB => return Some('i'),
-        0x1ECC..=0x1EE3 => return Some('o'),
-        0x1EE4..=0x1EF1 => return Some('u'),
-        0x1EF2..=0x1EF9 => return Some('y'),
-        _ => {}
+        // Vietnamese: the block of letters with a tone mark (Ạ U+1EA0 to ỹ U+1EF9) runs a, e, i, o, u, y in order
+        0x1EA0..=0x1EB7 => Some('a'),
+        0x1EB8..=0x1EC7 => Some('e'),
+        0x1EC8..=0x1ECB => Some('i'),
+        0x1ECC..=0x1EE3 => Some('o'),
+        0x1EE4..=0x1EF1 => Some('u'),
+        0x1EF2..=0x1EF9 => Some('y'),
+        // Latin-1 Supplement and Latin Extended-A, grouped by the letter they are written on
+        0x00E0..=0x00E5 | 0x0101 | 0x0103 | 0x0105 => Some('a'),
+        0x0107 | 0x0109 | 0x010B | 0x010D => Some('c'),
+        0x00F0 | 0x010F | 0x0111 => Some('d'),
+        0x00E8..=0x00EB | 0x0113 | 0x0115 | 0x0117 | 0x0119 | 0x011B => Some('e'),
+        0x011D | 0x0121 | 0x0123 => Some('g'),
+        0x0125 | 0x0127 => Some('h'),
+        0x00EC..=0x00EF | 0x0129 | 0x012B | 0x012D | 0x012F => Some('i'),
+        0x0135 => Some('j'),
+        0x0137 => Some('k'),
+        0x013A | 0x013C | 0x013E | 0x0140 | 0x0142 => Some('l'),
+        0x00F1 | 0x0144 | 0x0146 | 0x0148..=0x0149 => Some('n'),
+        0x00F2..=0x00F5 | 0x00F8 | 0x014D | 0x014F | 0x0151 | 0x01A1 => Some('o'),
+        0x0155 | 0x0157 | 0x0159 => Some('r'),
+        0x015B | 0x015D | 0x0161 => Some('s'),
+        0x0163 | 0x0165 | 0x0167 => Some('t'),
+        0x00F9..=0x00FB | 0x0169 | 0x016B | 0x016D | 0x016F | 0x0171 | 0x0173 | 0x01B0 => Some('u'),
+        0x0175 => Some('w'),
+        0x00FD | 0x00FF | 0x0177 => Some('y'),
+        0x017A | 0x017C | 0x017E => Some('z'),
+        _ => None,
     }
-    GROUPS.iter().find(|(letters, _)| letters.contains(l)).map(|&(_, base)| base)
 }
 
 #[cfg(test)]
@@ -865,6 +863,47 @@ mod tests {
 
     #[test]
     fn an_accented_latin_letter_sorts_by_its_letter_not_after_z() {
+        // every accented letter of the groups maps to its base, and only those do
+        for (letters, base) in [
+            ("àáâãäåāăą", 'a'),
+            ("ćĉċč", 'c'),
+            ("ðďđ", 'd'),
+            ("èéêëēĕėęě", 'e'),
+            ("ĝġģ", 'g'),
+            ("ĥħ", 'h'),
+            ("ìíîïĩīĭį", 'i'),
+            ("ĵ", 'j'),
+            ("ķ", 'k'),
+            ("ĺļľŀł", 'l'),
+            ("ñńņňŉ", 'n'),
+            ("òóôõøōŏőơ", 'o'),
+            ("ŕŗř", 'r'),
+            ("śŝš", 's'),
+            ("ţťŧ", 't'),
+            ("ùúûũūŭůűųư", 'u'),
+            ("ŵ", 'w'),
+            ("ýÿŷ", 'y'),
+            ("źżž", 'z'),
+        ] {
+            for c in letters.chars() {
+                assert_eq!(latin_base(c), Some(base), "{c:?}");
+            }
+        }
+        for (range, base) in [
+            (0x1EA0..=0x1EB7u32, 'a'),
+            (0x1EB8..=0x1EC7, 'e'),
+            (0x1EC8..=0x1ECB, 'i'),
+            (0x1ECC..=0x1EE3, 'o'),
+            (0x1EE4..=0x1EF1, 'u'),
+            (0x1EF2..=0x1EF9, 'y'),
+        ] {
+            for cp in range {
+                let c = char::from_u32(cp).unwrap();
+                assert_eq!(latin_base(c), Some(base), "{c:?}");
+            }
+        }
+        assert_eq!(latin_base('Ω'), None);
+        assert_eq!(latin_base('ß'), None);
         // Vietnamese (Discord, 2026-12-20), with a French one among them: each by the letter it is written on
         let mut v = vec!["Zoo", "bình", "ăn", "an", "đá", "dê", "ước", "uống", "ơi", "ở", "éclair", "em"];
         v.sort_by(|a, b| natural_cmp(a, b));
