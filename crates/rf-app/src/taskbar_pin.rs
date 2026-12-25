@@ -41,16 +41,16 @@ fn known(cx: &mut App) -> Option<Pin> {
 pub(crate) fn row(p: &Palette, cx: &mut App) -> AnyElement {
     let (pin, asking) = (known(cx), ASKING.load(Ordering::Relaxed));
     let text = match pin {
-        Some(Pin::Pinned) => t!("rustyfiles is pinned. To unpin it, right-click its icon on the taskbar."),
-        Some(Pin::Unsupported) => t!("This version of Windows leaves it to you: right-click the icon of the open rustyfiles window on the taskbar and choose “Pin to taskbar”."),
-        _ if asking => t!("Waiting for Windows to ask you…"),
+        Some(Pin::Pinned) => t!("rustyfiles sabitlendi. Kaldırmak için görev çubuğundaki simgesine sağ tıklayın."),
+        Some(Pin::Unsupported) => t!("Windows'un bu sürümü bunu size bırakıyor: görev çubuğunda açık rustyfiles penceresinin simgesine sağ tıklayıp “Görev çubuğuna sabitle”yi seçin."),
+        _ if asking => t!("Windows'un size sorması bekleniyor…"),
         _ if rf_win::portable::data_dir().is_some() => {
-            t!("Windows asks you first. The File Explorer icon on the taskbar may still open File Explorer. This portable copy is added to the Start menu too: Windows pins only programs that are there.")
+            t!("Windows önce size sorar. Görev çubuğundaki Dosya Gezgini simgesi yine Dosya Gezgini'ni açabilir. Bu taşınabilir kopya Başlat menüsüne de eklenir: Windows yalnızca orada olan programları sabitler.")
         }
-        _ => t!("Windows asks you first. The File Explorer icon on the taskbar may still open File Explorer."),
+        _ => t!("Windows önce size sorar. Görev çubuğundaki Dosya Gezgini simgesi yine Dosya Gezgini'ni açabilir."),
     };
     let control = if pin == Some(Pin::NotPinned) && !asking { button("taskbar-pin", p, t!("Sabitle"), ask) } else { div().into_any_element() };
-    card(p, L::Pin, t!("rustyfiles on the taskbar"), Some(text), control)
+    card(p, L::Pin, t!("Görev çubuğunda rustyfiles"), Some(text), control)
 }
 
 /// The Pin button: Windows is made ready on another thread, then asked on this one, the windows' own (it takes the question from no other).
@@ -78,8 +78,8 @@ fn ask(window: &mut Window, cx: &mut App) {
                 // (the user said no: nothing to add)
                 Ok(Some(false)) => {}
                 Ok(None) | Err(_) => {
-                    let text = t!("Windows does not allow it at the moment. Right-click the icon of the open rustyfiles window on the taskbar and choose “Pin to taskbar”.");
-                    let _ = origin.update(cx, |_, window, cx| crate::prompt::notice(t!("rustyfiles on the taskbar"), text.to_string(), window, cx));
+                    let text = t!("Windows şu anda buna izin vermiyor. Görev çubuğunda açık rustyfiles penceresinin simgesine sağ tıklayıp “Görev çubuğuna sabitle”yi seçin.");
+                    let _ = origin.update(cx, |_, window, cx| crate::prompt::notice(t!("Görev çubuğunda rustyfiles"), text.to_string(), window, cx));
                 }
             }
             cx.refresh_windows();
