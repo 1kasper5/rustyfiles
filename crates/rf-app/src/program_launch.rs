@@ -160,7 +160,7 @@ pub(crate) fn launch(program: PathBuf, arguments: Vec<Arg>, folder: Option<PathB
     }
     // (a console program dropped on from the desktop showed nothing: issue 5824)
     #[cfg(windows)]
-    rf_win::runcmd::drop_null_std_handles();
+    rf_win::stdhandles::drop_null_std_handles();
     command.spawn()?;
     Ok(None)
 }

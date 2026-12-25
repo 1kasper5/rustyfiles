@@ -128,6 +128,7 @@ pub mod search;
 pub mod runcmd;
 pub mod runfind;
 pub mod settingscat;
+pub mod stdhandles;
 pub mod shell;
 pub mod shellfolder;
 pub mod sysstatus;
