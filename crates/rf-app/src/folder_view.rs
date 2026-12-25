@@ -4821,6 +4821,7 @@ impl FolderView {
             .spawn(move || {
                 let tx2 = tx.clone();
                 let mut all: Vec<Entry> = Vec::new();
+                let mut deferred = false;
                 let r = match crate::archive_view::split(&path) {
                     // inside an archive: list its entries like a folder
                     // a protected archive asks for its password first (zip lists without one,
@@ -4853,8 +4854,15 @@ impl FolderView {
                             let _ = tx2.unbounded_send(Msg::Batch(b));
                         }),
                         None => rf_win::list_dir(&path, 512, &|| cancel.load(Ordering::Relaxed), &mut |b| {
-                            all.extend(b.iter().cloned());
-                            let _ = tx2.unbounded_send(Msg::Batch(b));
+                            // A soft reload keeps showing the previous listing until Done.
+                            // Build its replacement once and hand it over after sorting.
+                            if soft {
+                                deferred = true;
+                                all.extend(b);
+                            } else {
+                                all.extend(b.iter().cloned());
+                                let _ = tx2.unbounded_send(Msg::Batch(b));
+                            }
                         })
                         .map_err(|e| e.to_string()),
                     },
@@ -4878,8 +4886,13 @@ impl FolderView {
                 };
                 // (a sort by tag or path is made from ranks the view makes after the listing: a by-name view
                 // made here would be thrown away)
-                if r.is_ok() && !cancel.load(Ordering::Relaxed) && !spec.1.key.needs_ranks() {
-                    let _ = tx.unbounded_send(Msg::View(compute_view(&all, &spec.0, spec.1, spec.3, spec.2, None)));
+                let view = (r.is_ok() && !cancel.load(Ordering::Relaxed) && !spec.1.key.needs_ranks())
+                    .then(|| compute_view(&all, &spec.0, spec.1, spec.3, spec.2, None));
+                if deferred {
+                    let _ = tx.unbounded_send(Msg::Batch(all));
+                }
+                if let Some(view) = view {
+                    let _ = tx.unbounded_send(Msg::View(view));
                 }
                 let _ = tx.unbounded_send(Msg::Done(r.map_err(|e| e.to_string())));
             })
@@ -5196,7 +5209,7 @@ impl FolderView {
                 Msg::View(v) => view = Some(v),
                 Msg::Batch(b) => {
                     if let Some(p) = self.soft_pending.as_mut() {
-                        p.extend(b)
+                        if p.is_empty() { *p = b; } else { p.extend(b); }
                     }
                 }
                 Msg::Hits(..) | Msg::Shell(..) | Msg::ShellKept(..) | Msg::ShellName(_) | Msg::ShellTrail(_) | Msg::Stage(_) | Msg::LibrarySave(..) => {}
