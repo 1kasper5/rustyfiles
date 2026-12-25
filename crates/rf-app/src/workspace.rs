@@ -3950,7 +3950,11 @@ impl Workspace {
         let left = tab.left.read(cx).location().clone();
         let right = if self.picker.is_none() { tab.right.as_ref().map(|r| (r.read(cx).location().clone(), tab.right_active)) } else { None };
         let count = self.tabs.len();
+        // (a duplicate is a new tab asked for, never "the tab already showing it": with "Switch to the tab that already shows a
+        // folder" on, Duplicate only went back to the tab it was asked on, Discord 2026-12-25)
+        self.asked_new_tab = !one_tab_per_window(&left);
         self.open_tab_beside(left, None, true, window, cx);
+        self.asked_new_tab = false;
         // (a page that is open once per window may have come to the front instead: nothing was duplicated)
         if self.tabs.len() <= count {
             return;
