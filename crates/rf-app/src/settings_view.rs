@@ -7098,7 +7098,7 @@ fn shortcut_group(action: &str) -> Option<usize> {
         | "CloseTabsToLeft" | "ReopenClosedTab" | "SearchTabs" | "OpenInNewWindow" | "SaveSession" => 0,
         "GoBack" | "GoForward" | "GoUp" | "GoHome" | "GoSettings" | "GoRecycleBin" | "FocusAddress" | "FocusSearch" | "ToggleFilter"
         | "DrivePickerLeft" | "DrivePickerRight" | "GoToFolderAlias" | "SearchFolderHistory" | "QuickJump" | "Refresh" | "ShowContextMenu" => 1,
-        "ToggleHidden" | "ViewDetails" | "ViewGrid" | "ViewColumns" | "ViewCards" | "ViewList" | "ViewPhotos" | "ZoomIn" | "ZoomOut" | "ToggleShelf"
+        "ToggleHidden" | "ViewDetails" | "ViewGrid" | "ViewColumns" | "ViewCards" | "ViewList" | "ViewPhotos" | "ZoomIn" | "ZoomOut" | "ToggleShelf" | "ToggleBookmarksBar"
         | "ToggleFullscreen" | "ToggleAlwaysOnTop" | "ToggleCompactOverlay" | "TogglePreview" | "ToggleSidebar" | "ToggleTheme"
         | "ToggleAllGroups" | "ToggleSingleClick" => 2,
         a if a.starts_with("Sort") => 3,
