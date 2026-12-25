@@ -1813,6 +1813,9 @@ pub struct Settings {
     /// too (issue 3909). Off: Back and Up fold them again within a tab, any other visit opens every group.
     pub remember_folded_groups: bool,
     pub folders_first: bool,
+    /// Folders first (or files first) only in a list sorted by name: by date, size, type or another column the two are mixed. Off
+    /// by default (issue 5641).
+    pub folders_first_by_name_only: bool,
     /// Files before folders (ignored while `folders_first` is on).
     pub files_first: bool,
     /// A list in descending order has its folders at the end, one in ascending order at the top, as in File Explorer (issue
@@ -2981,6 +2984,7 @@ impl Default for Settings {
             default_group: "none".into(),
             remember_folded_groups: false,
             folders_first: true,
+            folders_first_by_name_only: false,
             files_first: false,
             folders_follow_sort: false,
             columns: ColumnPrefs::default(),
