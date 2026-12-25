@@ -5571,6 +5571,23 @@ impl Workspace {
         cx.notify();
     }
 
+    /// The folder of the pane in use in the other pane too, to go on from there to a place near it (issue 2881). The keyboard stays
+    /// where it is. A tab with one pane is split, and its new pane starts in that folder anyway.
+    fn show_in_other_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tabs[self.active].right.is_none() {
+            return self.toggle_dual_pane(window, cx);
+        }
+        let view = self.active_view();
+        let loc = view.read(cx).location().clone();
+        // (Settings stays a single pane, as in `toggle_dual_pane`; a pane that is there already gets no second step to go back over)
+        if !dual_pane_allowed(self.picker.is_some(), matches!(loc, Location::Settings)) {
+            return;
+        }
+        if let Some(other) = self.other_pane(&view).filter(|o| *o.read(cx).location() != loc) {
+            other.update(cx, |v, cx| v.open_place(loc, cx));
+        }
+    }
+
     /// Closes the focused pane of a split tab; the other one stays.
     fn close_active_pane(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let t = &mut self.tabs[self.active];
@@ -13779,6 +13796,7 @@ impl Render for Workspace {
             .on_action(cx.listener(|this, _: &SplitPaneSideBySide, window, cx| this.split_pane(true, window, cx)))
             .on_action(cx.listener(|this, _: &SplitPaneStacked, window, cx| this.split_pane(false, window, cx)))
             .on_action(cx.listener(|this, _: &CloseActivePane, window, cx| this.close_active_pane(window, cx)))
+            .on_action(cx.listener(|this, _: &ShowInOtherPane, window, cx| this.show_in_other_pane(window, cx)))
             .on_action(cx.listener(|this, _: &OpenTerminalAdmin, _, cx| {
                 if let Some(dir) = this.active_tab().read(cx).location().path().map(Path::to_path_buf) {
                     crate::ctx_menu::open_terminal_admin(dir);
