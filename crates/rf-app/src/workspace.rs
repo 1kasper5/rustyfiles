@@ -13295,7 +13295,9 @@ impl Render for Workspace {
                     .absolute()
                     .map(|d| {
                         if side_by_side {
-                            d.top_0().bottom_0().left(relative(split)).ml(px(-3.)).w(px(7.)).cursor_col_resize()
+                            // (right to left the first pane stands at the right, and this absolute strip is not mirrored by itself)
+                            let at = if gpui::layout_rtl() { 1. - split } else { split };
+                            d.top_0().bottom_0().left(relative(at)).ml(px(-3.)).w(px(7.)).cursor_col_resize()
                         } else {
                             d.left_0().right_0().top(relative(split)).mt(px(-3.)).h(px(7.)).cursor_row_resize()
                         }
@@ -13304,7 +13306,9 @@ impl Render for Workspace {
                     .on_drag(ResizeSplit, |_, _, _, cx| cx.new(|_| ResizeGhost));
                 let follow = cx.listener(move |_, e: &DragMoveEvent<ResizeSplit>, _, cx| {
                     let share = if side_by_side {
-                        split_share(f32::from(e.event.position.x), f32::from(e.bounds.left()), f32::from(e.bounds.size.width))
+                        // (the first pane's share is counted from the side it stands at)
+                        let x = pane_drag_width(f32::from(e.event.position.x), f32::from(e.bounds.left()), f32::from(e.bounds.right()), gpui::layout_rtl());
+                        split_share(x, 0., f32::from(e.bounds.size.width))
                     } else {
                         split_share(f32::from(e.event.position.y), f32::from(e.bounds.top()), f32::from(e.bounds.size.height))
                     };
