@@ -6236,6 +6236,7 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         ]
     };
     let (list_thumbs, badge, badge_corner, app_badge) = (s.list_thumbnails, s.video_badge, s.video_badge_corner, s.thumb_app_badge);
+    let sharp_pixels = s.thumb_sharp_pixels;
     let (placeholder, preview_placeholder) = (s.windows_placeholder_icons, s.windows_preview_icons);
     #[cfg(windows)]
     let hide_folders = s.hide_folder_thumbnails;
@@ -6289,6 +6290,12 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                     t!("Küçük resimlerde uygulamanın simgesi"),
                     Some(t!("Izgarada küçük resmin köşesinde, dosyayı açan uygulamanın küçük simgesi")),
                     switch("thumb-app-badge", &pp, app_badge, move |_, cx| settings::update(cx, |s| s.thumb_app_badge = !app_badge)),
+                )),
+                Kid::of(sub(
+                    &pp,
+                    t!("Çok küçük resimlerin pikselleri keskin"),
+                    Some(t!("Kenarı en çok 128 piksel olan resimler (piksel sanatı, oyun dokuları) kutucuklarında bulanıklaşmadan büyütülür")),
+                    switch("thumb-sharp-pixels", &pp, sharp_pixels, move |_, cx| settings::update(cx, |s| s.thumb_sharp_pixels = !sharp_pixels)),
                 )),
                 Kid::free(sub(
                     &pp,

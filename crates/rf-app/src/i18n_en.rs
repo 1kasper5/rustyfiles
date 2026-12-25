@@ -3735,6 +3735,8 @@ pub const EN: &[(&str, &str)] = &[
     ("İşe yarayacağı anda pencerenin altında tek satırlık bir öneri: her biri bir kez, günde en fazla bir tane", "A one-line suggestion at the window's foot when it would help: each once, at most one a day"),
     ("Kısayolları burada oluştur", "Create shortcuts here"),
     ("Küçük resimlerde uygulamanın simgesi", "The app's icon on thumbnails"),
+    ("Çok küçük resimlerin pikselleri keskin", "Sharp pixels in very small pictures"),
+    ("Kenarı en çok 128 piksel olan resimler (piksel sanatı, oyun dokuları) kutucuklarında bulanıklaşmadan büyütülür", "Pictures of at most 128 pixels a side (pixel art, game textures) are enlarged in their tiles without blur"),
     ("Izgarada küçük resmin köşesinde, dosyayı açan uygulamanın küçük simgesi", "In the grid, the small icon of the app that opens the file, in the corner of its thumbnail"),
     ("Videoların üzerinde kaydırarak gezin", "Slide over videos"),
     ("Izgarada işaretçiyi bir videonun kutucuğu üzerinde kaydırınca videoda ileri geri gidilir.", "In the grid, sliding the pointer over a tile goes through the video."),
