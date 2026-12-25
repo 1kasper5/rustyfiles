@@ -1707,6 +1707,9 @@ pub struct Settings {
     /// A line with the size under each tile's name in the grid (off; discussion 529: Cards show it, the grid did not). A folder's
     /// size when it is known (Calculate folder sizes, or measured by hand).
     pub tile_size_line: bool,
+    /// The tiles of the Grid and the Cards share the whole width of the row instead of leaving a strip empty at its end (off; issue
+    /// 3845).
+    pub grid_fill_width: bool,
     /// A small play mark on a video's thumbnail in the grid, so that it is told from a picture (issue 452).
     pub video_badge: bool,
     /// The play mark small, in the bottom-left corner of the video's picture instead of large in its middle (off). Discussion 928:
@@ -2923,6 +2926,7 @@ impl Default for Settings {
             heatmap_style: HeatStyle::Row,
             tile_name_lines: 2,
             tile_size_line: false,
+            grid_fill_width: false,
             video_badge: true,
             video_badge_corner: false,
             thumb_app_badge: false,

@@ -4925,6 +4925,13 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             Some(t!("Her öğenin altında boyutu yazar; klasörlerinki, boyutu biliniyorsa")),
             sw("tile-size-line", p, s.tile_size_line, |s, v| s.tile_size_line = v),
         )),
+        (ag(AppearanceGroup::Files), card(
+            p,
+            L::MoveHorizontal,
+            t!("Döşemeler satırı doldurur"),
+            Some(t!("Izgara ve Kartlar'da döşemeler pencereyle genişler; sağda boş yer kalmaz")),
+            sw("grid-fill-width", p, s.grid_fill_width, |s, v| s.grid_fill_width = v),
+        )),
         (ag(AppearanceGroup::Window), card(
             p,
             L::Image,
