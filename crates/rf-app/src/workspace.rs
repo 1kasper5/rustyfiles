@@ -9201,7 +9201,9 @@ impl Workspace {
             at_edge.or_else(|| self.pin_header_drop.as_ref().filter(|p| *p == dir).map(|_| false))
         });
         let metrics = crate::settings::explorer_metrics();
-        let icon_px = if rail { 18. } else { 16. };
+        // (the sidebar that comes out of the rail keeps the rail's icons as they are, in size and in place: issue 5330)
+        let from_rail = self.in_rail_peek();
+        let icon_px = if rail || from_rail { RAIL_ICON } else { 16. };
         let req_px = crate::image_cache::ICON_PX;
         let themed = if !matches!(crate::settings::icon_theme(), crate::settings::IconThemePref::Freedesktop) {
             None
@@ -9291,7 +9293,7 @@ impl Workspace {
         let windows_home = windows_icons && matches!(&target, Location::Home);
         let recycle_icon_watch = windows_icons && matches!(&target, Location::RecycleBin);
         let shell_icon = if windows_icons {
-            let icon_px = if rail { 18 } else { 16 };
+            let icon_px = icon_px as u32;
             match &target {
                 Location::Home => None,
                 Location::RecycleBin => {
@@ -9316,7 +9318,7 @@ impl Workspace {
                 }
             }
         } else if themed.is_none() && theme_names == crate::icon_theme::FOLDER_NAMES {
-            let icon_px = if rail { 18 } else { 16 };
+            let icon_px = icon_px as u32;
             target.path().and_then(|path| {
                 self.images.update(cx, |images, cx| images.custom_folder_icon_ui(path, icon_px, cx))
             })
@@ -9342,6 +9344,7 @@ impl Workspace {
             .min_h(px(row_h))
             .when(windows_theme, |d| d.pl(if rail { px(8.) } else { px(24.) }).pr(if pin_at_edge { px(pin_gap) } else { px(8.) }))
             .when(!windows_theme, |d| d.px_2())
+            .when(from_rail, |d| d.pl(px(rail_peek_icon_pad(windows_theme, icon_px, crate::settings::text_rem()))))
             .when(!compact && !medium, |d| d.py_1())
             .when(medium, |d| d.py(px(2.)))
             .gap(if windows_theme { px(4.) } else { px(8.) })
@@ -9626,7 +9629,7 @@ impl Workspace {
             Accounts::Ready(names) if names.is_empty() => t!("hyperdrive hesabı yok"),
             Accounts::Ready(_) => t!("hyperdrive hesapları"),
         };
-        let rail = self.sidebar_rail;
+        let (rail, from_rail) = (self.sidebar_rail, self.in_rail_peek());
         let s = cx.global::<crate::settings::Settings>();
         let explorer = s.windows_file_explorer_theme;
         let scale = if s.sidebar_text_percent == 0 { 1. } else { f32::from(s.sidebar_text_percent.clamp(75, 125)) / 100. };
@@ -9659,7 +9662,8 @@ impl Workspace {
         if matches!(accounts, Accounts::Ready(_)) {
             let add = t!("hyperdrive hesabı ekle");
             list = list.child(
-                row().id("sb-hyperdrive-add").role(Role::Button).aria_label(add)
+                row().when(from_rail, |d| d.pl(px(rail_peek_icon_pad(explorer, 16., crate::settings::text_rem()))))
+                    .id("sb-hyperdrive-add").role(Role::Button).aria_label(add)
                     .tooltip(move |_, cx| rf_ui::tooltip::text(add, cx))
                     .rounded(theme::RADIUS_SM).cursor_pointer().hover(|s| s.bg(p.hover))
                     .on_click(|_, w, cx| crate::hyperdrive::account::show(w, cx))
@@ -9677,7 +9681,9 @@ impl Workspace {
                 } else {
                     name.clone()
                 };
-                let account = row().id(("sb-hyperdrive", i)).role(Role::ListItem).aria_label(name.clone())
+                let icon_px = if rail || from_rail { RAIL_ICON } else { 16. };
+                let account = row().when(from_rail, |d| d.pl(px(rail_peek_icon_pad(explorer, icon_px, crate::settings::text_rem()))))
+                        .id(("sb-hyperdrive", i)).role(Role::ListItem).aria_label(name.clone())
                         .when(root.is_none(), |d| d.opacity(0.5))
                         .when(active.as_ref().is_some_and(|a| a.remote() == name), |d| d.bg(p.selection))
                         .when_some(root, |d, root| d.cursor_pointer().hover(|s| s.bg(p.hover))
@@ -9686,7 +9692,7 @@ impl Workspace {
                                 this.focus_active(window, cx);
                             })))
                         .tooltip(move |_, cx| rf_ui::tooltip::text(tip.clone(), cx))
-                        .child(Icon::new(L::Cloud).size(px(if rail { 18. } else { 16. })).text_color(p.accent))
+                        .child(Icon::new(L::Cloud).size(px(icon_px)).text_color(p.accent))
                         .when(!rail, |d| d.child(text().text_size(px(size * scale)).text_color(p.text).child(name.clone())));
                 if let Some(control) = crate::hyperdrive::mount::control(name) {
                     let tip = control.label(name);
@@ -10189,6 +10195,8 @@ impl Workspace {
                         .min_h(px(row_h))
                         .when(explorer_look, |d| d.pl(px(24.)).pr(px(8.)))
                         .when(!explorer_look, |d| d.px_2())
+                        // (not on the rail itself, but in line with the drives above it: `icon::MD` is 16 px)
+                        .when(self.in_rail_peek(), |d| d.pl(px(rail_peek_icon_pad(explorer_look, 16., crate::settings::text_rem()))))
                         .when(!compact && !medium, |d| d.py_1())
                         .when(medium, |d| d.py(px(2.)))
                         .gap(if explorer_look { px(4.) } else { px(8.) })
@@ -10332,7 +10340,8 @@ impl Workspace {
                         let factive = cur == floc;
                         let name = rf_core::history::display_name(folder);
                         let row = self.sidebar_item(("sb-lib-f", i * 1000 + j).into(), L::Folder, p.text_secondary, name, floc, factive, false, None, p, cx, crate::icon_theme::FOLDER_NAMES);
-                        col = col.child(div().pl(px(16.)).child(row));
+                        // (on the rail the 16 px move the icon, which stands in its row's middle, by half of them)
+                        col = col.child(div().pl(px(if self.in_rail_peek() { 8. } else { 16. })).child(row));
                     }
                 }
             }
@@ -11181,6 +11190,8 @@ mod sidebar_density_tests {
 }
 /// The icons-only sidebar, and the width below which a drag collapses to it.
 const RAIL_W: f32 = 56.;
+/// A place's icon on the rail, and in the full sidebar that comes out of it.
+const RAIL_ICON: f32 = 18.;
 /// The full sidebar's way out of the rail: the spring's time and how far it swings past its place (a little: it is a panel, not a
 /// toy); and the time of its way back in, which has no swing.
 const RAIL_OUT_MS: u64 = 240;
@@ -11319,6 +11330,14 @@ impl Workspace {
 
 fn rail_peek_width(full: f32, shown: f32) -> f32 {
     (RAIL_W + (full - RAIL_W) * shown).max(RAIL_W)
+}
+
+/// How far into its row an icon `icon` px wide starts in the sidebar that comes out of the rail, so that its middle stays where the
+/// rail has it, in the middle of the strip: with the full sidebar's own padding every icon jumped sideways under the pointer
+/// (issue 5330). The list around the rows keeps room of its own at that side: 2 px in the Windows look, otherwise `px_2`, half of
+/// the window's base text size `rem`.
+fn rail_peek_icon_pad(explorer_look: bool, icon: f32, rem: f32) -> f32 {
+    (RAIL_W - icon) / 2. - if explorer_look { 2. } else { rem / 2. }
 }
 
 /// Whether a colour sampled off the screen behind the rail matches this window's theme.
@@ -12697,7 +12716,10 @@ impl Render for Workspace {
             self.sidebar_rail = true;
             let (full_w, opening, serial) = (self.sidebar_w, peek_wanted, self.rail_peek_serial);
             let rtl = gpui::layout_rtl();
-            let panel = from_rail_edge(div().id("rail-peek").absolute().top_0(), 0., rtl)
+            // Borders are not mirrored. Right to left, the slot's line in the Windows look and this panel's own edge line each moved
+            // the icons 1 px off the rail's (issue 5330): the panel goes over the first, and what is in it over the second.
+            let over_line = if rtl && windows_theme && !glass_on { -1. } else { 0. };
+            let panel = from_rail_edge(div().id("rail-peek").absolute().top_0(), over_line, rtl)
                 .h_full()
                 .w(px(full_w))
                 // (the sidebar inside keeps its full width while the panel's own width moves: nothing in it is laid out anew)
@@ -12714,7 +12736,7 @@ impl Render for Workspace {
                     this.rail_peek[1] = *h;
                     cx.notify();
                 }))
-                .child(div().h_full().w(px(full_w)).flex_shrink_0().child(full))
+                .child(div().h_full().w(px(full_w)).when(rtl, |d| d.ml(px(-1.))).flex_shrink_0().child(full))
                 // the rail's own handle lies under this panel while it is out: the panel's edge sizes the sidebar too, so a rail made by
                 // dragging can be dragged wide again (a user on Discord, 2026-11-20: "now seems impossible")
                 .child(resize_handle("rail-peek-resize", ResizeSidebar, false));
@@ -14208,7 +14230,7 @@ mod launch_tests {
 
 #[cfg(test)]
 mod rail_peek_tests {
-    use super::{RAIL_W, from_rail_edge, rail_peek_bg_color, rail_peek_color_matches, rail_peek_overlap, rail_peek_width};
+    use super::{RAIL_ICON, RAIL_W, from_rail_edge, rail_peek_bg_color, rail_peek_color_matches, rail_peek_icon_pad, rail_peek_overlap, rail_peek_width};
     use gpui::{Hsla, Styled as _, div, px};
 
     /// The sidebar that comes out of the rail: from the rail's own width to the full one, a little past it while the spring swings,
@@ -14220,6 +14242,21 @@ mod rail_peek_tests {
         assert!(rail_peek_width(240.0, 1.05) > 240.0, "the swing past its place");
         assert_eq!(rail_peek_width(240.0, -0.2), RAIL_W);
         assert!(rail_peek_width(240.0, 0.5) > RAIL_W && rail_peek_width(240.0, 0.5) < 240.0);
+    }
+
+    /// Issue 5330: a place's icon stands in the middle of the rail, and the sidebar that comes out of the rail leaves it there,
+    /// whatever the icon's size and the text size (on whole pixels at 100 % scaling; at some others GPUI's rounding can make it one off).
+    #[test]
+    fn icons_keep_their_middle_when_the_sidebar_comes_out_of_the_rail() {
+        for rem in [12.0, 16.0, 20.0] {
+            for (explorer_look, list_inset) in [(false, rem / 2.0), (true, 2.0)] {
+                for icon in [RAIL_ICON, 16.0] {
+                    let start = list_inset + rail_peek_icon_pad(explorer_look, icon, rem);
+                    assert_eq!(start + icon / 2.0, RAIL_W / 2.0, "explorer look {explorer_look}, {icon} px icon, {rem} px text");
+                    assert_eq!(start.fract(), 0.0);
+                }
+            }
+        }
     }
 
     #[test]
