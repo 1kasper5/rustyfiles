@@ -142,6 +142,7 @@ mod ftp_ask;
 mod sftp_ask;
 #[cfg(windows)]
 mod shell_view;
+mod shell_address;
 mod select_box;
 mod seasonal;
 mod settings_nav;

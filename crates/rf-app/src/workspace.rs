@@ -5933,6 +5933,8 @@ impl Workspace {
         let text = match &loc {
             Location::Path(p) => p.to_string_lossy().into_owned(),
             Location::Search { root, .. } => root.to_string_lossy().into_owned(),
+            // a phone, a router's storage: its names, as Explorer has them (issue 5694: the box was empty)
+            Location::Shell { parsing, .. } => self.active_tab().read(cx).shell_address.clone().unwrap_or_else(|| parsing.clone()),
             _ => String::new(),
         };
         self.editing_address = true;
@@ -12431,6 +12433,12 @@ fn parse_location(text: &str) -> Option<Location> {
     if let Some(place) = Location::from_shell_name(t) {
         return Some(place);
     }
+    // a shell folder's parsing name, which the address box shows for a folder that has no address by names (issue 5694). The Control
+    // Panel and its like are no folders to list
+    #[cfg(windows)]
+    if t.starts_with("::{") && !rf_win::shellfolder::is_applet(t) {
+        return Some(parse_launch(t).0);
+    }
     // Environment variables like %USERPROFILE%; a drive or server path written as Explorer writes it (e:/ -> E:\)
     let expanded = rf_core::addrcmd::tidy_typed_path(&expand_env(t));
     let mut p = PathBuf::from(&expanded);
@@ -14286,6 +14294,13 @@ mod launch_tests {
         // a phone's folder named by its parsing name (the Status Center's "Open destination"): a shell place, never a disk path
         let phone = r"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}\\?\usb#vid_04e8\SID-{10001,,242114080768}";
         assert_eq!(parse_launch(phone).0, Location::Shell { parsing: phone.into(), name: String::new() });
+        // typed or pasted into the address box as well (issue 5694); the Control Panel stays no folder of ours
+        #[cfg(windows)]
+        {
+            assert_eq!(super::parse_location(phone), Some(Location::Shell { parsing: phone.into(), name: String::new() }));
+            let panel = "::{26EE0668-A00A-44D7-9371-BEB064C98683}";
+            assert_eq!(super::parse_location(panel), Some(Location::Path(PathBuf::from(panel))));
+        }
         assert_eq!(parse_launch(r"::{20D04FE0-3AEA-1069-A2D8-08002B30309D}").0, Location::this_pc());
     }
 

@@ -1606,6 +1606,8 @@ enum Msg {
     ShellName(String),
     /// The shell folders above the open one, outermost first (name, parsing name), for the address bar.
     ShellTrail(Vec<(String, String)>),
+    /// The shell folder's address for the address box (see `shell_address`).
+    ShellAddress(String),
     /// What a search is doing now, shown while it runs (issue 67: the steps are shown, so a slow search is understood).
     Stage(SearchStage),
     /// Where new items of the library being listed go (its file, the folder): known once the library is read, which the places do not
@@ -1990,6 +1992,10 @@ pub struct FolderView {
     shell_title: Option<String>,
     /// [`Msg::ShellTrail`]: the folders above a shell folder (a phone's storage, DCIM...) for the address bar's segments.
     pub(crate) shell_trail: Vec<(String, String)>,
+    /// [`Msg::ShellAddress`]: what the address box shows in a shell folder, once the shell has named it.
+    pub(crate) shell_address: Option<String>,
+    /// How many times Enter was pressed in the address box of this tab: only the last one's answer counts (`address_cmd`).
+    pub(crate) address_asks: u32,
     /// The step of the search under way (`Msg::Stage`), cleared when it is done.
     pub(crate) search_stage: Option<SearchStage>,
     pub(crate) visible: Vec<u32>,
@@ -2614,6 +2620,8 @@ impl FolderView {
             shell_merges: 0,
             shell_title: None,
             shell_trail: Vec::new(),
+            shell_address: None,
+            address_asks: 0,
             search_stage: None,
             visible: Vec::new(),
             sort: SortSpec {
@@ -4327,6 +4335,7 @@ impl FolderView {
             self.shell_merge_task = None;
             self.shell_title = None;
             self.shell_trail.clear();
+            self.shell_address = None;
             self.search_stage = None;
             self.visible.clear();
             // (issue 3669: the grouped rows belong to the old listing. Keeping them lets Photos read
@@ -4416,20 +4425,33 @@ impl FolderView {
                 .name("rf-shell-list".into())
                 .spawn(move || {
                     use rf_win::shellfolder as sf;
-                    if let Some(n) = sf::display_name(&parsing) {
-                        let _ = tx.unbounded_send(Msg::ShellName(n));
+                    let own_name = sf::display_name(&parsing);
+                    if let Some(n) = &own_name {
+                        let _ = tx.unbounded_send(Msg::ShellName(n.clone()));
                     }
                     // the folders above it up to This PC (issue 221: in a phone's Camera folder the address bar said only "Camera")
                     let mut trail = Vec::new();
                     let mut at = parsing.clone();
+                    let mut this_pc = None;
                     while trail.len() < 12 && let Some(up) = sf::parent(&at) {
-                        if up.parsing.eq_ignore_ascii_case(sf::THIS_PC) || up.fs_path.is_some() || !up.parsing.starts_with("::") {
+                        if up.parsing.eq_ignore_ascii_case(sf::THIS_PC) {
+                            this_pc = Some((up.name, up.parsing));
+                            break;
+                        }
+                        if up.fs_path.is_some() || !up.parsing.starts_with("::") {
                             break;
                         }
                         at = up.parsing.clone();
                         trail.push((up.name, up.parsing));
                     }
                     trail.reverse();
+                    // the same names, from This PC on, are what the address box shows (issue 5694)
+                    if let Some(own) = own_name {
+                        let places: Vec<_> = this_pc.into_iter().chain(trail.iter().cloned()).chain([(own, parsing.clone())]).collect();
+                        if let Some(address) = crate::shell_address::address(&places) {
+                            let _ = tx.unbounded_send(Msg::ShellAddress(address));
+                        }
+                    }
                     if !trail.is_empty() {
                         let _ = tx.unbounded_send(Msg::ShellTrail(trail));
                     }
@@ -5012,6 +5034,7 @@ impl FolderView {
                 }
                 Msg::ShellName(n) => self.shell_title = Some(n),
                 Msg::ShellTrail(t) => self.shell_trail = t,
+                Msg::ShellAddress(a) => self.shell_address = Some(a),
                 Msg::Stage(s) => self.search_stage = Some(s),
                 Msg::LibrarySave(file, dir) => self.library_save = Some((file, dir)),
                 Msg::Done(r) => {
@@ -5266,7 +5289,7 @@ impl FolderView {
                         if p.is_empty() { *p = b; } else { p.extend(b); }
                     }
                 }
-                Msg::Hits(..) | Msg::Shell(..) | Msg::ShellKept(..) | Msg::ShellName(_) | Msg::ShellTrail(_) | Msg::Stage(_) | Msg::LibrarySave(..) => {}
+                Msg::Hits(..) | Msg::Shell(..) | Msg::ShellKept(..) | Msg::ShellName(_) | Msg::ShellTrail(_) | Msg::ShellAddress(_) | Msg::Stage(_) | Msg::LibrarySave(..) => {}
                 // A server that does not answer has not become an empty folder: the hard load says what is wrong, or asks for the
                 // password, as it did when a paste read the folder again itself (issue 3412).
                 Msg::Done(Err(_)) if self.location().path().is_some_and(|p| rf_win::ftp::is_remote(p)) => {
