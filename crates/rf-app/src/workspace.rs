@@ -14,7 +14,7 @@ use rf_core::{Location, format};
 use rf_ui::{FluentBuilder as _, h_flex, v_flex};
 
 use crate::actions::*;
-use crate::folder_view::{FolderEvent, FolderView, ViewMode};
+use crate::folder_view::{FolderEvent, FolderView, GridStyle, ViewMode};
 use crate::image_cache::ImageCache;
 use crate::preview::Preview;
 use crate::places::{self, Places};
@@ -8456,6 +8456,15 @@ impl Workspace {
                 inline_commands.push((i, command, picture));
             }
         }
+        // (off unless asked for; issue 3562: one click instead of the View menu's two) a button for each layout, the open one pressed in
+        let layout_now = {
+            let v = self.active_tab().read(cx);
+            (v.view_mode, v.grid_style)
+        };
+        let layout_button = |key: &str, id: &'static str, icon: L, name: &'static str, mode: ViewMode, style: GridStyle, cx: &mut Context<Self>, run: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+            let open = in_folder && layout_now.0 == mode && (mode != ViewMode::Grid || layout_now.1 == style);
+            extra(key).then(|| toggle(id, icon, name, open, in_folder, look(key), cx, run).flex_shrink_0().into_any_element())
+        };
         // The left group, in the saved order ("sep" a line; `toolbar_layout`). Each button as it always was, with the look the user
         // chose for it; a button that is off gives nothing, and the lines next to it are tidied away.
         let order = crate::toolbar_layout::order(&cx.global::<crate::settings::Settings>().toolbar_order, windows_theme);
@@ -8592,6 +8601,24 @@ impl Workspace {
                 // (off unless asked for: discussion 677) the archive submenus of the right-click menu, for the selection
                 "compress" => extra("compress").then(|| drop("cb-compress", L::Archive, None, "Sıkıştır", has_sel && in_folder, look("compress"), cx, |_, _| crate::ctx_menu::BarMenu::Compress).into_any_element()),
                 "extract" => (extra("extract") || in_archive).then(|| drop("cb-extract", L::FolderOutput, None, "Çıkar", archives_sel, look("extract"), cx, |_, _| crate::ctx_menu::BarMenu::Extract).into_any_element()),
+                "viewdetails" => layout_button(name, "cb-viewdetails", L::List, t!("Ayrıntılar"), ViewMode::Details, GridStyle::Tiles, cx, |this, _, cx| {
+                    this.with_tab(cx, |v, cx| v.set_layout(ViewMode::Details, GridStyle::Tiles, cx))
+                }),
+                "viewlist" => layout_button(name, "cb-viewlist", L::TextAlignJustify, t!("Liste"), ViewMode::Grid, GridStyle::List, cx, |this, _, cx| {
+                    this.with_tab(cx, |v, cx| v.set_layout(ViewMode::Grid, GridStyle::List, cx))
+                }),
+                "viewcards" => layout_button(name, "cb-viewcards", L::LayoutList, t!("Kartlar"), ViewMode::Grid, GridStyle::Cards, cx, |this, _, cx| {
+                    this.with_tab(cx, |v, cx| v.set_layout(ViewMode::Grid, GridStyle::Cards, cx))
+                }),
+                "viewgrid" => layout_button(name, "cb-viewgrid", L::LayoutGrid, t!("Izgara"), ViewMode::Grid, GridStyle::Tiles, cx, |this, _, cx| {
+                    this.with_tab(cx, |v, cx| v.set_layout(ViewMode::Grid, GridStyle::Tiles, cx))
+                }),
+                "viewphotos" => layout_button(name, "cb-viewphotos", L::Images, t!("Fotoğraflar"), ViewMode::Grid, GridStyle::Photos, cx, |this, _, cx| {
+                    this.with_tab(cx, |v, cx| v.set_layout(ViewMode::Grid, GridStyle::Photos, cx))
+                }),
+                "viewcolumns" => layout_button(name, "cb-viewcolumns", L::Columns3, t!("Sütunlar"), ViewMode::Columns, GridStyle::Tiles, cx, |this, _, cx| {
+                    this.with_tab(cx, |v, cx| v.set_layout(ViewMode::Columns, GridStyle::Tiles, cx))
+                }),
                 "more" => (on("more") && {
                     let (undo, redo) = crate::undo::next_labels();
                     !crate::ctx_menu::more_all_disabled(cx.global::<crate::settings::Settings>(), undo.is_some(), redo.is_some(), has_sel)
