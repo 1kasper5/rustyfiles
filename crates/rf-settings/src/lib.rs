@@ -1254,6 +1254,9 @@ pub struct Settings {
     /// Where the Open/Save window of other apps opens (issue 1022): centered on the monitor of the app that asked, or at the
     /// top-left of that monitor's work area.
     pub dialog_placement: DialogPlacement,
+    /// Open / Save dialogs start in the active rustyfiles window's folder when the calling app did not explicitly choose one (issue 5544).
+    /// Off by default to preserve per-app remembered folders.
+    pub dialog_auto_jump: bool,
     pub sidebar_open: bool,
     /// The sidebar as a narrow strip of icons (drag it narrow to get there).
     pub sidebar_rail: bool,
@@ -2690,6 +2693,7 @@ impl Default for Settings {
             picker_see_through: false,
             picker_size: None,
             dialog_placement: DialogPlacement::default(),
+            dialog_auto_jump: false,
             sidebar_open: true,
             sidebar_rail: false,
             sidebar_width: DEFAULT_SIDEBAR_WIDTH,
@@ -4038,5 +4042,19 @@ mod preview_pdf_tests {
         assert_eq!(unsaid.preview_pdf_own, cfg!(target_os = "linux"));
         let off: Settings = toml::from_str("preview_pdf_own = false").unwrap();
         assert!(!off.preview_pdf_own);
+    }
+}
+
+#[cfg(test)]
+mod dialog_auto_jump_tests {
+    use super::Settings;
+
+    #[test]
+    fn dialog_auto_jump_defaults_off_and_round_trips() {
+        assert!(!Settings::default().dialog_auto_jump);
+        assert!(!Settings::parse_lenient("").unwrap().dialog_auto_jump);
+        let s = Settings { dialog_auto_jump: true, ..Default::default() };
+        let saved = toml::to_string_pretty(&s).unwrap();
+        assert!(Settings::parse_lenient(&saved).unwrap().dialog_auto_jump);
     }
 }
