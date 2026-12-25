@@ -84,7 +84,7 @@ pub fn open_in_order(path: &Path, key: rf_core::sort::SortKey, ascending: bool) 
     let Some(program) = default_for(path, &rules(), |p| p.is_dir()) else {
         if opens_with_its_folder(path) {
             // Issue 2098: the helper query loses a descending order. Photos cannot read the query from the helper and lists the folder in its own order once the helper ends. The shell verb with the list order as its folder view site is the route Explorer takes. Ascending keeps the helper route that already walks the right way.
-            if !ascending {
+            if !ascending && crate::neighbours::opens_in_photos(path) {
                 let item = path.to_path_buf();
                 let property = crate::neighbours::sort_property(key);
                 let done = crate::sta::call(std::time::Duration::from_secs(30), move || {
