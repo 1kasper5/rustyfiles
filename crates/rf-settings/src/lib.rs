@@ -2077,6 +2077,9 @@ pub struct Settings {
     /// With the numbers on: they say the free space of the total ("120 GB boş / 500 GB", as Home's drive cards and File Explorer do)
     /// instead of the used one (off; discussion 1215).
     pub sidebar_drive_free: bool,
+    /// A USB drive's and a disc's row in the sidebar has the eject button at its end (on; issue 3700: it is pressed by mistake).
+    /// Off: Eject is only in the row's right-click menu.
+    pub sidebar_eject_button: bool,
     /// Network (mapped) drives are listed in the sidebar's Network section instead of under Drives (off; discussion 1174). Only while
     /// the Network section is shown: hidden, they stay with the other drives.
     pub sidebar_network_drives_apart: bool,
@@ -3095,6 +3098,7 @@ impl Default for Settings {
             sidebar_drive_space: false,
             sidebar_drive_bars: true,
             sidebar_drive_free: false,
+            sidebar_eject_button: true,
             sidebar_network_drives_apart: false,
             sidebar_tree: false,
             sidebar_tree_follow: true,
