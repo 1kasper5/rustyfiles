@@ -1207,6 +1207,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Ya da her biri için seçin:", "Or choose for each:"),
     ("diğerlerinde ikisi de tutulur", "the rest keep both"),
     ("Hedefte aynı adlı öğeler var", "Items with the same name exist at the destination"),
+    ("Seçiminizi bekliyor", "Waiting for your choice"),
     ("Duraklatıldı", "Paused"),
     ("Duraklat", "Pause"),
     ("Devam et", "Resume"),
