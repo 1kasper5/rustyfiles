@@ -143,6 +143,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Kopyala", "Copy"),
     ("Sıkışık öğeler", "Compact items"),
     ("Kenar çubuğunda yazı boyutu", "Sidebar text size"),
+    ("Kenar çubuğunda simge boyutu", "Sidebar icon size"),
+    ("Yalnızca kenar çubuğundaki simgelerin boyutu; satırlar ve yazılar değişmez", "Only the icons in the sidebar; the rows and the text stay as they are"),
     ("Yalnızca kenar çubuğundaki yazıların boyutu; pencerenin geri kalanı değişmez", "The size of the sidebar's text only; the rest of the window stays as it is"),
     ("Pencereyle aynı", "Same as the window"),
     ("Sıkışık kenar çubuğu", "Compact sidebar"),
