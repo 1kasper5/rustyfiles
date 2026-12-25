@@ -6418,6 +6418,20 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("Seçili öğelerin adları birlikte düzenlenir: kutuda yazılan ya da silinen hepsinde olur, sağ tık sıra numarası ve tarih ekler. Kapalıyken toplu yeniden adlandırma penceresi açılır.")),
         sw("multi-rename", p, s.rename_several_in_place, |s, v| s.rename_several_in_place = v),
     ));
+    // (issue 5754: "Project(1).jpg, Project1.jpg, Project_01.jpg")
+    let number = {
+        use crate::settings::SameNameNumber as N;
+        let name = t!("ad");
+        let choices = [N::Spaced, N::Tight, N::Plain, N::Underscore].map(|n| (n, format!("{name}{}", n.text(1)))).to_vec();
+        card(
+            p,
+            L::TextCursorInput,
+            t!("Aynı adı alan öğelerin numarası"),
+            Some(t!("F2 ile birden çok öğeye aynı ad verilince her birinin sonuna eklenen numara")),
+            dropdown("same-name-number", p, s.same_name_number, choices, |s, v| s.same_name_number = v),
+        )
+    };
+    v.push(needs_on(p, "same-name-number-on", s.rename_several_in_place, t!("F2 birden çok öğeyi yerinde yeniden adlandırır"), number, |_, cx| settings::update(cx, |s| s.rename_several_in_place = true)));
     v.push(card(
         p,
         L::TextCursorInput,

@@ -1857,6 +1857,9 @@ pub struct Settings {
     pub fix_name_characters: bool,
     /// F2 on several items edits their names in place, all at once (issue 435); off: the bulk rename window opens.
     pub rename_several_in_place: bool,
+    /// How F2 numbers several items that were given the same name (issue 5754: a name without the space before the number). " (1)", as
+    /// File Explorer writes it, by default.
+    pub same_name_number: SameNameNumber,
     /// A new file or folder opens its inline rename box as soon as it is listed, its name selected, so the name can be typed
     /// right away (discussion 2907). On by default, matching Explorer; off: the new item is only selected.
     pub rename_new_item: bool,
@@ -2622,6 +2625,33 @@ pub struct Settings {
     pub settings_page: String,
 }
 
+/// Settings -> Files: the number after the name of several items renamed to one name with F2 (issue 5754).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum SameNameNumber {
+    /// "name (1)", as File Explorer.
+    #[default]
+    Spaced,
+    /// "name(1)".
+    Tight,
+    /// "name1".
+    Plain,
+    /// "name_01".
+    Underscore,
+}
+
+impl SameNameNumber {
+    /// What stands between the name and its extension for the number `n`.
+    pub fn text(self, n: u32) -> String {
+        match self {
+            Self::Spaced => format!(" ({n})"),
+            Self::Tight => format!("({n})"),
+            Self::Plain => n.to_string(),
+            Self::Underscore => format!("_{n:02}"),
+        }
+    }
+}
+
 /// Settings -> General: closing the window's only tab.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -2927,6 +2957,7 @@ impl Default for Settings {
             warn_extension_change: true,
             fix_name_characters: true,
             rename_several_in_place: false,
+            same_name_number: SameNameNumber::Spaced,
             rename_new_item: true,
             rename_arrows: false,
             select_on_hover: false,

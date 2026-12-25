@@ -2968,6 +2968,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Kapalıyken kenar çubuğu bir simge şerididir, üstüne gelince açılır. Pencerede kenarını sürükleyerek de değişir.", "Off, the sidebar is a strip of icons that opens while the pointer is over it. Dragging its edge in a dialog changes this too."),
     ("Kapalıyken pencere mattır: arkasındaki program görünmez, yazılar okunaklı kalır. Açıkken ana pencerenin malzemesi kullanılır.", "Off, the window is matte: the program behind it does not show through and the text stays easy to read. On, it uses the main window's material."),
     ("F2 birden çok öğeyi yerinde yeniden adlandırır", "F2 renames several items in place"),
+    ("Aynı adı alan öğelerin numarası", "Number for items given the same name"),
+    ("F2 ile birden çok öğeye aynı ad verilince her birinin sonuna eklenen numara", "What F2 adds after the name when several items are given the same one"),
     ("Seçili öğelerin adları birlikte düzenlenir: kutuda yazılan ya da silinen hepsinde olur, sağ tık sıra numarası ve tarih ekler. Kapalıyken toplu yeniden adlandırma penceresi açılır.", "The selected items' names are edited together: what you type or delete in the box happens in all of them, and a right click inserts a number or a date. Off, the bulk rename window opens."),
     ("Sıra numarası ekle", "Insert a number"),
     ("Bugünün tarihini ekle", "Insert today's date"),
