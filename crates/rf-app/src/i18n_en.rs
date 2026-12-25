@@ -2306,6 +2306,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Evet", "Yes"),
     ("Kilitle", "Lock"),
     ("Uyku", "Sleep"),
+    ("Kullanıcı değiştir", "Switch user"),
     ("Oturumu kapat", "Sign out"),
     ("Bilgisayarı kapat", "Shut down"),
     ("Zayıf", "Weak"),
