@@ -8358,7 +8358,8 @@ impl FolderView {
     /// A press on the empty space of a column beside the list's own. A single click activates that column's folder immediately
     /// without auto-selecting its first item (issue 857), keeping its scroll position and without letting the press fall through
     /// to clear the previous column's selection (issue 140); a double click there goes up, as one in the list's own column does
-    /// (Settings → "Double-click an empty area to go up"; issue 318).
+    /// (Settings → "Double-click an empty area to go up"; issue 318). With Settings → "Keep the next columns open" on, a single click
+    /// in an earlier column only takes the focus (issue 3573).
     fn column_empty_press(&mut self, dir: PathBuf, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus, cx);
         let second = is_second_click(ev.click_count);
@@ -8366,6 +8367,9 @@ impl FolderView {
         self.first_click = (!second).then(|| FirstClick { load: self.load_serial, name: None });
         if !second {
             self.col_pick = None;
+            if cx.global::<crate::settings::Settings>().column_view_keep_open && is_earlier_column(self.location().path(), &dir) {
+                return;
+            }
             self.clear_reselect();
             self.place_back = self.col_scrolls.get(&dir).map(|h| (dir.clone(), h.0.borrow().base_handle.offset().y));
             self.col_no_autoselect = Some(dir.clone());
@@ -14345,6 +14349,28 @@ impl ColumnsStart {
 fn restrict_column_scroll(mut list: UniformList) -> UniformList {
     list.style().restrict_scroll_to_axis = Some(true);
     list
+}
+
+/// Whether the column of `dir` stands before the list's own (`current`), so that going to it closes columns. The column after the
+/// list's own closes none.
+fn is_earlier_column(current: Option<&Path>, dir: &Path) -> bool {
+    current.is_some_and(|c| c != dir && c.starts_with(dir))
+}
+
+#[cfg(test)]
+mod earlier_column_tests {
+    use super::is_earlier_column;
+    use std::path::Path;
+
+    /// Issue 3573: only a column before the list's own has columns after it to keep open.
+    #[test]
+    fn a_column_before_the_lists_own_is_an_earlier_one() {
+        let current = Some(Path::new("/a/b/c"));
+        assert!(is_earlier_column(current, Path::new("/a/b")) && is_earlier_column(current, Path::new("/")));
+        assert!(!is_earlier_column(current, Path::new("/a/b/c")), "the list's own");
+        assert!(!is_earlier_column(current, Path::new("/a/b/c/d")), "the selected folder's, after it");
+        assert!(!is_earlier_column(current, Path::new("/a/bb")) && !is_earlier_column(None, Path::new("/a")));
+    }
 }
 
 /// A read-only column (ancestor or next folder) in the columns view.

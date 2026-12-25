@@ -1881,6 +1881,9 @@ pub struct Settings {
     /// The Columns view starts at the folder that was opened (in the sidebar, the address bar, the bookmarks or on Home), with no
     /// columns for the folders above it, as the Mac app's option does (issues 1862, 5478). Off: folders above it come first.
     pub column_view_start_at_folder: bool,
+    /// A click on the empty space of an earlier column of the Columns view leaves the columns after it open (issue 3573). Off: that
+    /// column's folder becomes the list's and they close, as in Finder.
+    pub column_view_keep_open: bool,
     /// How wide each item of the List (filled row by row) is: a stop of the Size slider, `folder_view::LIST_WIDTHS` and then "as wide
     /// as the longest name". 1, the width the List always had, unless the slider was moved (issue 797).
     pub list_item_width: u8,
@@ -2937,6 +2940,7 @@ impl Default for Settings {
             vertical_tabs_collapsed: false,
             list_columns_first: false,
             column_view_start_at_folder: false,
+            column_view_keep_open: false,
             list_item_width: 1,
             ctrl_wheel_layouts: false,
             ctrl_wheel_scrolls: false,
