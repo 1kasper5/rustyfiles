@@ -3287,6 +3287,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Kullanımda: açık dosyaları kapatıp yeniden deneyin", "In use: close the open files and try again"),
     ("Çıkarılabilir sürücü", "Removable drive"),
     ("Güvenle çıkar", "Eject"),
+    ("Güvenle çıkar düğmesi", "Eject button"),
+    ("USB sürücülerin ve disklerin satırının sonunda; kapalıyken Güvenle çıkar yalnızca sağ tık menüsündedir", "At the end of a USB drive's or a disc's row; off, Eject is only in the right-click menu"),
     ("Çıkarılabilir", "Safe to remove"),
     ("Duvar kâğıdının köşelerini yuvarla (deneysel)", "Round the wallpaper's corners (experimental)"),
     ("Masaüstünün duvar kâğıdı yuvarlak köşelerle çizilir; köşelerin arkası siyah kalır. Büyütülmüş bir pencere köşeyi kapatır: etki yalnızca masaüstü görünürken vardır.", "The desktop's wallpaper is drawn with rounded corners; black shows behind them. A maximized window covers the corner: the effect is there only while the desktop is visible."),

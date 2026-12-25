@@ -7454,6 +7454,13 @@ impl Workspace {
             // (the file list's rows: named for the terminal chosen, "as administrator" as the row's side button)
             items.extend(crate::ctx_menu::terminal_rows(&path));
         }
+        // a USB drive or a disc, as in File Explorer's menu: with the row's eject button switched off, this is the way (issue 3700)
+        if let Some(letter) = self.ejectable_drive(&path, cx) {
+            let me = me.clone();
+            items.push(Item::action(t!("Güvenle çıkar"), MenuIcon::Lucide(L::Eject), move |w, cx| {
+                let _ = me.update(cx, |ws, cx| ws.eject_drive(letter, w, cx));
+            }));
+        }
         // a drive's disk usage, in a tab of its own (it was offered only on Home: a Discord report)
         if path.parent().is_none() && !rf_win::localized::is_network(&path) {
             items.push(Item::action(t!("Disk kullanımını göster"), MenuIcon::Lucide(L::ChartPie), with(|ws, p, w, cx| ws.open_tab_beside(Location::DiskUsage(p), None, true, w, cx))));
@@ -9148,8 +9155,14 @@ impl Workspace {
         row
     }
 
-    /// The eject button of a drive's row: removed the way Explorer removes it (the shell's verb, on the shell thread); a drive that
-    /// is still there afterwards has files open on it, and is told so. Refused, the user may force-stop the USB drive instead
+    /// The letter of the drive `path` is the root of, if it can be ejected: a USB drive, a disc.
+    fn ejectable_drive(&self, path: &Path, cx: &App) -> Option<char> {
+        let drives = &self.places.read(cx).drives;
+        drives.iter().find(|d| d.root == path && (matches!(d.kind, rf_win::DriveKind::Removable | rf_win::DriveKind::Optical) || d.external)).map(|d| d.letter)
+    }
+
+    /// The eject button of a drive's row, and Eject in its menu: removed the way Explorer removes it (the shell's verb, on the shell
+    /// thread); a drive that is still there afterwards has files open on it, and is told so. Refused, the user may force-stop the USB drive instead
     /// (#3065): the drive leaves the active list and stays in the sidebar greyed with a Reconnect button. The sidebar reads the
     /// drives again either way.
     pub(crate) fn eject_drive(&mut self, letter: char, window: &mut Window, cx: &mut Context<Self>) {
@@ -9433,17 +9446,10 @@ impl Workspace {
         let pin_label = label.clone();
         let pin_id = id.clone();
         // a USB stick's or a disc's row: "Güvenle çıkar" at its end, as in Explorer's navigation pane
-        let eject_letter = if rail {
+        let eject_letter = if rail || !cx.global::<crate::settings::Settings>().sidebar_eject_button {
             None
         } else {
-            target.path().and_then(|path| {
-                self.places
-                    .read(cx)
-                    .drives
-                    .iter()
-                    .find(|d| d.root == path && (matches!(d.kind, rf_win::DriveKind::Removable | rf_win::DriveKind::Optical) || d.external))
-                    .map(|d| d.letter)
-            })
+            target.path().and_then(|path| self.ejectable_drive(path, cx))
         };
         let eject_id = id.clone();
         let eject_hover = p.pressed;
