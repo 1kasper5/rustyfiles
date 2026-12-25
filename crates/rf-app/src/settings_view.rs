@@ -3125,6 +3125,13 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     ));
     v.push(card(
         p,
+        L::MoveHorizontal,
+        t!("Sekmenin simgesi ve adı ortada"),
+        Some(t!("Kapalıyken solda dururlar. Dikey sekmelerde her zaman soldadırlar.")),
+        sw("tab-title-centered", p, s.tab_title_centered, |s, v| s.tab_title_centered = v),
+    ));
+    v.push(card(
+        p,
         L::X,
         t!("Sekmeye çift tıklayınca kapat"),
         Some(t!("Kapalıyken çift tık sekmeyi yalnızca öne getirir. Sabitlenmiş sekmeler kapanmaz.")),

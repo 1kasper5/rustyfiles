@@ -2912,6 +2912,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Seç", "Select"),
     ("Seçtiğim klasör", "A folder of my choice"),
     ("Sekmelerde kapatma düğmesi", "Close buttons on tabs"),
+    ("Sekmenin simgesi ve adı ortada", "Center the icon and name on tabs"),
+    ("Kapalıyken solda dururlar. Dikey sekmelerde her zaman soldadırlar.", "Off, they stand at the left. In vertical tabs they are always at the left."),
     ("Sekmeye çift tıklayınca kapat", "Double click closes a tab"),
     ("Kapalıyken çift tık sekmeyi yalnızca öne getirir. Sabitlenmiş sekmeler kapanmaz.", "Off: a double click only brings the tab forward. A pinned tab never closes this way."),
     ("Pencere büyükken sekmeler ekranın üst kenarına kadar", "Tabs reach the top of the screen when the window is maximized"),

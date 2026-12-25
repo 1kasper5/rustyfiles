@@ -1547,6 +1547,8 @@ pub struct Settings {
     pub last_tab_close: LastTabClose,
     /// The x on the tabs (a discussion of 2026-11-30: off, the room goes to the title; a middle click or Ctrl+W still closes a tab).
     pub tab_close_buttons: bool,
+    /// The icon and the name stand in the middle of a tab instead of at its left (issue 4420).
+    pub tab_title_centered: bool,
     /// A double click on a tab closes it (issue 2906). Off: the second click only brings the tab forward, as before.
     pub double_click_closes_tab: bool,
     /// With the window maximized, the room above the tabs belongs to them: the pointer thrown to the top of the screen lands on a tab
@@ -2867,6 +2869,7 @@ impl Default for Settings {
             reuse_new_tab: false,
             last_tab_close: LastTabClose::Window,
             tab_close_buttons: true,
+            tab_title_centered: false,
             double_click_closes_tab: false,
             tabs_reach_top: true,
             menu_side_buttons: true,

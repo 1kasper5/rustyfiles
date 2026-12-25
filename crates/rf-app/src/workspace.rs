@@ -124,8 +124,9 @@ struct TabDragPopupView {
 }
 
 impl Render for TabDragPopupView {
-    fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = Palette::for_window(window);
+        let centered = cx.global::<crate::settings::Settings>().tab_title_centered;
         let leading: AnyElement = if self.windows_home {
             crate::icons::windows_home_icon(icon::SM)
         } else {
@@ -137,6 +138,7 @@ impl Render for TabDragPopupView {
             .gap_2()
             .items_center()
             .when(self.pinned, |d| d.px(px(0.)).justify_center())
+            .when(centered, |d| d.justify_center())
             .rounded(theme::RADIUS)
             .bg(p.tab_active)
             .border_1()
@@ -145,7 +147,7 @@ impl Render for TabDragPopupView {
             .text_color(p.text)
             .child(leading)
             .when(!self.pinned, |d| {
-                d.child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(self.title.clone()))
+                d.child(div().when(!centered, |d| d.flex_1()).min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(self.title.clone()))
             })
     }
 }
@@ -6019,6 +6021,9 @@ impl Workspace {
         let pane_card_on = cx.global::<crate::settings::Settings>().dual_pane_tab_card;
         let roomy = fit_names || tab_w >= 110.;
         let close_buttons = cx.global::<crate::settings::Settings>().tab_close_buttons;
+        let title_centered = cx.global::<crate::settings::Settings>().tab_title_centered;
+        // (the paddings and gaps of a tab grow with the text size, its icon and buttons do not)
+        let rem_k = f32::from(window.rem_size()) / 16.;
         let mut tab_claimed = false;
         let windows_theme = cx.global::<crate::settings::Settings>().windows_file_explorer_theme;
         // Windows' pictures on the tabs whenever the sidebar shows them, so a tab matches its folder there (issue 1211)
@@ -6096,6 +6101,25 @@ impl Workspace {
                 tab_w
             };
             rendered_tab_widths.push(tab_w);
+            // Settings > Tabs > "Center the icon and name on tabs" (issue 4420). A pinned tab is as wide as what it shows already.
+            let center_pad = if title_centered && !pinned {
+                let name = |text: &str| f32::from(window.text_system().layout_line(text, name_px, &[name_style.to_run(text.len())], None).width);
+                let text_w = match (&dual_parts, &hint, &path_title) {
+                    // (each pane's name has one half)
+                    (Some((l, r, _)), ..) => 2. * name(l).max(name(r)) + name("|") + 8. * rem_k,
+                    // (the name may take 70 % of the room beside the telling folder, see below)
+                    (None, Some(h), _) => { let n = name(&shown); (n + name(h) + 4. * rem_k).max(n / 0.7) }
+                    (None, None, Some(path)) => measure_path(path),
+                    (None, None, None) => name(&shown),
+                };
+                let gap = 8. * rem_k;
+                let icon_w = if roomy { f32::from(icon::SM) + gap } else { 0. };
+                let button_w = 22. + gap;
+                let end_w = 4. + end_room + if close_buttons { button_w } else { 0. } + if term_dir.is_some() && roomy { button_w } else { 0. };
+                tab_center_pad(tab_w, 12. * rem_k, icon_w + text_w, end_w)
+            } else {
+                0.
+            };
             let active = i == self.active;
             let show_divider = !active && i + 1 < tab_count && i + 1 != self.active;
             let black = crate::settings::theme_override() == crate::settings::ThemePref::Black;
@@ -6137,6 +6161,7 @@ impl Workspace {
                     .items_center()
                     .when(pinned && !named_pin, |d| d.px(px(0.)).justify_center())
                     .when(named_pin, |d| d.px_2())
+                    .when(center_pad > 0., |d| d.pl(px(12. * rem_k + center_pad)))
                     // A closed shape that stands a little above the strip's bottom (issue 168: "since the base of the tab shape doesn't
                     // rest on anything, it looks strange"): nothing under the strip continues the tab, so a tab open at the bottom
                     // looked cut off. Over glass the selected tab is the engine's lens, whose shape is drawn standing on the strip.
@@ -10993,6 +11018,16 @@ const TAB_CLOSE_W: f32 = 22. + 8.;
 const TAB_END_ROOM: f32 = 8.;
 /// The terminal button and its gap, on a tab that has one.
 const TAB_TERMINAL_W: f32 = 22. + 8.;
+
+/// How much further in than `lead` (the tab's own left padding) its icon and name start so that they stand in the middle of the tab
+/// (issue 4420). `content_w` is the icon, its gap and the text; `end_w` what the buttons and the padding at the right take. Only the
+/// room that is left over is used: a name that fills its tab starts where it always did and is not cut any shorter.
+fn tab_center_pad(tab_w: f32, lead: f32, content_w: f32, end_w: f32) -> f32 {
+    // (2 px kept free: a width rounded up, or a tab's border, would cut the name's last letter)
+    let content_w = content_w.ceil() + 2.;
+    let centered = (tab_w - content_w) / 2. - lead;
+    centered.min(tab_w - lead - content_w - end_w).max(0.)
+}
 const SIDEBAR_MIN: f32 = 160.;
 /// Where a drag over a pinned place's row (`top`..`bottom`, pointer at `y`) would pin: before it in the top quarter (`false`),
 /// after it in the bottom quarter (`true`), nowhere in between (there the drop goes into the folder).
@@ -14057,6 +14092,20 @@ mod tests {
         assert_eq!(vertical_tabs_width(9999.0, false), VTAB_MAX_W);
         // a collapsed column is the narrow strip whatever width it had
         assert_eq!(vertical_tabs_width(200.0, true), VTAB_COLLAPSED_W);
+    }
+
+    /// Issue 4420: the icon and the name in the middle of the tab, without costing a long name any room.
+    #[test]
+    fn a_tab_s_icon_and_name_stand_in_its_middle_where_there_is_room() {
+        use super::tab_center_pad;
+        // no button at the end: as much room at the left (12 + 47) as at the right (180 - 59 - 60 = 61, 2 of them kept free)
+        assert_eq!(tab_center_pad(180., 12., 60., 12.), 47.);
+        // the close button does not push a short name off the middle
+        assert_eq!(tab_center_pad(180., 12., 60., 34.), 47.);
+        // a longer one goes as far to the middle as the button lets it, and one that fills the tab does not move
+        assert_eq!(tab_center_pad(180., 12., 122., 34.), 10.);
+        assert_eq!(tab_center_pad(180., 12., 134., 34.), 0.);
+        assert_eq!(tab_center_pad(72., 12., 400., 34.), 0.);
     }
 
     #[test]
