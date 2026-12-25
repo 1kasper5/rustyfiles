@@ -46,9 +46,10 @@ pub fn start_main_in_background() {
     run_rustyfiles(background_main_args());
 }
 
-/// The command line that opens rustyfiles' settings (the same one the main app's own tray menu leads to).
+/// The command line that opens rustyfiles' settings (the same one the main app's own tray menu leads to). `overview` is the new
+/// layout's name for what `general` opened (design 4.13); the old name still works.
 pub fn settings_args() -> Vec<String> {
-    vec!["--settings=general".to_string()]
+    vec!["--settings=overview".to_string()]
 }
 
 /// The command line that opens a folder with `path` selected in it: Explorer's own `/select,` form, which rustyfiles takes.
@@ -57,7 +58,10 @@ pub fn show_in_folder_args(path: &std::path::Path) -> Vec<String> {
 }
 
 pub fn open_place(place: Place) {
-    run_rustyfiles(place_args(place));
+    match place {
+        Place::TaskManager => open_task_manager(),
+        _ => run_rustyfiles(place_args(place)),
+    }
 }
 
 /// The Dock's Recycle Bin menu: Windows empties the bin after its own question (discussion 1439). Off the interface thread.
@@ -75,7 +79,7 @@ pub fn empty_bin() {
 pub fn restore_last_deleted() {
     std::thread::spawn(|| {
         rf_win::shell::ensure_com();
-        match rf_win::recycle::list().map(|all| all.into_iter().max_by_key(|it| it.deleted_ms)) {
+        match rf_win::recycle::latest_item() {
             Ok(Some(it)) => {
                 if let Err(e) = rf_win::recycle::restore(std::slice::from_ref(&it)) {
                     log::warn!("dock: restore the last deleted item: {e:#}");
@@ -108,15 +112,22 @@ fn gate_ms() -> u64 {
 /// rustyfiles' language and theme; a second start brings its window forward, as with Windows' one. If it cannot be started, Windows'
 /// Task Manager is, so the click is never lost.
 pub fn open_task_manager() {
+    open_task_manager_using(crate::settings::dock_hypertask());
+}
+
+/// [`open_task_manager`] with the choice made by the caller: Ctrl+Shift+Esc (`hypertask_key`) asks for HyperTask whatever the Dock's
+/// own switch says, and still falls back to Windows' Task Manager when the add-on is gone or does not start.
+pub fn open_task_manager_using(hypertask: bool) {
     let go = TASK_MANAGER.lock().map(|mut g| g.begin(gate_ms())).unwrap_or(false);
     if !go {
         return;
     }
-    let addon = if crate::settings::dock_hypertask() { crate::addons::program(HYPERTASK_ADDON) } else { None };
+    let addon = if hypertask { crate::addons::program(HYPERTASK_ADDON) } else { None };
     let addon = addon.map(|path| addon_launch(path, crate::i18n::active().code(), crate::settings::theme_override()));
+    let front = rf_win::dock::foreground_root();
     rf_win::sta::run(move |_| {
         let started = match addon {
-            Some(launch) => rf_win::dock::launch::start(&launch).or_else(|e| {
+            Some(launch) => rf_win::dock::launch::start_and_activate(&launch, front).or_else(|e| {
                 log::warn!("dock: cannot start HyperTask, starting Windows' Task Manager: {e:#}");
                 rf_win::dock::launch::start(&rf_win::dock::taskmgr::launch())
             }),
@@ -160,6 +171,15 @@ pub fn middle_click_app(app: &DockApp) {
     perform(rf_win::dock::model::middle_click_action(), app.launch.clone(), |_| {});
 }
 
+/// A middle click on a running app's icon when Settings › Dock › "middle click closes" is on: asks the window used last to close,
+/// as the app menu's "Close window" does. `app.windows` is last used first, and a handle that went to another program meanwhile is
+/// not closed (`rf_win::dock::winops::WinRef`).
+pub fn close_last_window(app: &DockApp) {
+    if let Some(w) = rf_win::dock::winops::refs(&app.windows).first().copied() {
+        rf_win::dock::winops::close_window(w);
+    }
+}
+
 fn perform(action: ClickAction, launch: Option<Launch>, done: impl FnOnce(Option<String>) + Send + 'static) {
     // Every action talks to another program: starting it, or sending a window of it a show / minimise request. A program that
     // hangs would hold up whichever thread asks, so none of it runs on the UI thread. Any thread of this process may bring a window
@@ -187,14 +207,14 @@ mod tests {
     #[test]
     fn the_start_panels_actions_use_the_command_lines_rustyfiles_understands() {
         assert_eq!(background_main_args(), vec!["--no-window".to_string()]);
-        assert_eq!(settings_args(), vec!["--settings=general".to_string()]);
+        assert_eq!(settings_args(), vec!["--settings=overview".to_string()]);
         assert_eq!(show_in_folder_args(std::path::Path::new(r"C:\Users\x\a b\c.txt")), vec![r"/select,C:\Users\x\a b\c.txt".to_string()]);
     }
 
     #[test]
     fn task_manager_is_started_on_the_shell_thread_and_not_on_a_thread_of_our_own() {
         let src = include_str!("actions.rs");
-        let body = src.split("pub fn open_task_manager()").nth(1).and_then(|rest| rest.split("\n}").next()).expect("the function is there");
+        let body = src.split("pub fn open_task_manager_using(").nth(1).and_then(|rest| rest.split("\n}").next()).expect("the function is there");
         assert!(body.contains("rf_win::sta::run("), "the shell call belongs on the shell thread");
         assert!(!body.contains("thread::spawn"), "a worker that calls the shell becomes an apartment that never pumps");
     }
@@ -213,5 +233,7 @@ mod tests {
         let downloads = place_args(Place::Downloads);
         assert_eq!(downloads.len(), 1);
         assert!(!downloads[0].is_empty());
+        let tm = place_args(Place::TaskManager);
+        assert_eq!(tm, vec!["taskmgr".to_string()]);
     }
 }
