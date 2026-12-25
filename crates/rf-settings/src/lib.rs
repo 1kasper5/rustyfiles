@@ -1724,6 +1724,9 @@ pub struct Settings {
     /// The icon of the app that opens a file, small in the corner of its thumbnail in the grid (discussion 1282: a PSD's thumbnail
     /// looks like a JPEG's). Off by default.
     pub thumb_app_badge: bool,
+    /// A picture of at most 128 px a side is enlarged into its tile with its pixels as they are, not smoothed into each other: pixel
+    /// art and game textures (issue 3539).
+    pub thumb_sharp_pixels: bool,
     /// In the grid, sliding the pointer over a video's tile goes through its pictures. Off by default.
     pub tile_flip: bool,
     pub backdrop: BackdropPref,
@@ -2951,6 +2954,7 @@ impl Default for Settings {
             video_badge: true,
             video_badge_corner: false,
             thumb_app_badge: false,
+            thumb_sharp_pixels: false,
             tile_flip: false,
             props_size: None,
             app_icon: None,
