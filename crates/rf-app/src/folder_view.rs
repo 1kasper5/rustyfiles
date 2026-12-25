@@ -1786,14 +1786,43 @@ fn add_between(selected: &mut HashSet<u32>, visible: &[u32], from: usize, to: us
 }
 
 fn retain_visible_selection(selected: &mut HashSet<u32>, visible: &[u32]) {
-    // One selected item is a single membership test, not a reason to hash the whole list.
-    // Retain the original set intersection for multiple selected items.
-    if selected.len() == 1 {
+    if selected.is_empty() {
+        return;
+    }
+    // One selected item is a single membership test, and a few of them are cheaper to look up
+    // in the list directly. For many (Select all, a box), mark the visible indices once in a
+    // bitset kept per thread instead of hashing the whole list into a new HashSet every view.
+    if selected.len() <= 8 {
         selected.retain(|e| visible.contains(e));
-    } else if !selected.is_empty() {
+        return;
+    }
+    let Some(&max) = visible.iter().max() else {
+        selected.clear();
+        return;
+    };
+    if max > 16_000_000 {
+        // (sparse results with huge indices: don't allocate a multi-megabyte bitset)
         let vis: HashSet<u32> = visible.iter().copied().collect();
         selected.retain(|e| vis.contains(e));
+        return;
     }
+    let words = (max as usize >> 6) + 1;
+    thread_local! {
+        static SEEN: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    SEEN.with(|bits| {
+        let mut bits = bits.borrow_mut();
+        bits.clear();
+        bits.resize(words, 0);
+        for &i in visible {
+            let i = i as usize;
+            bits[i >> 6] |= 1u64 << (i & 63);
+        }
+        selected.retain(|&e| {
+            let i = e as usize;
+            i >> 6 < bits.len() && bits[i >> 6] & (1u64 << (i & 63)) != 0
+        });
+    });
 }
 
 #[cfg(test)]
@@ -1821,6 +1850,22 @@ mod visible_selection_tests {
         let mut selected = HashSet::from([1, 5, 7, u32::MAX]);
         retain_visible_selection(&mut selected, &[9, 5, 1, 5]);
         assert_eq!(selected, HashSet::from([1, 5]));
+    }
+
+    #[test]
+    fn a_large_selection_keeps_only_what_is_visible() {
+        let visible: Vec<u32> = (0..20_000).map(|i| i * 2).collect();
+        let mut selected: HashSet<u32> = (0..30_000).filter(|i| i % 3 == 0).collect();
+        let expected: HashSet<u32> = selected.iter().copied().filter(|e| visible.contains(e)).collect();
+        retain_visible_selection(&mut selected, &visible);
+        assert_eq!(selected, expected);
+        // an out-of-range index (and u32::MAX) is dropped without growing a huge buffer
+        let mut selected = HashSet::from([1, 2, 3, 4, 5, 6, 7, 8, 9, u32::MAX]);
+        retain_visible_selection(&mut selected, &[1, 3, 5, 7, 9]);
+        assert_eq!(selected, HashSet::from([1, 3, 5, 7, 9]));
+        let mut selected: HashSet<u32> = (0..20).collect();
+        retain_visible_selection(&mut selected, &[]);
+        assert!(selected.is_empty());
     }
 }
 
