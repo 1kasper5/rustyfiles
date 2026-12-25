@@ -6146,6 +6146,39 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         },
         cx,
     ));
+    let names = s.hide_name_list.clone();
+    v.push(toggle_expander(
+        "hide-names",
+        p,
+        L::ListFilter,
+        t!("Dosyaları ada göre gizle"),
+        Some(t!("Adı listedeki bir desene uyan dosyalar, gizli öğeler gösterilirken de listelerde ve masaüstünde görünmez")),
+        s.hide_names,
+        |s, v| s.hide_names = v,
+        move || {
+            let shown = if names.trim().is_empty() { "—".to_string() } else { names.clone() };
+            vec![Kid::of(sub(
+                &pp,
+                t!("Gizlenecek adlar"),
+                Some(&shown),
+                button("hide-names-edit", &pp, t!("Düzenle…"), move |window, cx| {
+                    let ok = crate::prompt::Button::new(t!("Kaydet"), crate::prompt::Kind::Primary, |text, _, cx| {
+                        settings::update(cx, |s| s.hide_name_list = text.unwrap_or_default().trim().to_string());
+                        Ok(())
+                    });
+                    crate::prompt::show(
+                        t!("Gizlenecek adlar"),
+                        Some(t!("Noktalı virgülle ayırın; * herhangi bir metnin, ? tek bir karakterin yerine geçer. Örneğin: ZZZZZ*; *.tmp").to_string()),
+                        Some((names.clone(), "ZZZZZ*; *.tmp".to_string())),
+                        vec![ok, crate::prompt::Button::cancel()],
+                        window,
+                        cx,
+                    );
+                }),
+            ))]
+        },
+        cx,
+    ));
     // (the shortcut row was left out while extensions were hidden, and the search did not find it then)
     let hide_lnk = s.hide_shortcut_extensions;
     v.push(toggle_expander(

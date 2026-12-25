@@ -2522,11 +2522,12 @@ impl FolderView {
             }
             this.follow_settings_columns(cx);
             let s = cx.global::<crate::settings::Settings>();
-            let (hidden, system, dot) = (s.show_hidden, s.show_system_files, !s.show_dot_files);
-            if (this.filter.show_hidden, this.filter.show_system, this.filter.dot_hidden) != (hidden, system, dot) {
+            let (hidden, system, dot, names) = (s.show_hidden, s.show_system_files, !s.show_dot_files, crate::settings::hide_names(s));
+            if (this.filter.show_hidden, this.filter.show_system, this.filter.dot_hidden) != (hidden, system, dot) || this.filter.hide_names != names {
                 this.filter.show_hidden = hidden;
                 this.filter.show_system = system;
                 this.filter.dot_hidden = dot;
+                this.filter.hide_names = names;
                 // (the side columns were listed with the old rules)
                 this.invalidate_columns();
                 this.rebuild_visible();
@@ -2641,6 +2642,7 @@ impl FolderView {
                 show_hidden: prefs.show_hidden,
                 show_system: prefs.show_system_files,
                 dot_hidden: !prefs.show_dot_files,
+                hide_names: crate::settings::hide_names(&prefs),
                 ..Filter::default()
             },
             selected: HashSet::new(),
@@ -3205,6 +3207,7 @@ impl FolderView {
             show_hidden: self.filter.show_hidden,
             show_system: self.filter.show_system,
             dot_hidden: self.filter.dot_hidden,
+            hide_names: self.filter.hide_names.clone(),
             patterns: self.filter.patterns.clone(),
             folders_only: self.filter.folders_only,
             ..Default::default()
