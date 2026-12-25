@@ -98,6 +98,9 @@ pub struct Filter {
     pub show_system: bool,
     /// Names starting with "." count as hidden (Settings: "show dot files" off).
     pub dot_hidden: bool,
+    /// Files whose name matches one of these are left out, hidden items shown or not (Settings: "Hide files by name", issue 3794).
+    /// Made by [`name_patterns`]; empty = none.
+    pub hide_names: Vec<String>,
     /// Case-insensitive substring on the name; empty = no filter.
     pub query: String,
     /// Open/Save dialog: files are shown only when they match these patterns ("*.txt;*.md");
@@ -126,7 +129,7 @@ impl Filter {
     pub fn filter_indices(&self, entries: &[Entry], sorted: &[u32]) -> Vec<u32> {
         const SPREAD_FROM: usize = 20_000;
         let plan = self.prepare();
-        let expensive = !self.query.is_empty() || !self.patterns.is_empty();
+        let expensive = !self.query.is_empty() || !self.patterns.is_empty() || !self.hide_names.is_empty();
         if expensive && sorted.len() >= SPREAD_FROM && rayon::current_num_threads() > 1 {
             use rayon::prelude::*;
             sorted.par_iter().copied().filter(|&i| plan.accepts(&entries[i as usize])).collect()
@@ -140,6 +143,9 @@ impl Filter {
             return false;
         }
         if !self.show_system && e.is_system() && e.is_hidden() {
+            return false;
+        }
+        if self.hides_by_name(e) {
             return false;
         }
         // (a shortcut is kept whatever the type filter: it may lead to a folder, and Windows' own dialog shows it; issue 1298)
@@ -162,6 +168,11 @@ impl Filter {
         }
         true
     }
+
+    /// A folder is never left out by its name: what is in it would be out of reach.
+    fn hides_by_name(&self, e: &Entry) -> bool {
+        !self.hide_names.is_empty() && !e.is_dir() && matches_folded(&self.hide_names, &e.name)
+    }
 }
 
 /// [`Filter`] prepared once for matching many entries (see [`Filter::prepare`]).
@@ -179,6 +190,9 @@ impl PreparedFilter<'_> {
             return false;
         }
         if !filter.show_system && e.is_system() && e.is_hidden() {
+            return false;
+        }
+        if filter.hides_by_name(e) {
             return false;
         }
         if !e.is_dir() {
@@ -266,6 +280,12 @@ fn with_query<R>(query: &str, f: impl FnOnce(&Query) -> R) -> R {
         }
         f(last.as_ref().unwrap())
     })
+}
+
+/// The patterns of a list the user wrote ("ZZZZZ*; *.tmp"), folded for [`Filter::hide_names`]. One that says nothing about the name
+/// (`*`, `*.*`) is left out: it would empty every folder.
+pub fn name_patterns(spec: &str) -> Vec<String> {
+    spec.split(';').map(|p| fold_case(p.trim())).filter(|p| p.chars().any(|c| !matches!(c, '*' | '?' | '.'))).collect()
 }
 
 /// [`matches_patterns`] with the patterns folded beforehand.
@@ -673,6 +693,17 @@ mod tests {
         assert_eq!(buf, fold_case("ÇALIŞ"));
     }
 
+    /// Issue 3794: decoy files of a security program, some with no attribute that says so.
+    #[test]
+    fn files_named_in_the_list_are_left_out_and_folders_never() {
+        let f = Filter { show_hidden: true, show_system: true, hide_names: name_patterns(" ZZZZZ*.doc ;!!!!!*;; *; *.*;??"), ..Default::default() };
+        assert_eq!(f.hide_names, ["zzzzz*.doc", "!!!!!*"], "a pattern for every name would empty the folder");
+        let file = |n: &str| Entry::new(n, EntryKind::File, 0, 0, 0, 0);
+        assert!(!f.accepts(&file("zzzzz1757762254.DOC")) && !f.accepts(&file("!!!!!776999041.doc")));
+        assert!(f.accepts(&file("ZZZZZ.txt")) && f.accepts(&file("plan.doc")));
+        assert!(f.accepts(&Entry::new("!!!!!folder", EntryKind::Dir, 0, 0, 0, 0)), "what is in a folder stays within reach");
+    }
+
     /// A prepared filter (made once for a whole folder) answers exactly as `accepts` does for
     /// every kind of condition: hidden/system/dot flags, text, patterns, `ext:`, regex, dialog
     /// patterns and folders only, a localized label and a shortcut alike.
@@ -697,6 +728,7 @@ mod tests {
             Filter { show_hidden: true, show_system: true, dot_hidden: true, ..Default::default() },
             Filter { show_hidden: true, ..Default::default() },
             Filter { show_system: true, ..Default::default() },
+            Filter { hide_names: name_patterns("rapor*;*.TXT"), ..Default::default() },
             Filter { query: "rapor".into(), ..Default::default() },
             Filter { query: "ŞUBAT".into(), ..Default::default() },
             Filter { query: "çalış".into(), ..Default::default() },
