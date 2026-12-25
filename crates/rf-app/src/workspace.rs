@@ -9462,7 +9462,8 @@ impl Workspace {
         let shell_icon = if windows_icons {
             let icon_px = icon_px as u32;
             match &target {
-                Location::Home => None,
+                // (the coloured house of Explorer's navigation pane, issue 2367; a Windows without that folder keeps `windows_home`'s glyph)
+                Location::Home => self.images.update(cx, |images, cx| images.shell_icon_ui(rf_core::history::HOME_SHELL_PARSING, icon_px, cx)),
                 Location::RecycleBin => {
                     let state = crate::places::recycle_icon_state(self.places.read(cx).recycle_full);
                     self.images.update(cx, |images, cx| {
