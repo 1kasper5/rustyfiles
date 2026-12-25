@@ -494,6 +494,8 @@ pub mod video_thumb {
     use std::path::Path;
     pub fn register() {}
     pub fn is_video_file(_path: &Path) -> bool { false }
+    pub fn handles(_path: &Path) -> bool { false }
+    pub fn frame(_path: &Path, _size: u32, _place: f32) -> Option<rf_win::thumbs::Bgra> { None }
 }
 
 pub mod video_thumb_helper {

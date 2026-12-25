@@ -6128,6 +6128,7 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     let (placeholder, preview_placeholder) = (s.windows_placeholder_icons, s.windows_preview_icons);
     #[cfg(windows)]
     let hide_folders = s.hide_folder_thumbnails;
+    let tile_flip = s.tile_flip;
     // The thumbnails' rows under their switch (design 1.4.1): the List layout's and the two marks were left out or stood elsewhere
     // while it was off. Windows' icons while pictures load work with thumbnails off too (they stand in for rustyfiles' own icons),
     // so those two rows stay live; they were an expander of their own, one level too deep inside this one.
@@ -6165,6 +6166,12 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                             s.video_badge_corner = v == 2;
                         },
                     ),
+                )),
+                Kid::of(sub(
+                    &pp,
+                    t!("Videoların üzerinde kaydırarak gezin"),
+                    Some(t!("Izgarada işaretçiyi bir videonun kutucuğu üzerinde kaydırınca videoda ileri geri gidilir.")),
+                    switch("tile-flip", &pp, tile_flip, move |_, cx| settings::update(cx, |s| s.tile_flip = !tile_flip)),
                 )),
                 Kid::of(sub(
                     &pp,

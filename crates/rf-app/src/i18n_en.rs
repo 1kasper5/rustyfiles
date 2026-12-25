@@ -3707,6 +3707,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Kısayolları burada oluştur", "Create shortcuts here"),
     ("Küçük resimlerde uygulamanın simgesi", "The app's icon on thumbnails"),
     ("Izgarada küçük resmin köşesinde, dosyayı açan uygulamanın küçük simgesi", "In the grid, the small icon of the app that opens the file, in the corner of its thumbnail"),
+    ("Videoların üzerinde kaydırarak gezin", "Slide over videos"),
+    ("Izgarada işaretçiyi bir videonun kutucuğu üzerinde kaydırınca videoda ileri geri gidilir.", "In the grid, sliding the pointer over a tile goes through the video."),
     ("Yeni sekme  (Ctrl+T) · sağ tık: tüm sekmeler", "New tab  (Ctrl+T) · right-click: all tabs"),
     // Disk usage's Duplicates tab (issue 1378)
     ("Kullanım", "Usage"),
