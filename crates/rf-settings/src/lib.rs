@@ -1276,6 +1276,8 @@ pub struct Settings {
     /// (issue 266: the sidebar denser without the rest of the window changing).
     #[serde(skip_serializing_if = "is_zero_u16")]
     pub sidebar_text_percent: u16,
+    /// The sidebar's icons, px (16, 20 or 24; issue 1888: small on a 4K screen). The rows and the text keep their own settings.
+    pub sidebar_icon_px: u16,
     /// Thinner sidebar rows (32 → 24, 36 → 28 in the Windows File Explorer look), for more places without scrolling (issue 266).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub sidebar_compact: bool,
@@ -2779,6 +2781,7 @@ impl Default for Settings {
             sidebar_rail: false,
             sidebar_width: DEFAULT_SIDEBAR_WIDTH,
             sidebar_text_percent: 0,
+            sidebar_icon_px: 16,
             sidebar_compact: false,
             sidebar_medium: false,
             sidebar_extra_compact: false,

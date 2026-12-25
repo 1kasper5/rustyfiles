@@ -9335,8 +9335,10 @@ impl Workspace {
         let metrics = crate::settings::explorer_metrics();
         // (the sidebar that comes out of the rail keeps the rail's icons as they are, in size and in place: issue 5330)
         let from_rail = self.in_rail_peek();
-        let icon_px = if rail || from_rail { RAIL_ICON } else { 16. };
-        let req_px = crate::image_cache::ICON_PX;
+        let icon_px = sidebar_icon_px(cx.global::<crate::settings::Settings>());
+        let icon_px = if rail || from_rail { icon_px.max(RAIL_ICON) } else { icon_px };
+        // (a larger icon on a scaled screen has more pixels than the pack pictures of the lists)
+        let req_px = if icon_px > RAIL_ICON { crate::image_cache::ICON_PX.max(crate::image_cache::ui_px(icon_px as u32)) } else { crate::image_cache::ICON_PX };
         let themed = if !matches!(crate::settings::icon_theme(), crate::settings::IconThemePref::Freedesktop) {
             None
         } else if let Some(path) = target.path().filter(|p| should_probe_sidebar_path(p)) {
@@ -9766,6 +9768,7 @@ impl Workspace {
         let explorer = s.windows_file_explorer_theme;
         let scale = if s.sidebar_text_percent == 0 { 1. } else { f32::from(s.sidebar_text_percent.clamp(75, 125)) / 100. };
         let size = if crate::settings::explorer_metrics() { 12. } else { 14. };
+        let place_icon = sidebar_icon_px(s);
         let row = || h_flex().flex_shrink_0().min_h(px(row_h)).items_center()
             .when(rail, |d| d.justify_center())
             .when(explorer && !rail, |d| d.pl(px(24.)).pr(px(8.)))
@@ -9794,12 +9797,12 @@ impl Workspace {
         if matches!(accounts, Accounts::Ready(_)) {
             let add = t!("hyperdrive hesabı ekle");
             list = list.child(
-                row().when(from_rail, |d| d.pl(px(rail_peek_icon_pad(explorer, 16., crate::settings::text_rem()))))
+                row().when(from_rail, |d| d.pl(px(rail_peek_icon_pad(explorer, place_icon, crate::settings::text_rem()))))
                     .id("sb-hyperdrive-add").role(Role::Button).aria_label(add)
                     .tooltip(move |_, cx| rf_ui::tooltip::text(add, cx))
                     .rounded(theme::RADIUS_SM).cursor_pointer().hover(|s| s.bg(p.hover))
                     .on_click(|_, w, cx| crate::hyperdrive::account::show(w, cx))
-                    .child(Icon::new(L::Plus).size(px(16.)).text_color(p.accent))
+                    .child(Icon::new(L::Plus).size(px(place_icon)).text_color(p.accent))
                     .when(!rail, |d| d.child(text().text_size(px(size * scale)).text_color(p.text).child(add))),
             );
         }
@@ -9813,7 +9816,7 @@ impl Workspace {
                 } else {
                     name.clone()
                 };
-                let icon_px = if rail || from_rail { RAIL_ICON } else { 16. };
+                let icon_px = if rail || from_rail { place_icon.max(RAIL_ICON) } else { place_icon };
                 let account = row().when(from_rail, |d| d.pl(px(rail_peek_icon_pad(explorer, icon_px, crate::settings::text_rem()))))
                         .id(("sb-hyperdrive", i)).role(Role::ListItem).aria_label(name.clone())
                         .when(root.is_none(), |d| d.opacity(0.5))
@@ -10286,6 +10289,7 @@ impl Workspace {
             let any_busy = busy.is_some();
             let text_percent = cx.global::<crate::settings::Settings>().sidebar_text_percent;
             let text_scale = if text_percent == 0 { 1. } else { f32::from(text_percent.clamp(75, 125)) / 100. };
+            let icon_px = sidebar_icon_px(cx.global::<crate::settings::Settings>());
             let row_h = sidebar_row_height(if metrics && !rail { 32. } else if explorer_look || rail { 36. } else { 32. }, compact, medium, extra_compact);
             for (i, d) in stopped.into_iter().enumerate() {
                 let is_busy = busy == Some(d.letter);
@@ -10328,8 +10332,8 @@ impl Workspace {
                         .min_h(px(row_h))
                         .when(explorer_look, |d| d.pl(px(24.)).pr(px(8.)))
                         .when(!explorer_look, |d| d.px_2())
-                        // (not on the rail itself, but in line with the drives above it: `icon::MD` is 16 px)
-                        .when(self.in_rail_peek(), |d| d.pl(px(rail_peek_icon_pad(explorer_look, 16., crate::settings::text_rem()))))
+                        // (not on the rail itself, but in line with the drives above it)
+                        .when(self.in_rail_peek(), |d| d.pl(px(rail_peek_icon_pad(explorer_look, icon_px, crate::settings::text_rem()))))
                         .when(!compact && !medium, |d| d.py_1())
                         .when(medium, |d| d.py(px(2.)))
                         .gap(if explorer_look { px(4.) } else { px(8.) })
@@ -10350,7 +10354,7 @@ impl Workspace {
                                 .items_center()
                                 .gap(if explorer_look { px(4.) } else { px(8.) })
                                 .opacity(0.55)
-                                .child(Icon::new(L::HardDrive).size(icon::MD).text_color(p.text_secondary))
+                                .child(Icon::new(L::HardDrive).size(px(icon_px)).text_color(p.text_secondary))
                                 .child(div().flex_1().min_w_0().whitespace_nowrap().overflow_hidden().text_ellipsis().text_color(p.text_secondary).child(label)),
                         )
                         .child(button),
@@ -11460,6 +11464,11 @@ mod recycle_pin_order_tests {
     }
 }
 
+/// A sidebar place's icon, px (Settings › Sidebar icon size, issue 1888). The thinnest rows are 20 px: an icon is never taller.
+pub(crate) fn sidebar_icon_px(s: &crate::settings::Settings) -> f32 {
+    f32::from(s.sidebar_icon_px.clamp(16, if s.sidebar_extra_compact { 20 } else { 24 }))
+}
+
 /// The four density choices reduce the look's base height by 0, 4, 8 or 12 px.
 fn sidebar_row_height(base: f32, compact: bool, medium: bool, extra_compact: bool) -> f32 {
     base - if extra_compact { 12. } else if compact { 8. } else if medium { 4. } else { 0. }
@@ -11467,7 +11476,21 @@ fn sidebar_row_height(base: f32, compact: bool, medium: bool, extra_compact: boo
 
 #[cfg(test)]
 mod sidebar_density_tests {
-    use super::sidebar_row_height;
+    use super::{sidebar_icon_px, sidebar_row_height};
+
+    /// Issue 1888: an icon of any size fits the row of any density with the row's own padding, so the rows stay as high as they were.
+    #[test]
+    fn a_larger_icon_leaves_the_rows_as_they_are() {
+        for (compact, medium, extra) in [(false, false, false), (false, true, false), (true, false, false), (false, false, true)] {
+            let pad = if compact || extra { 0. } else if medium { 4. } else { 8. };
+            for px in [0, 16, 20, 24, 400] {
+                let s = crate::settings::Settings { sidebar_icon_px: px, sidebar_extra_compact: extra, ..Default::default() };
+                let icon = sidebar_icon_px(&s);
+                assert!((16. ..=24.).contains(&icon) && icon + pad <= sidebar_row_height(32., compact, medium, extra), "{px} px, {icon} in {compact} {medium} {extra}");
+            }
+        }
+        assert_eq!(sidebar_icon_px(&Default::default()), 16.);
+    }
 
     #[test]
     fn all_four_densities_keep_their_spacing_in_each_look() {
@@ -14597,7 +14620,7 @@ mod rail_peek_tests {
     fn icons_keep_their_middle_when_the_sidebar_comes_out_of_the_rail() {
         for rem in [12.0, 16.0, 20.0] {
             for (explorer_look, list_inset) in [(false, rem / 2.0), (true, 2.0)] {
-                for icon in [RAIL_ICON, 16.0] {
+                for icon in [RAIL_ICON, 16.0, 20.0, 24.0] {
                     let start = list_inset + rail_peek_icon_pad(explorer_look, icon, rem);
                     assert_eq!(start + icon / 2.0, RAIL_W / 2.0, "explorer look {explorer_look}, {icon} px icon, {rem} px text");
                     assert_eq!(start.fract(), 0.0);

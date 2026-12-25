@@ -5151,6 +5151,19 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     )));
     v.push((ag(AppearanceGroup::Text), card(
         p,
+        L::PanelLeft,
+        t!("Kenar çubuğunda simge boyutu"),
+        Some(t!("Yalnızca kenar çubuğundaki simgelerin boyutu; satırlar ve yazılar değişmez")),
+        dropdown(
+            "sidebar-icon-size",
+            p,
+            u32::from(s.sidebar_icon_px),
+            vec![(16, t!("Normal").into()), (20, t!("Büyük").into()), (24, t!("Çok büyük").into())],
+            |s, v| s.sidebar_icon_px = v as u16,
+        ),
+    )));
+    v.push((ag(AppearanceGroup::Text), card(
+        p,
         L::Minimize2,
         t!("Kompakt pencere"),
         Some(t!("Sekmeler, adres çubuğu ve komut çubuğu daha ince olur, içerik pencerenin sağına ve altına kadar uzanır. Simgeler ve yazılar aynı boyda kalır.")),
